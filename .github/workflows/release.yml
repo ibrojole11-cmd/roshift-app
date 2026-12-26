@@ -1,0 +1,79 @@
+# Every push to main builds the Mac and Windows apps, tries them on a real Mac and a real Windows computer, and publishes them.
+# Installed apps then update by themselves, and the website's download buttons give out the new version.
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mac, os: macos-latest, args: --mac }
+          - { name: Windows, os: windows-latest, args: --win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node build/pack.js 1.0.${{ github.run_number }}
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Install and try it (Mac)
+        if: matrix.name == 'Mac'
+        run: |
+          # The same as the Terminal command people are given, run by zsh as on their Mac. Only the address differs.
+          URL="file://$PWD/dist/Roshift-Mac.dmg" zsh -c '(cd "$(mktemp -d)" && curl -fL# -o Roshift.dmg "$URL" && hdiutil attach Roshift.dmg -nobrowse -quiet -mountpoint "$PWD/disk" && ditto disk/Roshift.app /Applications/Roshift.app && hdiutil detach "$PWD/disk" -quiet && rm Roshift.dmg && open /Applications/Roshift.app)'
+          sleep 8; pgrep -f /Applications/Roshift.app/Contents/MacOS/Roshift
+          pkill -f /Applications/Roshift.app; sleep 3
+          codesign --verify --deep --strict --verbose=2 /Applications/Roshift.app
+          lipo -archs /Applications/Roshift.app/Contents/MacOS/Roshift | tee /dev/stderr | grep x86_64 | grep -q arm64
+          node test/smoke.js /Applications/Roshift.app/Contents/MacOS/Roshift
+      - name: Install and try it (Windows)
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process dist/Roshift-Windows.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Roshift.exe | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) { throw 'Roshift was not installed' }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Roshift.lnk")) { Write-Warning 'No desktop shortcut' }
+          Write-Host $exe
+          node test/smoke.js $exe
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: out/*.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.name }}
+          path: |
+            dist/Roshift-Mac.dmg
+            dist/Roshift-Windows.exe
+            out/update.json
+            out/roshift-content-*.gz
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: app-*, path: got }
+      - name: Publish
+        run: |
+          mkdir up
+          cp got/app-Mac/dist/Roshift-Mac.dmg got/app-Windows/dist/Roshift-Windows.exe up/
+          cp got/app-Mac/out/update.json got/app-Mac/out/roshift-content-*.gz up/
+          ls -la up
+          gh release create "$TAG" up/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Roshift ${TAG#v}" --notes "Download **Roshift-Mac.dmg** for Mac or **Roshift-Windows.exe** for Windows. If you already have Roshift, it updates by itself." --latest

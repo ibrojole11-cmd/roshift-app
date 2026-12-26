@@ -1,0 +1,5 @@
+node_modules/
+dist/
+out/
+content/version.json
+.DS_Store

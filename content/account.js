@@ -1,0 +1,63 @@
+// Your Roshift account. Logging in happens in the browser: the website asks Google who you are, then hands a one-time code back to this computer.
+// The login is saved in your home folder (.roshift/account.json), readable only by you. The page never sees it, only your name, photo, plan and usage.
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const SITE = process.env.ROSHIFT_SITE || 'https://test-landing-jako13.vercel.app';
+const DB = process.env.ROSHIFT_DB || 'https://njturzgyxibtwrgsdpjl.supabase.co', KEY = 'sb_publishable_XqUNc2Vg7JEGgOjgCW0XWA_3_f0KFAO'; // this key is meant to be public
+const HOME = process.env.ROSHIFT_HOME || path.join(os.homedir(), '.roshift'), FILE = path.join(HOME, 'account.json');
+const STRIPE = process.env.ROSHIFT_DB ? /^https?:\/\// : /^https:\/\/(checkout|billing)\.stripe\.com\//;
+const b64 = n => crypto.randomBytes(n).toString('base64url'), plain = (text, more) => Object.assign(Error(text), { plain: true, ...more });
+
+module.exports = (port, changed, arrived) => { // changed: somebody logged in or out. arrived: a login just finished in the browser
+  let me = null, asked = null, going = null, turn = 0; // me: the saved login. asked: a login waiting in the browser
+  try { const x = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (x.refresh_token && x.user?.id) me = x; } catch {}
+  function keep(next) {
+    me = next; if (!me) { fs.rmSync(FILE, { force: true }); return; }
+    fs.mkdirSync(HOME, { recursive: true, mode: 0o700 }); fs.writeFileSync(FILE + '.new', JSON.stringify(me), { mode: 0o600 }); fs.renameSync(FILE + '.new', FILE);
+  }
+  const set = next => { keep(next); turn++; changed(); };
+  const ask = async (at, body, more = {}) => {
+    let r; try { r = await fetch(DB + at, { method: body ? 'POST' : 'GET', headers: { apikey: KEY, 'Content-Type': 'application/json', ...more }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(25000) }); } catch { throw plain('Roshift can’t be reached. Check your internet and try again.', { offline: true }); }
+    return { code: r.status, data: await r.json().catch(() => null) };
+  };
+  const session = x => { const m = x.user.user_metadata || {}, photo = m.avatar_url || m.picture || ''; return { access_token: x.access_token, refresh_token: x.refresh_token, until: Date.now() + (x.expires_in || 3600) * 1000, user: { id: x.user.id, email: x.user.email || '', name: String(m.full_name || m.name || x.user.email || 'You').slice(0, 60), photo: /^https:\/\//.test(photo) ? photo : '' } }; };
+  function token() { // a login lasts an hour, then it is swapped for a new one. Only one swap at a time
+    if (!me) throw plain('Log in first.', { out: true }); if (me.until - Date.now() > 60000) return me.access_token;
+    return going ??= (async () => {
+      const was = me; try {
+        const { code, data } = await ask('/auth/v1/token?grant_type=refresh_token', { refresh_token: was.refresh_token });
+        if (me !== was) throw plain('Log in first.', { out: true }); // logged out in the meantime
+        if (code === 200 && data?.access_token) { keep(session(data)); return me.access_token; }
+        if (code === 400 || code === 401 || code === 403) { set(null); throw plain('You were logged out. Log in again.', { out: true }); }
+        throw plain('Roshift can’t be reached right now. Try again in a minute.', { offline: true });
+      } finally { going = null; }
+    })();
+  }
+  const mine = async () => ({ Authorization: `Bearer ${await token()}` });
+  const pay = async body => {
+    const { code, data } = await ask('/functions/v1/billing', { ...body, app: true }, await mine());
+    if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); return { url: data.url };
+  };
+  return {
+    turn: () => turn, in: () => !!me,
+    login() { // gives back the page to open in the browser
+      const secret = b64(48), word = b64(24); asked = { secret, word, at: Date.now() };
+      return { url: `${SITE}/?app=${port}.${word}.${crypto.createHash('sha256').update(secret).digest('base64url')}` };
+    },
+    cancel() { asked = null; return {}; },
+    async finish(q) { // the browser comes back here with the code
+      const a = asked, word = q.get('state') || '', code = q.get('code') || '';
+      if (!a || Date.now() - a.at > 6e5 || word.length !== a.word.length || !crypto.timingSafeEqual(Buffer.from(word), Buffer.from(a.word)) || !code) return `${SITE}/?signed=no`;
+      asked = null; try { const { code: got, data } = await ask('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: a.secret }); if (got !== 200 || !data?.user?.id) return `${SITE}/?signed=no`; set(session(data)); arrived?.(); return `${SITE}/?signed=yes`; } catch { return `${SITE}/?signed=no`; }
+    },
+    async logout() { const was = me; set(null); if (was) await ask('/auth/v1/logout?scope=local', {}, { Authorization: `Bearer ${was.access_token}` }).catch(() => {}); return {}; },
+    async status() { // who is logged in, their plan and what they bought
+      if (!me) return { in: false }; let row = null, late = false;
+      try { const { code, data } = await ask('/rest/v1/accounts?select=plan,paid_plan,status,renews_at,cancels,extra_bought_cents,extra_used_cents,launch_spot', null, await mine()); if (code === 200) row = data?.[0] || {}; } catch (e) { if (e.out) return { in: false }; late = true; }
+      if (!me) return { in: false }; const { name, email, photo, id } = me.user, base = { in: true, id, name, email, photo };
+      if (!row) return { ...base, known: false, offline: late };
+      return { ...base, known: true, plan: row.plan || 'none', paid: !!row.paid_plan, late: row.status === 'past_due', renews: row.renews_at || '', cancels: !!row.cancels, launch: !!row.launch_spot, bought: { total: (row.extra_bought_cents || 0) / 100, used: (row.extra_used_cents || 0) / 100 } };
+    },
+    buy: b => pay({ do: 'buy', agreed: b.agreed === true, ...(b.plan ? { plan: String(b.plan) } : { dollars: +b.dollars }) }),
+    manage: () => pay({ do: 'manage' }),
+  };
+};

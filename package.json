@@ -1,0 +1,94 @@
+{
+  "name": "roshift",
+  "productName": "Roshift",
+  "version": "1.0.0",
+  "description": "Build Roblox games by chatting",
+  "author": "Roshift",
+  "private": true,
+  "main": "shell/main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "node build/pack.js",
+    "smoke": "node test/smoke.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.roshift.app",
+    "productName": "Roshift",
+    "publish": null,
+    "npmRebuild": false,
+    "files": [
+      "shell/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "content",
+        "to": "content"
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": "universal"
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon-mac.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "darkModeSupport": true,
+      "extendInfo": {
+        "NSDocumentsFolderUsageDescription": "Roshift puts its plugin in Roblox Studio's plugins folder."
+      }
+    },
+    "dmg": {
+      "artifactName": "Roshift-Mac.dmg",
+      "title": "Roshift",
+      "sign": false,
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "backgroundColor": "#1b1c1f"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": "x64"
+        }
+      ],
+      "icon": "build/icon-win.png"
+    },
+    "nsis": {
+      "artifactName": "Roshift-Windows.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Roshift",
+      "runAfterFinish": true
+    },
+    "linux": {
+      "target": "dir",
+      "icon": "build/icon-win.png"
+    }
+  }
+}
