@@ -387,8 +387,10 @@ textarea::placeholder{color:#7f7f7f}
 /* photos and videos */
 .menu.up{left:0;right:auto;width:270px}
 .cap10{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;line-height:16px;color:#858585}
-.menu .cap10{padding:7px 10px 6px}.cap10.strip{padding:12px 18px 0}.near{color:#c9c9c9}.near b{font-weight:400;color:#fff}.near.hot,.near.hot b{color:#ff8f8a}.near>span:last-child{flex:none;font-variant-numeric:tabular-nums}
-.lim .bud{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1px 12px;margin:7px 0 0;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}.spane .lim .bud{font-size:12px}.oops ul{margin:8px 0 0;padding-left:18px;color:#c9c9c9}.oops b{font-weight:400;color:#fff}.oops b+p,.oops ul+p{margin-top:6px}.oops p.when{color:#a0a0a0;font-variant-numeric:tabular-nums}.oops p{overflow-wrap:anywhere}
+.menu .cap10{padding:7px 10px 6px}.cap10.strip{padding:12px 18px 0}
+.near{display:flex;align-items:center;gap:9px;padding:11px 18px;border-bottom:1px solid #303030;font-size:12.5px;line-height:18px;color:#a0a0a0;animation:near .3s cubic-bezier(.2,.8,.2,1)}.near[hidden]{display:none}.near .i{flex:none;width:16px;height:16px;color:#e0b252}.near span{flex:1;min-width:0;color:#ededed}.near time{flex:none;font-variant-numeric:tabular-nums}
+.near.hot{border-color:#f0524a40;background:linear-gradient(#f0524a1c,#f0524a0d);border-radius:21px 21px 0 0}.near.hot .i{color:#f0524a}.near.plain .i{color:#cfcfcf}@keyframes near{from{opacity:0;transform:translateY(6px)}}
+.oops ul{margin:8px 0 0;padding-left:18px;color:#c9c9c9}.oops b{font-weight:400;color:#fff}.oops b+p,.oops ul+p{margin-top:6px}.oops p.when{color:#a0a0a0;font-variant-numeric:tabular-nums}.oops p{overflow-wrap:anywhere}
 .fcount{font-variant-numeric:tabular-nums;padding:0 7px;border-radius:8px;background:#303030;color:#dcdcdc}.fcount.max{background:#ececec;color:#111}
 .menu button:disabled{opacity:.4;cursor:default;background:none}
 .plus .i{transition:transform .16s}.plus[aria-expanded=true] .i{transform:rotate(45deg)}
@@ -581,6 +583,7 @@ kbd{font:inherit;font-size:11px;padding:2px 7px;border:1px solid #3a3a3a;border-
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></symbol>
 <symbol id="download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="octagon-pause" viewBox="0 0 24 24"><path d="M10 15V9" /> <path d="M14 15V9" /> <path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z" /></symbol>
 <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol>
 <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
 <symbol id="message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /></symbol>
@@ -671,7 +674,7 @@ kbd{font:inherit;font-size:11px;padding:2px 7px;border:1px solid #3a3a3a;border-
     <main class="main">
       <div class="scroll" id="scroll"><div class="col" id="col"></div></div>
       <form class="composer" id="composer">
-        <div class="cap10 strip near" id="nearBox" role="status" hidden></div>
+        <div class="near" id="nearBox" role="status" hidden></div>
         <div class="cap10 strip" id="filesTop" hidden><span>Limit 10 files each message</span><span class="fcount"></span></div>
         <div class="files" id="files" hidden></div>
         <textarea id="input" rows="1" aria-label="Message" placeholder="Ask Roshift to build something"></textarea>
@@ -1621,6 +1624,9 @@ function addReply(msg) {
    account.deal counts how many more finished replies to wait. The card belongs to one reply (reply.deal) and hides once you send the next message */
 const DEAL_GAP = [4, 6]; // comes back on the 4th to 6th reply after the last one
 const dealWait = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+function putDeal() { // your plan arrives a moment after the page opens, so the card is drawn again then
+  const box = $('col').querySelector('.reply:last-child'), r = box?.msg?.reply; if (!r?.deal || !r.end) return; box.querySelector('.deal')?.remove(); if (account.known && nextUp()) box.insertAdjacentHTML('beforeend', dealCard());
+}
 function maybeDeal(r) {
   if (r.run === 'ask' || !account.known || !nextUp()) return; // not when it only asked what you want
   account.deal = (account.deal ?? dealWait(1, 2)) - 1;
@@ -1653,7 +1659,7 @@ function drawReply(box) { // draws everything that has happened so far, so it al
     box.shut = true; box.classList.add('shut');
     if (r.stopped) { box.insertAdjacentHTML('beforeend', `<p class="halted">Stopped after ${took(t)}</p>`); box.querySelectorAll('.quiz button,.hook button').forEach(b => { b.disabled = true; }); }
     box.insertAdjacentHTML('beforeend', `<div class="mfoot">${r.stopped ? '' : `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>`}<time data-at="${r.end}" title="Took ${took(t)}">${ago(r.end)}</time></div>`);
-    if (r.deal) box.insertAdjacentHTML('beforeend', dealCard());
+    if (r.deal && account.known && nextUp()) box.insertAdjacentHTML('beforeend', dealCard());
   }
 }
 const waitingOn = r => { if (r.live) return asking(r); const g = gateOf(r); return g != null && (Date.now() - r.at) / 1000 >= g; };
@@ -1784,7 +1790,7 @@ function words(text) { // the model's text: paragraphs, lists, bold and code
 
 function pausedCard(b, r) { // paused at a limit. Everything built so far stays, and Continue picks it up again
   const stop = b.code === 'stop', wait = blocked(), again = r.blocks.some(x => x.k === 'tool' || x.k === 'say');
-  return `<div class="oops" role="status"><b>${stop ? 'Usage limit reached — Hard Stop activated.' : b.code === 'final' ? 'Paused right before your limit' : 'Paused'}</b><p>${esc(stop ? HARD : b.text)}</p>${b.list ? `<ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${wait ? `<p class="when">${esc(worst().name)} · resets in ${ticking(Date.parse(usage.resets))}</p>` : ''}<div class="duo">${wait ? '<button class="btn lit" data-act="plans">Get more usage</button>' : again ? '<button class="btn lit" data-say="Continue where you left off.">Continue</button>' : '<button class="btn lit" data-again>Try again</button>'}</div></div>`;
+  return `<div class="oops" role="status"><b>${stop ? 'Usage limit reached — Hard Stop activated.' : b.code === 'final' ? 'Paused right before your limit' : 'Paused'}</b><p>${esc(stop ? HARD : b.text)}</p>${b.list ? `<ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${wait ? `<p class="when">Your ${esc(worst().name.toLowerCase())} resets ${resets(Date.parse(usage.resets))}</p>` : ''}<div class="duo">${wait ? '<button class="btn lit" data-act="plans">Get more usage</button>' : again ? '<button class="btn lit" data-say="Continue where you left off.">Continue</button>' : '<button class="btn lit" data-again>Try again</button>'}</div></div>`;
 }
 function drawLive(box) {
   const r = box.msg.reply, live = !r.end, now = r.blocks.at(-1);
@@ -1816,7 +1822,7 @@ function drawLive(box) {
     box.shut = true; box.classList.add('shut'); const t = took((r.end - r.at) / 1000);
     if (r.stopped) box.insertAdjacentHTML('beforeend', `<p class="halted lvend">Stopped after ${t}</p>`);
     box.insertAdjacentHTML('beforeend', `<div class="mfoot lvend">${replyText(box.msg) ? `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>` : ''}<time data-at="${r.end}" title="Took ${t}">${ago(r.end)}</time>${r.cost ? `<span class="paid" title="What this reply took from your limits">· ${price(r.cost)}</span>` : ''}</div>`);
-    if (r.deal) box.insertAdjacentHTML('beforeend', dealCard());
+    if (r.deal && account.known && nextUp()) box.insertAdjacentHTML('beforeend', dealCard());
   }
 }
 function paintTool(el, b, i, going) {
@@ -2279,10 +2285,8 @@ const nextRoll = () => account.roll ? account.roll.at + ROLL_DAYS * 864e5 : 0;
 const boost = () => ROLLS && nextRoll() > Date.now() ? sides[account.roll.side] : null;
 const usedOf = l => Math.min(100, Math.floor(l.used)), shownOf = l => l.used > 0 && l.used < 1 ? '<1' : usedOf(l);
 const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 1e-6) / 100).toFixed(2), nowThere = () => Date.now() + skew; // always the server's time
-const until = at => { const s = Math.max(0, Math.ceil((at - nowThere()) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), two = n => String(n).padStart(2, '0'); return d ? `${d}d ${h}h` : h ? `${h}h ${two(m)}m` : `${m}m ${two(s % 60)}s`; };
-const clockOf = at => { const d = new Date(at), far = at - nowThere(); return (far > 432e6 ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' : d.toDateString() !== new Date().toDateString() ? d.toLocaleDateString('en-US', { weekday: 'short' }) + ', ' : '') + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
-const ticking = at => `<span data-until="${at}">${until(at)}</span>`;
-const limitBars = () => limits.map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${l.ends ? `Resets in ${ticking(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading')} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div>${l.most ? `<p class="bud"><span>${usd(l.spent)} of ${usd(l.most)} · ${usd(l.left)} left</span>${l.ends ? `<span>${clockOf(l.ends)}</span>` : ''}</p>` : ''}</div>`; }).join('');
+const resets = at => { const d = new Date(at), far = at - nowThere(), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return far < 864e5 ? `at ${time}` : `${d.toLocaleDateString('en-US', far < 5184e5 ? { weekday: 'long' } : { month: 'short', day: 'numeric' })} at ${time}`; }; // "at 6:20 PM", in your own time zone
+const limitBars = () => limits.map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading')} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
 const worst = () => limits.find(l => l.id === usage?.which) || limits[0];
 const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
@@ -2290,17 +2294,18 @@ function setUsage(u) {
   const was = usage?.stage; usage = u; usageWrong = ''; skew = Date.parse(u.now) - (u.at || Date.now());
   for (const l of limits) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
   Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage();
-  if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit = [title, text]; notify('nLimit'); }
+  if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit = [title, text]; if (document.hidden) notify('nLimit'); } // with Roshift open, the line above the input box says it
 }
 const NEAR = { // title and text for each stage
-  finish: l => [`${usedOf(l)}% of your ${l.name.toLowerCase()} is used`, `Roshift finishes what it’s doing and starts nothing extra. You have ${usd(l.left)} left.`],
-  final: l => [`Hard stop is close: ${usedOf(l)}% used`, `New requests are paused until your ${l.name.toLowerCase()} resets. You have ${usd(l.left)} left.`],
+  finish: l => [`${usedOf(l)}% of your ${l.name.toLowerCase()} is used`, `Roshift finishes what it’s doing and starts nothing extra.`],
+  final: l => [`Hard stop is close: ${usedOf(l)}% used`, `New requests are paused until your ${l.name.toLowerCase()} resets.`],
   stop: () => ['Usage limit reached — Hard Stop activated', HARD],
 };
 const HARD = 'You’ve reached your spending limit for this period. New AI operations have been paused to prevent additional charges. Your existing work has been preserved. Your usage will become available again when this limit resets.';
 function showUsage() {
   renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0, l = worst(); box.hidden = !s || s === 'ok' || extra && s === 'finish'; box.classList.toggle('hot', !extra && (s === 'final' || s === 'stop'));
-  if (!box.hidden) box.innerHTML = extra ? `<span>Your ${esc(l.name.toLowerCase())} is used up, so you’re using your bought usage</span><span>${usd(usage.extra.left)} left</span>` : `<span><b>${s === 'stop' ? 'Usage limit reached — Hard Stop activated' : s === 'final' ? `Hard stop is close: ${usedOf(l)}% of your ${esc(l.name.toLowerCase())} used` : `${usedOf(l)}% of your ${esc(l.name.toLowerCase())} used`}</b>${s === 'finish' ? '. Roshift is finishing up' : ''}</span><span>${s === 'finish' ? `${usd(l.left)} left` : `Resets in ${ticking(Date.parse(usage.resets || 0) || l.ends)}`}</span>`;
+  box.classList.toggle('plain', extra); const name = l.name.toLowerCase(), part = `${usedOf(l)}% of your ${name} is used`;
+  if (!box.hidden) box.innerHTML = extra ? `${icon('gauge')}<span>Your ${name} is used up. You’re on your bought usage now</span><time>${usd(usage.extra.left)} left</time>` : `${icon('octagon-pause')}<span>${s === 'stop' ? `Hard stop. Your ${name} is used up` : s === 'final' ? `Hard stop is close. ${part}` : `${part}. Finishing up`}</span><time>Resets ${resets(Date.parse(usage.resets || 0) || l.ends)}</time>`;
   const last = $('col').querySelector('.reply:last-child'); if (last?.msg?.reply?.live && last.msg.reply.blocks.some(b => b.act === 'limit')) { last.parts.forEach(x => { x.sig = ''; }); drawLive(last); } // the Continue button shows up when there is room again
   if ($('settings').open && section === 'usage' && !$('spane').contains(document.activeElement?.closest('input,form'))) { const at = $('spane').scrollTop; showSection('usage'); $('spane').scrollTop = at; }
 }
@@ -2311,14 +2316,13 @@ let usageAt = 0, usageAsk = null; function askUsage(soon) { // asks the server, 
     const all = x.models.reduce((a, m) => a + m.used, 0); usageHistory = all ? x.models.map(m => ({ model: m.model, used: Math.round(m.used / all * 100) })) : []; setUsage(x);
   }).catch(() => {});
 }
-setInterval(() => { // the countdowns. When one is over, the server says what is true now
-  document.querySelectorAll('[data-until]').forEach(x => { const t = until(+x.dataset.until); if (x.textContent !== t) x.textContent = t; });
+setInterval(() => { // when a limit resets, the server says what is true now
   if (!session.in || document.hidden) return; if (limits.some(l => l.ends && l.ends <= nowThere()) ? Date.now() - usageAt > 4000 : Date.now() - usageAt > 60000) askUsage(true);
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) askUsage(); });
 function hardStop() { // you tried to send something while everything is paused
   const [title, text] = NEAR[usage.stage](worst()); $('downT').textContent = title;
-  $('downBody').innerHTML = `<p>${esc(text)}</p><p>${esc(worst().name)} · resets in ${ticking(Date.parse(usage.resets))} (${clockOf(Date.parse(usage.resets))})</p><div class="ask"><button class="btn" data-hide="down">OK</button><button class="btn lit" data-act="plans">Get more usage</button></div>`; $('down').showModal();
+  $('downBody').innerHTML = `<p>${esc(text)}</p><p>Your ${esc(worst().name.toLowerCase())} resets ${resets(Date.parse(usage.resets))}.</p><div class="ask"><button class="btn" data-hide="down">OK</button><button class="btn lit" data-act="plans">Get more usage</button></div>`; $('down').showModal();
 }
 const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 function renderBought() { // the circle in the input box: full means all of it is left. Set account.bought.used to what the AI has cost so far
@@ -2836,7 +2840,7 @@ let leaving = false; async function askAccount() { // who is logged in, their pl
   let x; try { x = await fetch('/api/account').then(y => y.json()); } catch { return; } if (leaving) return;
   if (!x.in) { if (session.in || $('gate').hidden) { const was = session.in; wipeAccount(); session.in = false; saveSession(); $('settings').close(); $('down').close(); showSignIn(was ? 'You were logged out. Sign in again.' : ''); } return; }
   const fresh = !session.in, old = JSON.stringify(account); if (account.id && account.id !== x.id) { account.nick = account.pic = ''; }
-  Object.assign(account, x.known ? x : { id: x.id, name: x.name, email: x.email, photo: x.photo }); if (JSON.stringify(account) !== old) { save(); fitModel(); renderUsage(); if ($('settings').open && ['account', 'billing', 'usage'].includes(section) && !$('spane').contains(document.activeElement?.closest('input,form'))) showSection(section); }
+  Object.assign(account, x.known ? x : { id: x.id, name: x.name, email: x.email, photo: x.photo }); if (JSON.stringify(account) !== old) { save(); fitModel(); putDeal(); renderUsage(); if ($('settings').open && ['account', 'billing', 'usage'].includes(section) && !$('spane').contains(document.activeElement?.closest('input,form'))) showSection(section); }
   if (fresh) { session.in = true; saveSession(); welcome(); } askUsage(true); return x;
 }
 function wipeAccount() { Object.assign(account, { id: '', name: 'You', email: '', photo: '', nick: '', pic: '', plan: 'none', known: false, paid: false, late: false, cancels: false, launch: false, renews: '', bought: { total: 0, used: 0 } }); usage = null; usageHistory = []; for (const l of limits) Object.assign(l, { used: 0, spent: 0, most: 0, left: 0, ends: 0 }); save(); showUsage(); }
