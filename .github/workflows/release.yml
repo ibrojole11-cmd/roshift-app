@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac, os: macos-latest, args: --mac }
+          - { name: Mac, os: macos-26-intel, args: --mac } # the app is for both kinds of Mac; GitHub's Apple chip Macs are often all busy
           - { name: Windows, os: windows-latest, args: --win }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: node build/pack.js 1.0.${{ github.run_number }}
+      - run: node build/pack.js 1.1.${{ github.run_number }}
       - run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Install and try it (Mac)
         if: matrix.name == 'Mac'
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v1.0.${{ github.run_number }}
+      TAG: v1.1.${{ github.run_number }}
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: app-*, path: got }
@@ -77,3 +77,21 @@ jobs:
           cp got/app-Mac/out/update.json got/app-Mac/out/roshift-content-*.gz up/
           ls -la up
           gh release create "$TAG" up/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Roshift ${TAG#v}" --notes "Download **Roshift-Mac.dmg** for Mac or **Roshift-Windows.exe** for Windows. If you already have Roshift, it updates by itself." --latest
+  apple-chip: # after publishing, so a long wait for an Apple chip Mac doesn't hold up a release
+    needs: release
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: app-Mac, path: got }
+      - name: Install and try it (Apple chip Mac)
+        run: |
+          hdiutil attach got/dist/Roshift-Mac.dmg -nobrowse -quiet -mountpoint /tmp/roshift-disk
+          ditto /tmp/roshift-disk/Roshift.app /Applications/Roshift.app
+          hdiutil detach /tmp/roshift-disk -quiet
+          codesign --verify --deep --strict --verbose=2 /Applications/Roshift.app
+          node test/smoke.js /Applications/Roshift.app/Contents/MacOS/Roshift
