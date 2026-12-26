@@ -48,7 +48,7 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, ai: AI.connected(), account: ACCOUNT.turn() }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, account: ACCOUNT.turn(), usage }; };
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
 
 /* ---- pictures the tools made. Kept in memory, newest 60 ---- */
@@ -185,7 +185,8 @@ async function use(name, args = {}) { // runs one tool, whoever asks for it
 }
 
 /* ---- the AI. Everything about it is in ai.js ---- */
-const AI = require('./ai.js')({ use, state, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, changed: () => tell(), tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
+let usage = null; const newest = u => { usage = { ...u, at: Date.now() }; tell(); }; // the newest usage, as the server counted it
+const AI = require('./ai.js')({ use, state, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
 
 /* ---- the import test in the dashboard. Adds a small sample house and an animation, clearly named as samples ---- */
 const box = (name, size, position, color, material, more) => ({ name, size, position, color, material, ...more });
@@ -213,7 +214,7 @@ const readBody = (req, most) => new Promise((done, stop) => { const all = []; le
 const file = (res, name, type, more) => fs.readFile(path.join(__dirname, name), (e, d) => e ? send(res, 404, `${name} is missing. Put it next to server.js.`, 'text/plain') : send(res, 200, d, type, more));
 
 const app = process.parentPort; // there when the Roshift app started this
-const ACCOUNT = require('./account.js')(PORT, () => tell(), () => app?.postMessage({ arrived: true }));
+const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, () => app?.postMessage({ arrived: true }));
 const server = http.createServer(async (req, res) => {
   let at; try { at = new URL(req.url, 'http://localhost').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }
   if (!allowed(req)) return send(res, 403, { error: 'Not allowed from here.' });
@@ -226,7 +227,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/api/state') return send(res, 200, state());
       if (at === '/api/tools') return send(res, 200, TOOLS.map(({ name, description, input_schema }) => ({ name, description, input_schema }))); // hand this to your AI
       if (at === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(`data: ${JSON.stringify(state())}\n\n`); watchers.add(res); return req.on('close', () => watchers.delete(res)); }
-      if (at === '/api/ai') return send(res, 200, await AI.status());
+      if (at === '/api/usage') { const u = await ACCOUNT.usage(); if (!u.error) { const { hours, models, ...now } = u; newest(now); } return send(res, 200, { ...u, at: Date.now() }); }
       if (at === '/api/account') return send(res, 200, await ACCOUNT.status());
       if (at === '/auth/done') return send(res, 302, '', 'text/plain', { Location: await ACCOUNT.finish(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Google
       const run = /^\/api\/ai\/run\/([\w-]+)$/.exec(at); if (run) return AI.watch(run[1], res) || send(res, 404, { error: 'That reply is gone.' });
@@ -247,7 +248,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/plugin/result') { if (mine) { c.peer.seen = Date.now(); if (body.ok) c.done(c.frames.length ? { ...body.result, pictures: c.frames } : body.result ?? {}); else c.fail(Error(body.error || 'Studio couldn’t do that.')); } return send(res, 200, {}); }
     } else {
       if (at === '/api/tool') { const t = Date.now(); try { return send(res, 200, { ok: true, result: await use(body.name, body.args), ms: Date.now() - t }); } catch (e) { return send(res, 200, { ok: false, error: e.message, ms: Date.now() - t }); } }
-      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/key': () => AI.connect(body.key), '/api/ai/forget': () => AI.disconnect(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
+      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
       if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.' }); } }
       if (at === '/api/connect' || at === '/api/disconnect') { wanted = at === '/api/connect'; for (const p of peers.values()) release(p); tell(); return send(res, 200, state()); }
       if (at === '/api/import-test') { try { return send(res, 200, { ok: true, ...await ask('Edit', 'import_assets', SAMPLE, 60) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }

@@ -262,7 +262,7 @@ svg{display:block;flex:none}
 @media (max-height:470px){.side{overflow-y:auto;scrollbar-width:none}.side>*{flex-shrink:0}.nav{flex:none!important;overflow:visible!important}}
 /* the two cards sit in a stack and spread out when you hover (or tap, on a touch screen) */
 .deck{flex:none;display:flex;flex-direction:column;padding-bottom:2px}.deck .plugc{position:relative;z-index:1;box-shadow:0 3px 6px -2px #0008;transition:border-color .3s,box-shadow .3s}
-.deck .rollb{box-sizing:border-box;height:52px;margin-top:-43px;margin-bottom:0;transform:scale(.93);transform-origin:50% 100%;background:#2b2b2b;border-color:#454545;transition:margin-top .38s cubic-bezier(.3,1.25,.4,1),transform .38s cubic-bezier(.3,1.25,.4,1),background .15s,border-color .15s}
+.rollb[hidden]{display:none}.deck .rollb{box-sizing:border-box;height:52px;margin-top:-43px;margin-bottom:0;transform:scale(.93);transform-origin:50% 100%;background:#2b2b2b;border-color:#454545;transition:margin-top .38s cubic-bezier(.3,1.25,.4,1),transform .38s cubic-bezier(.3,1.25,.4,1),background .15s,border-color .15s}
 .deck.open .rollb{margin-top:6px;transform:none}.deck.open .rollb:not(:hover){background:linear-gradient(180deg,#242424,#1e1e1e);border-color:#313131}.deck.open .plugc{box-shadow:none}.deck .rollb>*{opacity:0;transition:opacity .2s}.deck.open .rollb>*{opacity:1}.deck:not(.open) .rollb::after{display:none}
 .plugc{flex:none;margin:6px 9px 2px;padding:11px;border:1px solid #313131;border-radius:13px;background:linear-gradient(180deg,#242424,#1e1e1e);display:grid;grid-template-columns:32px minmax(0,1fr);gap:0 11px;align-items:center}
 .plugc>span:first-child{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:#303030}.plugc .f{width:17px;height:17px}
@@ -387,7 +387,8 @@ textarea::placeholder{color:#7f7f7f}
 /* photos and videos */
 .menu.up{left:0;right:auto;width:270px}
 .cap10{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;line-height:16px;color:#858585}
-.menu .cap10{padding:7px 10px 6px}.cap10.strip{padding:12px 18px 0}
+.menu .cap10{padding:7px 10px 6px}.cap10.strip{padding:12px 18px 0}.near{color:#c9c9c9}.near b{font-weight:400;color:#fff}.near.hot,.near.hot b{color:#ff8f8a}.near>span:last-child{flex:none;font-variant-numeric:tabular-nums}
+.lim .bud{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1px 12px;margin:7px 0 0;font-size:11px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}.spane .lim .bud{font-size:12px}.oops ul{margin:8px 0 0;padding-left:18px;color:#c9c9c9}.oops b{font-weight:400;color:#fff}.oops b+p,.oops ul+p{margin-top:6px}.oops p.when{color:#a0a0a0;font-variant-numeric:tabular-nums}.oops p{overflow-wrap:anywhere}
 .fcount{font-variant-numeric:tabular-nums;padding:0 7px;border-radius:8px;background:#303030;color:#dcdcdc}.fcount.max{background:#ececec;color:#111}
 .menu button:disabled{opacity:.4;cursor:default;background:none}
 .plus .i{transition:transform .16s}.plus[aria-expanded=true] .i{transform:rotate(45deg)}
@@ -670,6 +671,7 @@ kbd{font:inherit;font-size:11px;padding:2px 7px;border:1px solid #3a3a3a;border-
     <main class="main">
       <div class="scroll" id="scroll"><div class="col" id="col"></div></div>
       <form class="composer" id="composer">
+        <div class="cap10 strip near" id="nearBox" role="status" hidden></div>
         <div class="cap10 strip" id="filesTop" hidden><span>Limit 10 files each message</span><span class="fcount"></span></div>
         <div class="files" id="files" hidden></div>
         <textarea id="input" rows="1" aria-label="Message" placeholder="Ask Roshift to build something"></textarea>
@@ -730,15 +732,6 @@ kbd{font:inherit;font-size:11px;padding:2px 7px;border:1px solid #3a3a3a;border-
     <div><b>Images and videos</b><span>Add up to 10 files to each message. Images can be 20 MB each and videos 250 MB each.</span></div>
     <div><b>Your chats</b><span>Hover over a chat in the sidebar to rename or delete it.</span></div>
   </div>
-</dialog>
-<dialog class="sheet" id="keyBox" aria-labelledby="keyT">
-  <header><h2 id="keyT">Connect OpenRouter</h2><button class="ib" data-hide="keyBox" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></header>
-  <form class="body2" id="keyForm" novalidate>
-    <p>One key runs every model in Roshift. Make one on <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">openrouter.ai</a>, then paste it here.</p>
-    <label for="keyIn">API key</label><input id="keyIn" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" aria-describedby="keyWhy"><p id="keyWhy" role="alert" hidden></p>
-    <button class="gbtn" id="keyGo" disabled>Connect</button>
-    <p class="safe">It’s saved only on this computer. OpenRouter charges your own account for what you use.</p>
-  </form>
 </dialog>
 <dialog class="sheet" id="down" aria-labelledby="downT">
   <header><h2 id="downT"></h2><button class="ib" data-hide="down" aria-label="Close"><svg class="i"><use href="#x"/></svg></button></header>
@@ -826,7 +819,8 @@ const modes = [
   { id: 'approve', name: 'Approve for me', about: 'Only ask me about risky actions', icon: 'shield-check' },
   { id: 'full', name: 'Full access', about: 'Never ask, run everything', icon: 'shield-alert', red: true },
 ];
-const efforts = ['Low', 'Medium', 'High', 'Extra high']; // each step costs one more dollar sign
+const FROM = { 'shift-ultra': 'plus', 'claude-opus-5-6': 'plus', 'claude-sonnet-5-6': 'plus', 'gpt-6.3-astra': 'plus', 'claude-fable-5-2': 'max' }; // the first plan that has it. The server checks this too
+const efforts = ['Low', 'Medium', 'High', 'Extra high']; // each step costs one more dollar sign. Extra high comes with Plus and Max
 const account = { name: 'You', email: '', photo: '', plan: 'none', known: false, paid: false, bought: { total: 0, used: 0 } }; // filled in by server.js with your real account, see askAccount()
 const plans = [ // cheapest first. The same as on the website
   { id: 'lite', name: 'Lite', price: 7, use: 'Standard usage', about: 'For getting your first game going', has: ['Four fast models', 'GPT-6.2 Sol for a limited time', 'Roblox Studio, Blender, Figma and ElevenLabs', 'Scripts, 3D models, animation and UI'] },
@@ -840,7 +834,7 @@ const connectors = [
   { name: 'Figma', about: 'Turn your designs into game UI', logo: 'figma-logo' },
   { name: 'ElevenLabs', about: 'Add voices and sound effects', logo: 'elevenlabs-logo' },
 ];
-const usageHistory = []; // used: percent of your usage in the last 30 days, like { model: 'claude-opus-5-6', used: 46 }. Filled in once usage is counted
+let usageHistory = []; // percent of your usage in the last 30 days, like { model: 'claude-opus-5-6', used: 46 }. Filled in by askUsage()
 /* code colors: background, text, keyword, string, number, comment, Roblox names, functions, properties */
 const codeStyles = {
   'Roblox Studio': ['#252525', '#cccccc', '#f86d7c', '#adf195', '#ffc600', '#666666', '#84d6f7', '#fdfbac', '#61a1f1'],
@@ -865,6 +859,7 @@ const prefs = {
 };
 const defaults = { ...prefs, model: 'claude-opus-5-6', effort: 'High' }; // what "Reset settings" goes back to
 /* weekly roll */
+const ROLLS = false; // the weekly roll is hidden, because the server gives everybody exactly their plan's limits and a roll can't change that
 const TEST_ROLLS = true; // testing only: roll as often as you like. Set to false before you launch
 const ROLL_DAYS = 7; // a boost lasts this long, then you can roll again
 const sides = [ // add: 0.2 means 20% more usage. chance: percent, steps of 0.1 are fine, all six must add up to 100. at, x, y: where the side sits on the die
@@ -875,10 +870,12 @@ const sides = [ // add: 0.2 means 20% more usage. chance: percent, steps of 0.1 
   { tag: '+1.5x', add: 1.5, chance: 1, rank: 'Legendary', color: '#ff5a5f', at: 'rotateY(180deg)', x: 0, y: -180 },
   { tag: '+2x', add: 2, chance: 0.5, rank: 'Mythic', color: '#ffc545', at: 'rotateX(90deg)', x: -90, y: 0 },
 ];
-const limits = [ // used: percent. Both stay at 0 until usage is counted
-  { name: '5-hour limit', used: 0, resets: 'Starts with your first prompt', short: '5-hour' },
-  { name: 'Weekly limit', used: 0, resets: 'Starts with your first prompt' },
+const limits = [ // filled in by setUsage() with what the server counted. used: percent. spent, most and left: dollars. ends: when it resets
+  { id: 'five', name: '5-hour limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
+  { id: 'week', name: 'Weekly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
+  { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
 ];
+let usage = null, usageWrong = '', skew = 0; // usage: the server's last answer. skew: how far this computer's clock is off
 let tabs = ['truck', 'ramp', 'light'], active = 'truck', model = 'claude-opus-5-6', effort = 'High', adaptive = true; // adaptive: on until you pick an effort yourself
 const MAX_FILES = 10; // images and videos together, per message
 const MAX_MB = { image: 20, video: 250 }; // per file
@@ -1749,7 +1746,6 @@ const replyText = msg => msg.reply.live ? msg.reply.blocks.filter(b => b.k === '
 
 /* ---- real replies. server.js talks to the AI (see ai.js) and sends blocks: think, say, tool and fail.
    msg.reply = { live: true, run, blocks, at, end, stopped, cost } ---- */
-const ai = { on: false, left: null, end: '', error: '', fixed: false }; // the OpenRouter key. The key itself never comes to this page
 const lines = {}; // chat id -> the open line to a reply that is still being written
 const KIND = { does: { create: ['Adding', 'Added'], set: ['Changing', 'Changed'], delete: ['Deleting', 'Deleted'], clone: ['Copying', 'Copied'], stop: ['Stopping', 'Stopped'], redo: ['Redoing', 'Redid'], explore: ['Looking through', 'Looked through'], playtest: ['Playtesting', 'Playtested'] } };
 const liveTools = { // what you see while it works, when it's done, and the icon
@@ -1786,6 +1782,10 @@ function words(text) { // the model's text: paragraphs, lists, bold and code
   }).join('');
 }
 
+function pausedCard(b, r) { // paused at a limit. Everything built so far stays, and Continue picks it up again
+  const stop = b.code === 'stop', wait = blocked(), again = r.blocks.some(x => x.k === 'tool' || x.k === 'say');
+  return `<div class="oops" role="status"><b>${stop ? 'Usage limit reached — Hard Stop activated.' : b.code === 'final' ? 'Paused right before your limit' : 'Paused'}</b><p>${esc(stop ? HARD : b.text)}</p>${b.list ? `<ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${wait ? `<p class="when">${esc(worst().name)} · resets in ${ticking(Date.parse(usage.resets))}</p>` : ''}<div class="duo">${wait ? '<button class="btn lit" data-act="plans">Get more usage</button>' : again ? '<button class="btn lit" data-say="Continue where you left off.">Continue</button>' : '<button class="btn lit" data-again>Try again</button>'}</div></div>`;
+}
 function drawLive(box) {
   const r = box.msg.reply, live = !r.end, now = r.blocks.at(-1);
   r.blocks.forEach((b, i) => {
@@ -1804,7 +1804,7 @@ function drawLive(box) {
       const open = going && b.d == null; el.classList.toggle('going', open);
       setText(el.querySelector('.lb'), open ? 'Thinking…' : 'Thought for'); setText(el.querySelector('.nt'), open ? '' : took((b.d || 0) / 1000)); setText(el.lastElementChild, b.text.trim()); fold(el, open);
     } else if (b.k === 'tool') paintTool(el, b, i, going);
-    else el.innerHTML = `<div class="oops"><p>${esc(b.text)}</p><div class="duo">${b.act === 'key' ? '<button class="btn lit" data-keybox>Connect OpenRouter</button>' : b.act === 'credit' ? '<a class="btn lit" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer">Add credit</a>' : ''}${b.act === 'key' ? '' : '<button class="btn" data-again>Try again</button>'}</div></div>`;
+    else el.innerHTML = b.act === 'limit' ? pausedCard(b, r) : `<div class="oops"><p>${esc(b.text)}</p><div class="duo">${b.act === 'plans' ? '<button class="btn lit" data-act="plans">See the plans</button>' : b.act === 'model' ? '<button class="btn lit" data-models>Pick a model</button><button class="btn" data-again>Try again</button>' : '<button class="btn" data-again>Try again</button>'}</div></div>`;
   });
   const status = live && !asking(r) && !(now?.k === 'think' && now.d == null);
   if (status && !box.live) { box.insertAdjacentHTML('beforeend', `<div class="think" role="status">${TRI}<span class="glow"></span><small aria-hidden="true"></small></div>`); box.live = box.lastElementChild; }
@@ -1815,7 +1815,7 @@ function drawLive(box) {
   if (!live && !box.shut) {
     box.shut = true; box.classList.add('shut'); const t = took((r.end - r.at) / 1000);
     if (r.stopped) box.insertAdjacentHTML('beforeend', `<p class="halted lvend">Stopped after ${t}</p>`);
-    box.insertAdjacentHTML('beforeend', `<div class="mfoot lvend">${replyText(box.msg) ? `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>` : ''}<time data-at="${r.end}" title="Took ${t}">${ago(r.end)}</time>${r.cost ? `<span class="paid" title="What OpenRouter charged for this reply">· ${price(r.cost)}</span>` : ''}</div>`);
+    box.insertAdjacentHTML('beforeend', `<div class="mfoot lvend">${replyText(box.msg) ? `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>` : ''}<time data-at="${r.end}" title="Took ${t}">${ago(r.end)}</time>${r.cost ? `<span class="paid" title="What this reply took from your limits">· ${price(r.cost)}</span>` : ''}</div>`);
     if (r.deal) box.insertAdjacentHTML('beforeend', dealCard());
   }
 }
@@ -1857,7 +1857,6 @@ const failed = (r, text, act) => { r.blocks.push({ k: 'fail', text, act }); r.en
 const boxOf = (id, m) => id === active && [...$('col').querySelectorAll('.reply')].find(x => x.msg === m);
 async function startLive(id, msg) {
   const r = msg.reply = { live: true, blocks: [], at: Date.now(), cost: 0 };
-  if (!ai.on) failed(r, 'Connect your OpenRouter key and Roshift can start building.', 'key');
   save(); if (id === active) { addReply(msg); syncInput(); }
   if (r.end) return;
   try {
@@ -1866,7 +1865,7 @@ async function startLive(id, msg) {
     turns.push({ id: msg.at, text: msg.text, pictures: await pictures(msg) });
     if (r.end) return;
     const got = await server('ai/start', { chat: id, model, effort: effortNow(), mode: prefs.mode, turns });
-    if (!got.ok) { failed(r, got.error, ai.on ? '' : 'key'); return finishLive(id, msg); }
+    if (!got.ok) { failed(r, got.error); return finishLive(id, msg); }
     r.run = got.run; save(); if (r.end) return void server('ai/stop', { run: r.run }).catch(() => {}); // stopped before it even began
     followLive(id, msg);
   } catch { if (!r.end) { failed(r, NO_SERVER); finishLive(id, msg); } }
@@ -1895,7 +1894,7 @@ function finishLive(id, msg) {
   for (const b of r.blocks) { if (working(b)) b.state = 'off'; if (b.k === 'think') { b.d ??= r.end - r.at - b.at; if (b.text.length > 4000) b.text = b.text.slice(0, 4000) + '…'; } } // short enough to keep in the browser
   const good = !r.stopped && r.blocks.at(-1)?.k !== 'fail'; if (good) maybeDeal(r);
   save(); if (good && (document.hidden || id !== active)) notify('nReply');
-  const box = boxOf(id, msg), s = $('scroll'), low = s.scrollHeight - s.scrollTop - s.clientHeight < 160; if (box) { drawLive(box); if (low) s.scrollTop = s.scrollHeight; } if (id === active) syncInput(); if (r.cost) askAI();
+  const box = boxOf(id, msg), s = $('scroll'), low = s.scrollHeight - s.scrollTop - s.clientHeight < 160; if (box) { drawLive(box); if (low) s.scrollTop = s.scrollHeight; } if (id === active) syncInput();
 }
 function stopLive(id, r) {
   if (r.run) server('ai/stop', { run: r.run }).catch(() => {});
@@ -2162,7 +2161,10 @@ function findModel(id) {
   for (const g of models) { const m = g.items.find(m => m.id === id); if (m) return { ...m, logo: g.logo }; }
 }
 const bars = (n, look = '') => `<svg class="bars ${look}" viewBox="0 0 16 16" aria-hidden="true">${[0, 1, 2, 3].map(i => `<rect class="${i < n ? 'on' : ''}" x="${1 + i * 3.8}" y="${10 - i * 2.8}" width="2.6" height="${4 + i * 2.8}" rx="1"/>`).join('')}</svg>`;
-const effortList = () => efforts.slice(0, efforts.indexOf(findModel(model).top || efforts.at(-1)) + 1);
+const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : '';
+function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} comes with ${need === 'Max' ? 'Max' : 'Plus and Max'}.`); return false; } model = id; renderModel(); save(); return true; }
+function fitModel() { if (locked(model)) model = 'shift-pulsar'; renderModel(); } // when your plan doesn't have the picked model
+const effortList = () => efforts.slice(0, Math.min(efforts.indexOf(findModel(model).top || efforts.at(-1)), planLevel() < 1 ? 2 : 3) + 1);
 const effortNow = () => adaptive ? 'Adaptive' : effortList().includes(effort) ? effort : effortList().at(-1); // send this to your backend
 function setEffort(x) { adaptive = x === 'Adaptive'; if (!adaptive) effort = x; }
 function renderModel() {
@@ -2183,7 +2185,7 @@ function renderModelList() {
   const ids = groups.flatMap(g => g.items.map(x => x.id));
   if (!ids.includes(cursor)) cursor = ids.includes(model) && !words.length ? model : ids[0] || '';
   $('mlist').innerHTML = groups.map(g => `<p>${g.group}</p>` + g.items.map(x =>
-    `<button type="button" role="option" tabindex="-1" id="opt-${x.id}" class="two" aria-selected="${x.id === model}" aria-checked="${x.id === model}" data-model="${x.id}">${icon(g.logo, 'f ' + g.logo)}<span class="what"><span class="nm">${x.name}${x.off ? `<b class="off">${x.off}% off usage</b>` : ''}</span><small>${x.about}</small></span>${costTag(x.cost)}${icon('check')}</button>`).join('')).join('')
+    `<button type="button" role="option" tabindex="-1" id="opt-${x.id}" class="two" aria-selected="${x.id === model}" aria-checked="${x.id === model}" data-model="${x.id}">${icon(g.logo, 'f ' + g.logo)}<span class="what"><span class="nm">${x.name}${locked(x.id) ? `<b class="off">${locked(x.id)}</b>` : x.off ? `<b class="off">${x.off}% off usage</b>` : ''}</span><small>${x.about}</small></span>${costTag(x.cost)}${icon('check')}</button>`).join('')).join('')
     + (ids.length ? '' : '<p class="nohit">No models found</p>');
   setCursor(cursor);
 }
@@ -2274,11 +2276,50 @@ function renderFiles() {
 const nameNow = () => account.nick || account.name, face = () => { const pic = account.pic || account.photo, letter = esc([...nameNow()][0].toUpperCase()); return pic ? `<img src="${esc(pic)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith('${letter.replace(/['\\]/g, '')}')">` : letter; };
 const high = v => v >= 90 ? 'high' : '';
 const nextRoll = () => account.roll ? account.roll.at + ROLL_DAYS * 864e5 : 0;
-const boost = () => nextRoll() > Date.now() ? sides[account.roll.side] : null;
-const boostOf = l => l === limits[0] ? boost() : l.boost ? { tag: l.boost, add: 1 } : null;
-const usedOf = l => l === limits[0] && boost() ? Math.round(l.used / (1 + boost().add)) : l.used; // a bigger limit means less of it is used
-const limitBars = () =>
-  limits.map(l => { const b = boostOf(l), n = usedOf(l); return `<div class="lim ${high(n)}"><div><span>${esc(l.name)}${b ? ` · <span class="x2" title="${esc(b.tag)} usage is active">${esc(b.tag)}</span>` : ''}</span><span class="r">${esc(l.resets)} <b>${n}%</b></span></div><div class="meter ${b ? 'tick' : ''}" ${b ? `style="--base:${100 / (1 + b.add)}%"` : ''} role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
+const boost = () => ROLLS && nextRoll() > Date.now() ? sides[account.roll.side] : null;
+const usedOf = l => Math.min(100, Math.floor(l.used)), shownOf = l => l.used > 0 && l.used < 1 ? '<1' : usedOf(l);
+const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 1e-6) / 100).toFixed(2), nowThere = () => Date.now() + skew; // always the server's time
+const until = at => { const s = Math.max(0, Math.ceil((at - nowThere()) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), two = n => String(n).padStart(2, '0'); return d ? `${d}d ${h}h` : h ? `${h}h ${two(m)}m` : `${m}m ${two(s % 60)}s`; };
+const clockOf = at => { const d = new Date(at), far = at - nowThere(); return (far > 432e6 ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' : d.toDateString() !== new Date().toDateString() ? d.toLocaleDateString('en-US', { weekday: 'short' }) + ', ' : '') + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+const ticking = at => `<span data-until="${at}">${until(at)}</span>`;
+const limitBars = () => limits.map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${l.ends ? `Resets in ${ticking(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading')} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div>${l.most ? `<p class="bud"><span>${usd(l.spent)} of ${usd(l.most)} · ${usd(l.left)} left</span>${l.ends ? `<span>${clockOf(l.ends)}</span>` : ''}</p>` : ''}</div>`; }).join('');
+/* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
+const worst = () => limits.find(l => l.id === usage?.which) || limits[0];
+const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
+function setUsage(u) {
+  const was = usage?.stage; usage = u; usageWrong = ''; skew = Date.parse(u.now) - (u.at || Date.now());
+  for (const l of limits) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
+  Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage();
+  if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit = [title, text]; notify('nLimit'); }
+}
+const NEAR = { // title and text for each stage
+  finish: l => [`${usedOf(l)}% of your ${l.name.toLowerCase()} is used`, `Roshift finishes what it’s doing and starts nothing extra. You have ${usd(l.left)} left.`],
+  final: l => [`Hard stop is close: ${usedOf(l)}% used`, `New requests are paused until your ${l.name.toLowerCase()} resets. You have ${usd(l.left)} left.`],
+  stop: () => ['Usage limit reached — Hard Stop activated', HARD],
+};
+const HARD = 'You’ve reached your spending limit for this period. New AI operations have been paused to prevent additional charges. Your existing work has been preserved. Your usage will become available again when this limit resets.';
+function showUsage() {
+  renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0, l = worst(); box.hidden = !s || s === 'ok' || extra && s === 'finish'; box.classList.toggle('hot', !extra && (s === 'final' || s === 'stop'));
+  if (!box.hidden) box.innerHTML = extra ? `<span>Your ${esc(l.name.toLowerCase())} is used up, so you’re using your bought usage</span><span>${usd(usage.extra.left)} left</span>` : `<span><b>${s === 'stop' ? 'Usage limit reached — Hard Stop activated' : s === 'final' ? `Hard stop is close: ${usedOf(l)}% of your ${esc(l.name.toLowerCase())} used` : `${usedOf(l)}% of your ${esc(l.name.toLowerCase())} used`}</b>${s === 'finish' ? '. Roshift is finishing up' : ''}</span><span>${s === 'finish' ? `${usd(l.left)} left` : `Resets in ${ticking(Date.parse(usage.resets || 0) || l.ends)}`}</span>`;
+  const last = $('col').querySelector('.reply:last-child'); if (last?.msg?.reply?.live && last.msg.reply.blocks.some(b => b.act === 'limit')) { last.parts.forEach(x => { x.sig = ''; }); drawLive(last); } // the Continue button shows up when there is room again
+  if ($('settings').open && section === 'usage' && !$('spane').contains(document.activeElement?.closest('input,form'))) { const at = $('spane').scrollTop; showSection('usage'); $('spane').scrollTop = at; }
+}
+let usageAt = 0, usageAsk = null; function askUsage(soon) { // asks the server, at most every few seconds
+  if (!session.in || !location.protocol.startsWith('http') || !soon && Date.now() - usageAt < 5000) return usageAsk; usageAt = Date.now();
+  return usageAsk = fetch('/api/usage').then(x => x.json()).then(x => {
+    if (x.error) { usageWrong = x.error; if (!usage) renderUsage(); return; }
+    const all = x.models.reduce((a, m) => a + m.used, 0); usageHistory = all ? x.models.map(m => ({ model: m.model, used: Math.round(m.used / all * 100) })) : []; setUsage(x);
+  }).catch(() => {});
+}
+setInterval(() => { // the countdowns. When one is over, the server says what is true now
+  document.querySelectorAll('[data-until]').forEach(x => { const t = until(+x.dataset.until); if (x.textContent !== t) x.textContent = t; });
+  if (!session.in || document.hidden) return; if (limits.some(l => l.ends && l.ends <= nowThere()) ? Date.now() - usageAt > 4000 : Date.now() - usageAt > 60000) askUsage(true);
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) askUsage(); });
+function hardStop() { // you tried to send something while everything is paused
+  const [title, text] = NEAR[usage.stage](worst()); $('downT').textContent = title;
+  $('downBody').innerHTML = `<p>${esc(text)}</p><p>${esc(worst().name)} · resets in ${ticking(Date.parse(usage.resets))} (${clockOf(Date.parse(usage.resets))})</p><div class="ask"><button class="btn" data-hide="down">OK</button><button class="btn lit" data-act="plans">Get more usage</button></div>`; $('down').showModal();
+}
 const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 function renderBought() { // the circle in the input box: full means all of it is left. Set account.bought.used to what the AI has cost so far
   const { total, used } = account.bought, left = Math.max(0, total - used), n = left ? Math.max(1, Math.round(left / total * 100)) : 0, c = 2 * Math.PI * 7, low = total && n <= 10 ? 'high' : '';
@@ -2305,7 +2346,7 @@ function renderAccount(view) {
   $('amenu').innerHTML = view === 'help'
     ? `<button class="back" data-act="menu">${icon('chevron-left')}Help</button>` + row('guide', 'book-open', 'How Roshift works') + row('keys', 'keyboard', 'Keyboard shortcuts')
     : `<p title="${esc(account.email)}">${esc(account.email)}</p>` + row('settings', 'gear', 'Settings')
-      + row('usage', 'gauge', 'Usage', `<small>${usedOf(limits[0])}% used</small>`)
+      + row('usage', 'gauge', 'Usage', `<small>${shownOf(limits[0])}% used</small>`)
       + row('help', 'circle-help', 'Help', icon('chevron-right', 'i end')) + '<hr>'
       + row('plans', 'circle-arrow-up', 'Get more usage') + '<hr>' + row('logout', 'log-out', 'Log out');
 }
@@ -2319,7 +2360,7 @@ function planCard() {
   const p = myPlan();
   return `<div class="card now" data-label="Manage plan"><header><img class="mark white" src="${LOGO}" alt=""><div class="lead2"><span hidden>Manage plan downgrade cancel</span><b>${planName()}</b><small>${planLine()}</small></div>
     <div class="manage">${p ? '<span class="badge">Current plan</span>' : ''}${account.paid ? '<button type="button" class="btn" data-billing>Manage</button>' : ''}</div></header>
-    <dl>${limits.map(l => `<div><dt>${esc(l.name)}</dt><dd>${usedOf(l)}% used</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
+    <dl>${limits.map(l => `<div><dt>${esc(l.name)}</dt><dd>${shownOf(l)}% used</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
 }
 const planRows = () => `<h3>Plans</h3><div class="card" data-label="Change plan">${plans.map(p => { const mine = p.id === account.plan; return `<div class="pay prow"><span class="lead2">${p.name} <em>$${p.price} a month</em><small>${p.use}. ${p.about}.</small></span>${mine && (account.paid || !account.known) ? '<span class="need">' + icon('check') + 'Yours</span>' : mine ? '<span class="val">Free for you</span>' : `<button type="button" class="btn ${plans.indexOf(p) > plans.indexOf(myPlan()) ? 'lit' : ''}" data-plan="${p.id}">${account.paid ? 'Switch' : 'Get'} <span hidden>${p.name}</span></button>`}</div>`; }).join('')}</div>`;
 /* ---- paying: agree, then Stripe's page opens in the browser ---- */
@@ -2479,7 +2520,7 @@ function timeLeft() {
 }
 function renderRoll() {
   const b = rolling ? null : boost();
-  $('rollBtn').classList.toggle('ready', !b);
+  $('rollBtn').hidden = !ROLLS; $('rollBtn').classList.toggle('ready', !b);
   $('rollBtn').innerHTML = `<span class="die">${icon('dices')}</span><span>Weekly roll<small>${TEST_ROLLS ? 'Testing: unlimited' : b ? `Next roll in ${timeLeft()}` : 'Win a usage boost'}</small></span><em>${b ? b.tag : 'Roll'}</em>`;
   wasBoosted = !!boost();
 }
@@ -2603,7 +2644,7 @@ const sections = [
       '<h3>Try it</h3>' + field('Send a test', 'See what a notification looks like', '<button class="btn" data-testnote>Send test</button>'); } },
   { id: 'connectors', name: 'Connectors', icon: 'plug', gap: true, html: () => {
     const link = (c, tag, button) => `<div class="set" data-label="${esc(c.name)}"><span class="logo2">${icon(c.logo, 'f')}</span><span class="lead2"><span class="tagline">${esc(c.name)}${tag}</span><small>${esc(c.about)}</small></span>${button}</div>`;
-    return aiRow() + '<h3>Core</h3>' + link(studio, '<span class="badge">Core</span>', session.plugin === 'on' ? '<span class="need">' + icon('check') + 'Connected</span><button class="btn" data-unplug>Disconnect</button>' : '<div class="duo">' + studioButtons('Connect to work') + '</div>') +
+    return '<h3>Core</h3>' + link(studio, '<span class="badge">Core</span>', session.plugin === 'on' ? '<span class="need">' + icon('check') + 'Connected</span><button class="btn" data-unplug>Disconnect</button>' : '<div class="duo">' + studioButtons('Connect to work') + '</div>') +
       '<h3>Connectors</h3>' + connectors.map(c => link(c, '', `${hasTool(c.name) ? '<span class="need">' + icon('check') + 'Connected</span>' : ''}<button class="btn" data-connect="${esc(c.name)}" aria-label="${hasTool(c.name) ? 'Disconnect' : 'Connect'} ${esc(c.name)}">${hasTool(c.name) ? 'Disconnect' : 'Connect'}</button>`)).join('') +
       `<h3>Skills</h3><div class="set" data-label="Roshift Skills"><span class="logo2"><img class="white" src="${LOGO}" alt=""></span><span class="lead2"><span class="tagline">Roshift Skills<span class="badge">Made by Roshift</span></span><small>Built-in skills for making Roblox games</small></span><span class="need">${icon('check')}No connection needed</span></div>`; } },
   { id: 'data', name: 'Data', icon: 'database', html: () => { const n = recents.length; return '<h3>Your chats</h3>' +
@@ -2755,35 +2796,8 @@ function setStudio(now, quiet) {
 function listen() { // stays open, so the page knows the moment Studio connects or closes
   if (!location.protocol.startsWith('http')) return;
   const line = new EventSource('/api/events'); let first = true;
-  line.onmessage = e => { const s = JSON.parse(e.data); if (first || s.ai !== ai.on) { ai.on = !!s.ai; askAI(); } setStudio({ server: true, on: s.studio, place: s.place }, first); first = false; if (s.account !== heard) { heard = s.account; askAccount(); } };
+  line.onmessage = e => { const s = JSON.parse(e.data); if (s.usage) setUsage(s.usage); setStudio({ server: true, on: s.studio, place: s.place }, first); first = false; if (s.account !== heard) { heard = s.account; askAccount(); } };
   line.onerror = () => setStudio({ server: false, on: false, place: '' }); // it tries again by itself
-}
-/* ---- connecting OpenRouter ---- */
-async function askAI() { // is a key connected, and how much is left on it
-  try { const x = await fetch('/api/ai').then(y => y.json()); Object.assign(ai, { on: x.connected, left: x.left ?? null, end: x.end || '', error: x.error || '', fixed: !!x.fixed }); } catch { return; }
-  if ($('settings').open && section === 'connectors') showSection('connectors');
-}
-const aiAbout = () => !ai.on ? 'Runs every AI model with your own key' : ai.error ? esc(ai.error) : `Key ending in ${esc(ai.end)}${ai.left == null ? '' : ai.left > 0 ? ` · ${money(Math.floor(ai.left * 100) / 100)} left` : ' · no credit left'}`;
-const aiRow = () => `<h3>AI</h3><div class="set" data-label="OpenRouter"><span class="logo2">${icon('key')}</span><span class="lead2"><span class="tagline">OpenRouter<span class="badge">AI models</span></span><small>${aiAbout()}</small></span>${ai.on ? `<span class="need">${icon('check')}Connected</span><div class="duo">${ai.left === 0 ? '<a class="btn lit" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer">Add credit</a>' : ''}${ai.fixed ? '' : '<button class="btn" data-forget>Disconnect</button>'}</div>` : '<button class="btn lit" data-keybox>Connect</button>'}</div>`;
-function openKeyBox() {
-  if (!rbxLink.server) return toast(NO_SERVER);
-  $('keyForm').reset(); $('keyWhy').hidden = true; $('keyGo').disabled = true; $('keyBox').showModal(); $('keyIn').focus();
-}
-$('keyIn').oninput = () => { $('keyGo').disabled = !$('keyIn').value.trim(); $('keyWhy').hidden = true; };
-$('keyForm').onsubmit = async e => {
-  e.preventDefault(); const go = $('keyGo'), why = text => { $('keyWhy').textContent = text; $('keyWhy').hidden = false; $('keyIn').focus(); }; if (go.disabled || go.getAttribute('aria-disabled')) return;
-  busyButton(go, 'Checking…');
-  try {
-    const x = await server('ai/key', { key: $('keyIn').value }); if (!x.ok) return why(x.error);
-    Object.assign(ai, { on: true, left: x.left ?? null, end: x.end, error: '' }); $('keyForm').reset(); $('keyBox').close(); if ($('settings').open) showSection('connectors');
-    toast(x.left === 0 ? 'Connected, but your OpenRouter account has no credit yet.' : 'OpenRouter connected.');
-    const m = lastMsg(active); if (m?.reply?.live && m.reply.blocks.at(-1)?.act === 'key' && !busy(active)) { boxOf(active, m)?.remove(); startReply(active, m); follow(true); } // the message that was waiting for this
-  } catch { why(NO_SERVER); } finally { go.removeAttribute('aria-disabled'); go.textContent = 'Connect'; go.disabled = !$('keyIn').value.trim(); }
-};
-function forgetKey() {
-  confirmBox({ title: 'Disconnect OpenRouter?', html: '<p>The key is deleted from this computer. Roshift can’t answer until you connect one again.</p>', yes: 'Disconnect' }, async () => {
-    try { const x = await server('ai/forget'); if (!x.ok) return toast(x.error); Object.assign(ai, { on: false, left: null, end: '' }); showSection('connectors'); toast('OpenRouter disconnected.'); } catch { toast(NO_SERVER); }
-  });
 }
 function linkStudio() { // connect again without the setup steps
   if (!rbxLink.server) return toast(NO_SERVER);
@@ -2822,10 +2836,10 @@ let leaving = false; async function askAccount() { // who is logged in, their pl
   let x; try { x = await fetch('/api/account').then(y => y.json()); } catch { return; } if (leaving) return;
   if (!x.in) { if (session.in || $('gate').hidden) { const was = session.in; wipeAccount(); session.in = false; saveSession(); $('settings').close(); $('down').close(); showSignIn(was ? 'You were logged out. Sign in again.' : ''); } return; }
   const fresh = !session.in, old = JSON.stringify(account); if (account.id && account.id !== x.id) { account.nick = account.pic = ''; }
-  Object.assign(account, x.known ? x : { id: x.id, name: x.name, email: x.email, photo: x.photo }); if (JSON.stringify(account) !== old) { save(); renderUsage(); if ($('settings').open && ['account', 'billing', 'usage'].includes(section) && !$('spane').contains(document.activeElement?.closest('input,form'))) showSection(section); }
-  if (fresh) { session.in = true; saveSession(); welcome(); } return x;
+  Object.assign(account, x.known ? x : { id: x.id, name: x.name, email: x.email, photo: x.photo }); if (JSON.stringify(account) !== old) { save(); fitModel(); renderUsage(); if ($('settings').open && ['account', 'billing', 'usage'].includes(section) && !$('spane').contains(document.activeElement?.closest('input,form'))) showSection(section); }
+  if (fresh) { session.in = true; saveSession(); welcome(); } askUsage(true); return x;
 }
-function wipeAccount() { Object.assign(account, { id: '', name: 'You', email: '', photo: '', nick: '', pic: '', plan: 'none', known: false, paid: false, late: false, cancels: false, launch: false, renews: '', bought: { total: 0, used: 0 } }); save(); renderUsage(); }
+function wipeAccount() { Object.assign(account, { id: '', name: 'You', email: '', photo: '', nick: '', pic: '', plan: 'none', known: false, paid: false, late: false, cancels: false, launch: false, renews: '', bought: { total: 0, used: 0 } }); usage = null; usageHistory = []; for (const l of limits) Object.assign(l, { used: 0, spent: 0, most: 0, left: 0, ends: 0 }); save(); showUsage(); }
 function welcome() { // the tick, then the app
   showCard(`<div class="gin auth"><span class="okring" aria-hidden="true">${face()}<i>${icon('check')}</i></span><h1 id="gateT">You’re in, ${esc(nameNow().split(' ')[0])}</h1><p role="status">${account.known ? `${myPlan() ? planName() + ' plan' : 'No plan yet'}` : esc(account.email)}</p></div>`); $('gcard').focus();
   wait(1500, () => { if (session.plugin) enterApp(); else showPlugin(); });
@@ -2922,7 +2936,7 @@ document.addEventListener('click', e => {
   else if ('deleteall' in d) deleteAll();
   else if ('download' in d) downloadChats();
   else if ('reset' in d) resetSettings();
-  else if (d.act === 'usage') setPop('ring');
+  else if (d.act === 'usage') { setPop('ring'); askUsage(); }
   else if (d.act === 'help' || d.act === 'menu') { renderAccount(d.act); $('amenu').querySelector('button').focus(); }
   else if (d.act === 'logout') { setPop(null); $('settings').close(); signOut(); } // end the real session here
   else if (b.getAttribute('aria-disabled') === 'true') return; // still working
@@ -2939,7 +2953,7 @@ document.addEventListener('click', e => {
   else if ('ask' in d) answer(d.ask);
   else if ('link' in d) linkStudio();
   else if ('unplug' in d) server('disconnect').catch(() => {});
-  else if (d.act in settingsLinks) { setPop(null); openSettings(settingsLinks[d.act]); }
+  else if (d.act in settingsLinks) { setPop(null); $('down').close(); openSettings(settingsLinks[d.act]); }
   else if (d.act) { setPop(null); $(d.act).showModal(); }
   else if (d.section) showSection(d.section, d.find);
   else if (d.seg) { prefs[d.seg] = d.val; applyPrefs(); showSection(section); $('spane').querySelector(`[data-seg="${d.seg}"][data-val="${d.val}"]`).focus(); }
@@ -2951,8 +2965,7 @@ document.addEventListener('click', e => {
   else if ('photo' in d) $('photoPick').click();
   else if ('nophoto' in d) setPhoto('');
   else if (d.hide) $(d.hide).close();
-  else if ('keybox' in d) openKeyBox();
-  else if ('forget' in d) forgetKey();
+  else if ('models' in d) setPop('model');
   else if (d.allow) allowLive(b);
   else if ('again' in d) tryAgain(b);
   else if (d.pic) openPic(d.pic);
@@ -2964,7 +2977,7 @@ document.addEventListener('click', e => {
   else if (d.turn) albumMove(+d.turn);
   else if (d.say) { if (waiting(active)) stopReply(active); const draft = $('input').value; $('input').value = d.say; $('composer').requestSubmit(); $('input').value = chats[active].draft = draft; syncInput(); save(); }
   else if ('shot' in d) $('shot').showModal();
-  else if (d.model) { model = d.model; renderModel(); save(); setPop(null); $('input').focus(); }
+  else if (d.model) { if (pickModel(d.model)) { setPop(null); $('input').focus(); } }
   else if (d.mode) { prefs.mode = d.mode; applyPrefs(); setPop(null); $('input').focus(); }
   else if (d.effort) { setEffort(d.effort); renderModel(); save(); setPop(null); $('input').focus(); }
   else if (d.unfile) removeFile(d.unfile);
@@ -3014,7 +3027,7 @@ $('settings').addEventListener('change', e => {
     applyPrefs();
     if (pref === 'nMessage' && box.checked) canPopUp(true);
   } else if (key) {
-    if (key === 'model') model = box.value; else if (key === 'effort') setEffort(box.value); else prefs.mode = box.value;
+    if (key === 'model') { if (!pickModel(box.value)) box.value = model; } else if (key === 'effort') setEffort(box.value); else prefs.mode = box.value;
     renderModel(); applyPrefs();
     if (key === 'model') { showSection(section); $('spane').querySelector('[data-choose=model]').focus(); } // the effort choices depend on the model
   }
@@ -3048,7 +3061,7 @@ $('mfind').onkeydown = e => {
   } else if (e.key === 'Enter') { e.preventDefault(); if (cursor) $('opt-' + cursor).click(); }
 };
 $('mlist').onmousemove = e => { const b = e.target.closest('[data-model]'); if (b && b.dataset.model !== cursor) setCursor(b.dataset.model); };
-for (const id of ['settings', 'keyBox', 'keys', 'guide', 'down', 'rollBox']) $(id).onclick = e => { if (e.target === $(id)) $(id).close(); };
+for (const id of ['settings', 'keys', 'guide', 'down', 'rollBox']) $(id).onclick = e => { if (e.target === $(id)) $(id).close(); };
 $('shot').onclick = () => $('shot').close();
 $('input').oninput = () => { if (chats[active]) { chats[active].draft = $('input').value; save(); } syncInput(); };
 $('input').onkeydown = e => { const go = prefs.enter ? !e.shiftKey : e.ctrlKey || e.metaKey; if (e.key === 'Enter' && go && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } };
@@ -3076,6 +3089,7 @@ $('composer').onsubmit = e => {
   if (!chats[active]) return;
   const text = $('input').value.trim(), batch = files();
   if (!text && !batch.length) { if (e.submitter) stopReply(active); return; } // the send button is a stop button while thinking
+  if (blocked() && rbxLink.server) { askUsage(); return hardStop(); } // your words stay in the box
   stopReply(active); // a new message replaces the reply still being written
   delete pending[active || 'none'];
   for (const m of batch) store('readwrite', s => s.put(m.file, m.id)).catch(() => {}); // m.file is what your backend would upload

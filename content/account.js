@@ -37,8 +37,13 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     const { code, data } = await ask('/functions/v1/billing', { ...body, app: true }, await mine());
     if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); return { url: data.url };
   };
+  const door = async (options = {}) => { try { return await fetch(DB + '/functions/v1/ai', { ...options, headers: { apikey: KEY, 'Content-Type': 'application/json', ...await mine() } }); } catch (e) { if (e.plain && e.out) throw plain(e.message, { act: 'login' }); throw e; } };
   return {
     turn: () => turn, in: () => !!me,
+    ai: (body, signal) => door({ method: 'POST', body: JSON.stringify(body), signal }), // one step of a chat. The server checks your limits first
+    async usage() { // what you used and when it resets, straight from the server
+      if (!me) return { error: 'Log in first.' }; try { const r = await door({ signal: AbortSignal.timeout(20000) }), x = await r.json(); return r.ok ? x : { error: x?.error || 'Your usage can’t be loaded right now.' }; } catch (e) { return { error: e.plain ? e.message : 'Your usage can’t be loaded right now.' }; }
+    },
     login() { // gives back the page to open in the browser
       const secret = b64(48), word = b64(24); asked = { secret, word, at: Date.now() };
       return { url: `${SITE}/?app=${port}.${word}.${crypto.createHash('sha256').update(secret).digest('base64url')}` };
