@@ -802,10 +802,11 @@ const chats = {
   dropper: { title: 'Convert dropper to modules', draft: '', sent: [] },
 };
 let recents = Object.keys(chats); // sidebar order, newest first
-const models = [ // id: the name each provider's API expects. cost: 1 to 4 dollar signs. off: percent off usage, optional. top: the highest effort it has, if not Extra high
+const models = [ // id: the name each provider's API expects. cost: 1 to 4 dollar signs, 0 is free. off: percent off usage, optional. top: the highest effort it has, if not Extra high
   { group: 'Roshift', logo: 'roshift-logo', items: [
     { id: 'shift-pulsar', name: 'Shift-Pulsar', cost: 1, off: 20, top: 'High', about: 'Made for fast, easy and medium complex work' },
-    { id: 'shift-ultra', name: 'Shift-Ultra', cost: 3, about: 'Balanced for Roblox workflows, good for UI design' } ] },
+    { id: 'shift-ultra', name: 'Shift-Ultra', cost: 3, about: 'Balanced for Roblox workflows, good for UI design' },
+    { id: 'test-model', name: 'Test Model', cost: 0, about: 'Free, for trying things out' } ] },
   { group: 'Claude', logo: 'claude', items: [
     { id: 'claude-fable-5-2', name: 'Fable 5.2', cost: 4, about: 'Most capable Claude model' },
     { id: 'claude-opus-5-6', name: 'Opus 5.6', cost: 3, off: 20, about: 'Complex coding and long tasks' },
@@ -2183,7 +2184,7 @@ function renderModel() {
   $('emenu').innerHTML = '<p>Effort</p>' + row('data-effort="Adaptive"', auto, bars(4, 'auto'), '<span class="what">Adaptive<small>Adjusts to each task</small></span>').replace('<button', '<button class="two"') + effortList().map((x, i) => row(`data-effort="${x}"`, x === now, bars(i + 1), `<span class="what">${x}</span>${costTag(i + 1)}`)).join('');
 }
 /* ---- model menu: search and arrow keys ---- */
-const costTag = n => `<span class="cost c${n}" role="img" aria-label="Cost ${n} of 4" title="Cost ${n} of 4">${'$'.repeat(n)}</span>`;
+const costTag = n => !n ? '<span class="cost c1">Free</span>' : `<span class="cost c${n}" role="img" aria-label="Cost ${n} of 4" title="Cost ${n} of 4">${'$'.repeat(n)}</span>`;
 function renderModelList() {
   const words = $('mfind').value.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (g, x) => words.every(w => `${g.group} ${x.name} ${x.about} ${x.id} ${x.off ? x.off + '% off usage discount' : ''}`.toLowerCase().includes(w));

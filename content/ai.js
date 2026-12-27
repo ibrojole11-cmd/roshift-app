@@ -2,7 +2,7 @@
 // The server checks your login and your limits before every step. Nothing here decides how much you can use.
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 
-const MODELS = new Set(['shift-pulsar', 'shift-ultra', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']); // what each one runs on is decided on the server
+const MODELS = new Set(['shift-pulsar', 'shift-ultra', 'test-model', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']); // what each one runs on is decided on the server
 const EFFORT = { Low: 'low', Medium: 'medium', High: 'high', 'Extra high': 'xhigh' }; // Adaptive sends none, so the model uses its own default
 const MOST_STEPS = 60, MOST_RESULT = 30000, MOST_SENT = 15e6, QUIET = +process.env.QUIET || 180000; // rounds per reply, letters per tool answer, letters per request, ms without a sign of life
 
