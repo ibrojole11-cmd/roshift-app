@@ -24,7 +24,7 @@ Tools.plugin = nil :: Plugin?
 local tool: { [string]: (Args, string) -> any } = {}
 
 -- These change the place, so each one becomes a single undo step
-local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true }
+local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true }
 
 function Tools.run(name: string, args: Args, call: string): any
 	local job = tool[name]
@@ -93,12 +93,92 @@ local function plainReplace(text: string, old: string, new: string, all: boolean
 	table.insert(out, string.sub(text, at))
 	return table.concat(out), count
 end
+-- The AI sometimes copies a piece of script with the wrong spaces or with line numbers. If there is only one place it can mean, use that
+local function trim(line: string): string
+	return (string.match(line, "^%s*(.-)%s*$")) :: string
+end
+local function unnumbered(text: string): string -- script_read shows line numbers, which aren't part of the script
+	local lines = string.split(text, "\n")
+	for i, line in lines do
+		local rest = string.match(line, "^%s*%d+\t(.*)$")
+		if not rest then
+			return text
+		end
+		lines[i] = rest :: string
+	end
+	return table.concat(lines, "\n")
+end
+local function looseReplace(text: string, old: string, new: string): (string?, string?)
+	local lines, want = string.split(text, "\n"), string.split(old, "\n")
+	while #want > 0 and trim(want[1]) == "" do
+		table.remove(want, 1)
+	end
+	while #want > 0 and trim(want[#want]) == "" do
+		table.remove(want)
+	end
+	if #want == 0 then
+		return nil, nil
+	end
+	local found, times, near = 0, 0, nil :: string?
+	for at = 1, #lines do
+		if trim(lines[at]) == trim(want[1]) then
+			local same = at + #want - 1 <= #lines
+			for i = 2, #want do
+				if trim(lines[at + i - 1] or "") ~= trim(want[i]) then
+					same = false
+					near = near or `Line {at} of the script is its first line, but line {at + i - 1} is different there: {string.sub(lines[at + i - 1] or "(the end of the script)", 1, 160)}`
+					break
+				end
+			end
+			if same then
+				found, times = at, times + 1
+			end
+		end
+	end
+	if times ~= 1 then
+		return nil, if times > 1 then `It's there {times} times if spaces don't count. Copy it exactly, with more lines around it.` else near
+	end
+	-- the new lines get the same indent as the ones they replace
+	local put, unit = string.split(string.gsub(new, "\r", ""), "\n"), 0
+	while #put > 1 and trim(put[1]) == "" do
+		table.remove(put, 1)
+	end
+	while #put > 1 and trim(put[#put]) == "" do
+		table.remove(put)
+	end
+	for _, list in { want, put } do
+		for _, line in list do
+			local spaces = #(string.match(line, "^ *") :: string)
+			if spaces > 1 and trim(line) ~= "" and (unit == 0 or spaces < unit) then
+				unit = spaces
+			end
+		end
+	end
+	local function depth(line: string): number
+		local space = string.match(line, "^[ \t]*") :: string
+		local _, tabs = string.gsub(space, "\t", "")
+		return tabs + (#space - tabs) // (if unit > 0 then unit else 4)
+	end
+	local real = string.match(lines[found], "^[ \t]*") :: string
+	local step = if string.find(real, " ", 1, true) and not string.find(real, "\t", 1, true) then string.rep(" ", if depth(want[1]) > 0 then math.max(1, #real // depth(want[1])) else 4) else "\t"
+	local zero = depth(want[1])
+	for i, line in put do
+		local more = depth(line) - zero
+		put[i] = if trim(line) == "" then "" elseif more >= 0 then real .. string.rep(step, more) .. trim(line) else string.sub(real, 1, math.max(0, #real + more * #step)) .. trim(line)
+	end
+	local out = table.move(lines, 1, found - 1, 1, {})
+	if new ~= "" then
+		table.move(put, 1, #put, #out + 1, out)
+	end
+	table.move(lines, found + #want, #lines, #out + 1, out)
+	return table.concat(out, "\n"), nil
+end
 function tool.multi_edit(args)
 	local inst, made = Util.find(args.path), false
 	if inst and not Util.isScript(inst) then
 		error(`{args.path} is a {inst.ClassName}, not a script.`, 0)
 	end
-	local text = if inst then source(inst) else ""
+	local text, loose = if inst then source(inst) else "", 0
 	for i, edit in args.edits do -- all of them have to fit before anything is written
 		if edit.old_string == nil or edit.old_string == "" then
 			if text ~= "" and inst then
@@ -108,7 +188,12 @@ function tool.multi_edit(args)
 		else
 			local _, seen = plainReplace(text, edit.old_string, "", true)
 			if seen == 0 then
-				error(`Edit {i}: old_string isn't in the script. Nothing was changed.`, 0)
+				local fixed, near = looseReplace(text, unnumbered(edit.old_string), unnumbered(edit.new_string))
+				if not fixed then
+					error(`Edit {i}: old_string isn't in the script. {if near then near .. " " else ""}Read the script again with script_read and copy the lines exactly. Nothing was changed.`, 0)
+				end
+				text, loose = fixed :: string, loose + 1
+				continue
 			elseif seen > 1 and not edit.replace_all then
 				error(`Edit {i}: old_string is in the script {seen} times. Add more lines around it, or set replace_all. Nothing was changed.`, 0)
 			end
@@ -136,7 +221,7 @@ function tool.multi_edit(args)
 	ScriptEditorService:UpdateSourceAsync(inst :: LuaSourceContainer, function()
 		return text
 	end)
-	return { path = Util.path(inst), created = made, edits = #args.edits, total_lines = #string.split(text, "\n") }
+	return { path = Util.path(inst), created = made, edits = #args.edits, total_lines = #string.split(text, "\n"), note = if loose > 0 then `{loose} of them had different spaces than the script, and went in the one place that fits.` else nil }
 end
 
 local function closeness(name: string, query: string): number -- 0 is no match, higher is closer
@@ -469,26 +554,77 @@ local function shrink(shot: any, width: number): any
 	end
 	return finish(shot:ScaleAsync(Enum.ResamplerMode.Default, Vector2.new(width, math.max(1, math.round(size.Y * width / size.X)))))
 end
-local function aim(args: Args): () -> () -- moves the camera for a picture and gives back a way to undo it
-	if not args.camera_position then
-		return function() end
+local function bounds(inst: Instance): (CFrame, Vector3) -- the box around a thing, or around everything in a folder
+	if inst:IsA("BasePart") then
+		return inst.CFrame, inst.Size
+	elseif inst:IsA("Model") and inst ~= workspace then
+		return inst:GetBoundingBox()
 	end
-	local camera = workspace.CurrentCamera
+	local low: Vector3, high: Vector3 = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	for _, part in inst:GetDescendants() do
+		if part:IsA("BasePart") and not part:IsA("Terrain") then
+			local c, h = part.CFrame, part.Size / 2
+			local reach: Vector3 = Vector3.new(
+				math.abs(c.RightVector.X) * h.X + math.abs(c.UpVector.X) * h.Y + math.abs(c.LookVector.X) * h.Z,
+				math.abs(c.RightVector.Y) * h.X + math.abs(c.UpVector.Y) * h.Y + math.abs(c.LookVector.Y) * h.Z,
+				math.abs(c.RightVector.Z) * h.X + math.abs(c.UpVector.Z) * h.Y + math.abs(c.LookVector.Z) * h.Z
+			)
+			low, high = low:Min(c.Position - reach) :: Vector3, high:Max(c.Position + reach) :: Vector3
+		end
+	end
+	if low.X > high.X then
+		error(`{Util.path(inst)} has no parts to look at.`, 0)
+	end
+	return CFrame.new((low + high) / 2), high - low
+end
+local ANGLES: { [string]: Vector3 } = { -- which side the camera stands on. The front of a model looks to -z
+	corner = Vector3.new(.8, .5, -1), ["back corner"] = Vector3.new(-.8, .5, 1), front = Vector3.new(0, .08, -1), back = Vector3.new(0, .08, 1),
+	left = Vector3.new(-1, .08, 0), right = Vector3.new(1, .08, 0), top = Vector3.new(0, 1, -.01), low = Vector3.new(.7, .06, -1),
+}
+local function aim(args: Args): (() -> (), string?) -- moves the camera for a picture and gives back a way to undo it
+	if not args.camera_position and not args.target and not args.look_at then
+		return function() end, nil
+	end
+	local camera, note = workspace.CurrentCamera, nil :: string?
 	local kind, frame = camera.CameraType, camera.CFrame
-	local from = Util.vec(args.camera_position)
-	local at = if args.look_at then Util.vec(args.look_at) else from + frame.LookVector
+	local view: CFrame
+	if args.target and not args.camera_position then
+		local inst = Util.need(args.target)
+		local box, size = bounds(inst)
+		local side = ANGLES[args.angle or "corner"]
+		if not side then
+			error("angle must be corner, back corner, front, back, left, right, top or low.", 0)
+		end
+		local turn = if inst:IsA("PVInstance") and inst ~= workspace then inst:GetPivot().Rotation else CFrame.identity
+		local _, yaw = turn:ToOrientation()
+		local way = CFrame.Angles(0, yaw, 0):VectorToWorldSpace(side.Unit)
+		local sight: Vector2 = camera.ViewportSize
+		local half = math.rad(camera.FieldOfView) / 2
+		half = math.min(half, math.atan(math.tan(half) * math.max(.2, sight.X / math.max(1, sight.Y))))
+		local from = box.Position + way * math.max(2, size.Magnitude / 2 / math.sin(half) * 1.02)
+		view = CFrame.lookAt(from, box.Position)
+		local skip = RaycastParams.new()
+		skip.FilterType, skip.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { inst }
+		local hit = workspace:Raycast(box.Position, from - box.Position, skip)
+		if hit then
+			note = `{Util.path(hit.Instance)} is between the camera and it. Try another angle.`
+		end
+	else
+		local from = if args.camera_position then Util.vec(args.camera_position) else frame.Position
+		view = CFrame.lookAt(from, if args.look_at then Util.vec(args.look_at) elseif args.target then bounds(Util.need(args.target)).Position else from + frame.LookVector)
+	end
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.lookAt(from, at)
+	camera.CFrame = view
 	task.wait(.3) -- lets the new view load
 	return function()
 		camera.CameraType, camera.CFrame = kind, frame
-	end
+	end, note
 end
 local function picture(args: Args): Args
 	return { Format = Enum.StudioCaptureScreenshotFormat.PNG, UICaptureMode = if args.hide_ui then Enum.UICaptureMode.None else Enum.UICaptureMode.All }
 end
 function tool.screen_capture(args)
-	local back = aim(args)
+	local back, note = aim(args)
 	local ok, shot = pcall(function()
 		return shrink(finish(capture(picture(args))), args.width or 1280)
 	end)
@@ -496,7 +632,7 @@ function tool.screen_capture(args)
 	if not ok then
 		error(shot, 0)
 	end
-	return { png = Util.base64(shot:GetBuffer()), width = shot.Resolution.X, height = shot.Resolution.Y, data_model = Util.dataModel() }
+	return { png = Util.base64(shot:GetBuffer()), width = shot.Resolution.X, height = shot.Resolution.Y, data_model = Util.dataModel(), note = note }
 end
 function tool.screen_record(args, call) -- plugins can't read Roblox's own video files, so this sends the frames and the server joins them
 	local fps, seconds = math.clamp(args.fps or 5, 1, 10), math.clamp(args.seconds or 4, .5, 15)
@@ -749,36 +885,98 @@ function Tools.publish(object: any, kind: Enum.AssetType, name: string): string
 end
 
 local SHAPES = { block = "Part", ball = "Part", cylinder = "Part", wedge = "WedgePart", corner = "CornerWedgePart" }
+local MOST_PARTS = 4000
+local function places(spec: Args, i: number): { CFrame } -- where a part and its copies go
+	local first, list = Util.cframe({ position = spec.position, rotation = spec.rotation }), {}
+	local again = spec["repeat"] :: Args?
+	if again and (tonumber(again.count) or 1) < 2 then
+		again = nil
+	end
+	if again then
+		local step, turn = if again.step then Util.vec(again.step) else Vector3.zero, math.rad(again.turn or 0)
+		if step == Vector3.zero and turn == 0 then
+			error(`Part {i}: repeat needs step or turn, or the copies are all in the same spot.`, 0)
+		end
+		for n = 0, math.clamp(math.floor(again.count or 1), 1, 200) - 1 do
+			table.insert(list, CFrame.Angles(0, turn * n, 0) * CFrame.new(step * n) * first)
+		end
+	else
+		table.insert(list, first)
+	end
+	for axis in string.gmatch(spec.mirror or "", "[xz]") do
+		if spec.shape == "corner" then
+			error(`Part {i}: corner shapes can't be mirrored. Send the other side as its own part.`, 0)
+		end
+		for _, at in table.clone(list) do
+			local x, y, z, a, b, c, d, e, f, g, h, k = at:GetComponents()
+			-- every other shape looks the same with its own left and right swapped, so this is a true mirror image
+			local other = if axis == "x" then CFrame.new(-x, y, z, a, -b, -c, -d, e, f, -g, h, k) else CFrame.new(x, y, -z, -a, b, c, -d, e, f, g, -h, -k)
+			local up, look, right = other.UpVector:Dot(at.UpVector), other.LookVector:Dot(at.LookVector), other.RightVector:Dot(at.RightVector)
+			local same = if spec.shape == "wedge" then up > .9999 and look > .9999 else math.min(math.abs(up), math.abs(look), math.abs(right)) > .9999
+			if not same or (other.Position - at.Position).Magnitude > .01 then -- one right on the middle line is its own mirror image
+				table.insert(list, other)
+			end
+		end
+	end
+	return list
+end
 local function build(name: string, parts: { Args }): Model
 	local model = Instance.new("Model")
 	model.Name = name
-	local biggest: BasePart?, volume = nil, 0
+	local biggest: BasePart?, volume, total = nil, 0, 0
+	local groups: { [string]: Model } = {}
 	for i, spec in parts do
 		local class = SHAPES[spec.shape or "block"]
 		if not class then
 			error(`Part {i}: shape must be block, ball, cylinder, wedge or corner.`, 0)
 		end
-		local part = Instance.new(class :: any) :: BasePart
-		if spec.shape == "ball" or spec.shape == "cylinder" then
-			(part :: Part).Shape = if spec.shape == "ball" then Enum.PartType.Ball else Enum.PartType.Cylinder
+		local home = model
+		if spec.group and spec.group ~= "" then
+			home = groups[spec.group]
+			if not home then
+				home = Instance.new("Model")
+				home.Name, home.Parent = spec.group, model
+				groups[spec.group] = home
+			end
 		end
-		part.Name = spec.name or "Part"
-		part.Anchored = spec.anchored ~= false
-		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-		part.Size = Util.vec(spec.size)
-		part.CFrame = Util.cframe({ position = spec.position, rotation = spec.rotation })
-		if spec.color then
-			part.Color = Util.color(spec.color)
+		local all = places(spec, i)
+		total += #all
+		if total > MOST_PARTS then
+			error(`That is more than {MOST_PARTS} parts. Build it in pieces, or use fewer copies.`, 0)
 		end
-		if spec.material then
-			part.Material = Util.unpack(spec.material, Enum.Material.Plastic)
+		for n, at in all do
+			local part = Instance.new(class :: any) :: BasePart
+			if spec.shape == "ball" or spec.shape == "cylinder" then
+				(part :: Part).Shape = if spec.shape == "ball" then Enum.PartType.Ball else Enum.PartType.Cylinder
+			end
+			part.Name = (spec.name or "Part") .. (if n > 1 then " " .. n else "")
+			part.Anchored = spec.anchored ~= false
+			part.CanCollide = spec.can_collide ~= false
+			part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			part.Size = Util.vec(spec.size)
+			part.CFrame = at
+			if spec.color then
+				part.Color = Util.color(spec.color)
+			end
+			if spec.material then
+				part.Material = Util.unpack(spec.material, Enum.Material.Plastic)
+			end
+			part.Transparency, part.Reflectance = spec.transparency or 0, spec.reflectance or 0
+			if spec.light then
+				local light = Instance.new(if spec.light.kind == "spot" then "SpotLight" else "PointLight") :: any
+				light.Color = if spec.light.color then Util.color(spec.light.color) else part.Color
+				light.Brightness, light.Range = spec.light.brightness or 1, spec.light.range or 12
+				light.Parent = part
+			end
+			part.Parent = home
+			local size = part.Size.X * part.Size.Y * part.Size.Z
+			if size > volume then
+				biggest, volume = part, size
+			end
 		end
-		part.Transparency = spec.transparency or 0
-		part.Parent = model
-		local size = part.Size.X * part.Size.Y * part.Size.Z
-		if size > volume then
-			biggest, volume = part, size
-		end
+	end
+	if biggest then -- position means the middle of the ground under it, so that is where its pivot goes
+		biggest.PivotOffset = biggest.CFrame:Inverse()
 	end
 	model.PrimaryPart = biggest
 	return model
@@ -789,6 +987,160 @@ local function put(inst: Instance, args: Args): string
 	end
 	inst.Parent = if args.parent then Util.need(args.parent) else workspace
 	return Util.path(inst)
+end
+
+---- looking for building mistakes. Each note says what is wrong and where, so the AI can fix it ----
+local function few(list: { Instance }): string
+	local names = {}
+	for i = 1, math.min(#list, 6) do
+		table.insert(names, Util.path(list[i]))
+	end
+	return table.concat(names, ", ") .. (if #list > 6 then ` and {#list - 6} more` else "")
+end
+local AXIS = { Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, 1) }
+local function sameSpot(a: BasePart, b: BasePart): boolean -- two faces in one spot that look the same way flicker
+	if a.Transparency >= 1 or b.Transparency >= 1 or (a.Color == b.Color and a.Material == b.Material) then
+		return false
+	end
+	local rel, ha, hb = a.CFrame:ToObjectSpace(b.CFrame), a.Size / 2, b.Size / 2
+	local x, y, z = rel.XVector, rel.YVector, rel.ZVector
+	local axes = { "X", "Y", "Z" }
+	local size: { number }, at = {}, {}
+	for i, axis in axes do
+		local p, q, r = math.abs((x :: any)[axis]), math.abs((y :: any)[axis]), math.abs((z :: any)[axis])
+		if math.max(p, q, r) < .9999 then
+			return false -- not in line with each other
+		end
+		size[i], at[i] = p * hb.X + q * hb.Y + r * hb.Z, (rel.Position :: any)[axis]
+	end
+	for i, axis in axes do
+		for _, side in { 1, -1 } do
+			if math.abs(at[i] + side * size[i] - side * (ha :: any)[axis]) < .004 then
+				local out = a.CFrame:VectorToWorldSpace(AXIS[i] * side)
+				local covers = out.Y > -.9 -- the underside is never seen
+				for j, other in axes do
+					if j ~= i then
+						local wide = math.min((ha :: any)[other], at[j] + size[j]) - math.max(-(ha :: any)[other], at[j] - size[j])
+						covers = covers and wide > .08
+					end
+				end
+				if covers then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+local function review(root: Instance, whole: boolean): { string }
+	local parts: { BasePart }, notes = {}, {}
+	for _, inst in { root, table.unpack(root:GetDescendants()) } do
+		if inst:IsA("BasePart") and not inst:IsA("Terrain") then
+			table.insert(parts, inst)
+		end
+	end
+	if #parts == 0 then
+		return { "It has no parts." }
+	elseif #parts > 2500 then
+		return { `It has {#parts} parts, too many to check at once. Check the models inside it one by one.` }
+	end
+	local near = OverlapParams.new()
+	near.FilterType, near.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { root }
+	near.MaxParts = 0
+	local index: { [Instance]: number }, team, touching, flicker = {}, {}, {}, {} :: { string }
+	local low = math.huge
+	local bottoms = {}
+	for i, part in parts do
+		index[part], team[i] = i, i
+		local c, h = part.CFrame, part.Size / 2
+		bottoms[i] = c.Position.Y - math.abs(c.RightVector.Y) * h.X - math.abs(c.UpVector.Y) * h.Y - math.abs(c.LookVector.Y) * h.Z
+		low = math.min(low, bottoms[i])
+	end
+	local function top(i: number): number
+		while team[i] ~= i do
+			team[i] = team[team[i]]
+			i = team[i]
+		end
+		return i
+	end
+	local flickers = 0
+	for i, part in parts do
+		for _, other in workspace:GetPartBoundsInBox(part.CFrame, part.Size + Vector3.one * .12, near) do
+			local j = index[other]
+			if j and j ~= i then
+				touching[i] = true
+				team[top(i)] = top(j)
+				if j > i and part.ClassName == "Part" and other.ClassName == "Part" and (part :: Part).Shape == Enum.PartType.Block and (other :: Part).Shape == Enum.PartType.Block and sameSpot(part, other) then
+					flickers += 1
+					if flickers <= 5 then
+						table.insert(flicker, `{Util.path(part)} with {Util.path(other)}`)
+					end
+				end
+			end
+		end
+	end
+	local size: { [number]: number }, main = {}, 1
+	for i in parts do
+		local t = top(i)
+		size[t] = (size[t] or 0) + 1
+		if size[t] > (size[main] or 0) then
+			main = t
+		end
+	end
+	local floor: { [number]: boolean } = {}
+	for i in parts do
+		if bottoms[i] < low + .3 then
+			floor[top(i)] = true
+		end
+	end
+	local floating, falling, plain, colors, count = {}, {}, {}, {}, 0
+	for i, part in parts do
+		if top(i) ~= main and not floor[top(i)] then
+			table.insert(floating, part)
+		end
+		if not part.Anchored and #part:GetConnectedParts(true) <= 1 then
+			table.insert(falling, part)
+		end
+		if part.Color == Color3.fromRGB(163, 162, 165) and part.Material == Enum.Material.Plastic and part.Transparency < 1 then
+			table.insert(plain, part)
+		end
+		local key = part.Color:ToHex()
+		if not colors[key] then
+			colors[key] = true
+			count += 1
+		end
+	end
+	if #floating > 0 then
+		table.insert(notes, `Floating, touching nothing else: {few(floating :: any)}. Move them so they touch what holds them.`)
+	end
+	if flickers > 0 then
+		table.insert(notes, `Will flicker, because two faces are in the same spot: {table.concat(flicker, "; ")}{if flickers > 5 then ` and {flickers - 5} more` else ""}. Move one out by 0.05, or make it a little bigger or smaller.`)
+	end
+	if #falling > 0 then
+		table.insert(notes, `Will fall over when the game starts, not anchored or welded: {few(falling :: any)}.`)
+	end
+	if #plain > 0 then
+		table.insert(notes, `Still plain grey plastic: {few(plain :: any)}. Give them a colour and a material.`)
+	end
+	if whole and #parts >= 6 and count < 3 then
+		table.insert(notes, `Only {count} colour{if count == 1 then "" else "s"}. Three to five that fit together look better: a main one, a darker one for the base and edges, and a bright one for small details.`)
+	end
+	if whole and #parts < 15 then
+		table.insert(notes, `Only {#parts} parts, which looks simple. If it isn't meant to be tiny, add edges, trims, frames, handles, bolts and other small things people would expect.`)
+	end
+	return notes
+end
+function tool.check_model(args)
+	local root = Util.need(args.path)
+	local _, size = bounds(root)
+	local parts = 0
+	for _, inst in { root, table.unpack(root:GetDescendants()) } do
+		if inst:IsA("BasePart") then
+			parts += 1
+		end
+	end
+	local notes = review(root, false)
+	return { path = Util.path(root), parts = parts, size = Util.pack(size), problems = notes, ok = #notes == 0 }
 end
 function tool.generate_procedural_model(args)
 	local model: Model
@@ -801,7 +1153,14 @@ function tool.generate_procedural_model(args)
 	for name, value in args.attributes or {} do
 		model:SetAttribute(name, value)
 	end
-	return { path = put(model, args), parts = #model:GetDescendants(), size = Util.pack(model:GetExtentsSize()) }
+	local path, count = put(model, args), 0
+	for _, inst in model:GetDescendants() do
+		if inst:IsA("BasePart") then
+			count += 1
+		end
+	end
+	local ok, notes = pcall(review, model, args.parts ~= nil)
+	return { path = path, parts = count, size = Util.pack(model:GetExtentsSize()), notes = if ok and #notes > 0 then notes else nil }
 end
 function tool.generate_mesh(args)
 	local inputs: Args = { TextPrompt = args.prompt, GenerateTextures = args.textures ~= false, MaxTriangles = args.max_triangles }
@@ -994,28 +1353,104 @@ function tool.upload_image(args)
 	return { images = out }
 end
 
-local function meshFrom(item: Args): (MeshPart, string?)
+local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here: why it can't be uploaded, if that is already known
 	local mesh = AssetService:CreateEditableMesh()
 	if not mesh then
 		error("Studio is out of memory for meshes. Restart Studio and try again.", 0)
 	end
-	local at, ids = 0, {}
-	while at < item.vertices do
-		for _, v in Link.post("/plugin/blob", { blob = item.blob, list = "v", from = at, count = 8000 }).data do
-			table.insert(ids, mesh:AddVertex(Vector3.new(v[1], v[2], v[3])))
-			at += 1
+	local function each(list: string, count: number, visit: ({ number }) -> ())
+		local at = 0
+		while at < count do
+			local rows = Link.post("/plugin/blob", { blob = item.blob, list = list, from = at, count = 8000 }).data
+			if #rows == 0 then
+				error("The model didn't arrive in one piece. Send it again.", 0)
+			end
+			for _, row in rows do
+				visit(row)
+				at += 1
+			end
 		end
 	end
-	at = 0
-	while at < item.triangles do
-		for _, f in Link.post("/plugin/blob", { blob = item.blob, list = "f", from = at, count = 8000 }).data do
-			mesh:AddTriangle(ids[f[1]], ids[f[2]], ids[f[3]])
-			at += 1
-		end
+	local ids, faces, normals = {}, {}, {}
+	each("v", item.vertices, function(v)
+		table.insert(ids, mesh:AddVertex(Vector3.new(v[1], v[2], v[3])))
+	end)
+	each("f", item.triangles, function(f)
+		table.insert(faces, mesh:AddTriangle(ids[f[1]], ids[f[2]], ids[f[3]]))
+	end)
+	if (item.normals or 0) > 0 then -- keeps sharp edges sharp and round shapes smooth. Without it the shape is still right
+		pcall(function()
+			each("n", item.normals, function(n)
+				local made: number = (mesh :: any):AddNormal(Vector3.new(n[1], n[2], n[3]))
+				table.insert(normals, made)
+			end)
+			local i = 0
+			each("fn", item.triangles, function(f)
+				i += 1;
+				(mesh :: any):SetFaceNormals(faces[i], { normals[f[1]], normals[f[2]], normals[f[3]] })
+			end)
+		end)
 	end
-	local ok, uri = pcall(Tools.publish, mesh, Enum.AssetType.Mesh, item.name)
+	local ok, uri = false, here :: any
+	if not here then
+		ok, uri = pcall(Tools.publish, mesh, Enum.AssetType.Mesh, item.name)
+	end
 	local part = AssetService:CreateMeshPartAsync(if ok then Content.fromUri(uri) else Content.fromObject(mesh))
-	return part, if ok then nil else `Only here until Studio closes, because it couldn't be uploaded: {Util.why(uri)}`
+	return part, if ok then nil else Util.why(uri)
+end
+local GONE = "Only here until Studio closes, because it couldn't be uploaded: "
+function tool.import_model(args) -- a model from Blender: one mesh for each colour, and a model inside for each piece that moves
+	local parent = if args.parent then Util.need(args.parent) else workspace
+	local old = parent:FindFirstChild(args.name)
+	if old and not (old:IsA("Model") and old:GetAttribute("Source") == "Blender") then
+		old = nil -- something else with that name stays
+	end
+	local model, pieces, stuck = Instance.new("Model"), {} :: { [string]: Model }, nil :: string?
+	model.Name = args.name
+	model:SetAttribute("Source", "Blender")
+	for _, item in args.meshes do
+		local label = if item.part ~= "" then item.part else args.name
+		local part, why = meshFrom({ name = string.sub(`{label} {item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals }, stuck)
+		stuck = stuck or why
+		part.Name = item.name
+		part.Anchored = true
+		part.Size, part.CFrame = Util.vec(item.size):Max(Vector3.one * .001), CFrame.new(Util.vec(item.position))
+		part.Color = Util.color(item.color)
+		part.Material = Util.unpack(item.material, Enum.Material.SmoothPlastic)
+		part.Transparency = item.transparency or 0
+		local home = model
+		if item.part ~= "" then
+			home = pieces[item.part]
+			if not home then
+				home = Instance.new("Model")
+				home.Name, home.Parent = item.part, model
+				pieces[item.part] = home
+			end
+		end
+		part.Parent = home
+	end
+	local names = {}
+	for name, piece in pieces do -- each piece turns around its own middle until a script says otherwise
+		local box = piece:GetBoundingBox()
+		piece.WorldPivot = box
+		table.insert(names, name)
+	end
+	model.WorldPivot = CFrame.identity -- the middle of its bottom
+	local at = if args.position then CFrame.new(Util.vec(args.position)) elseif old then (old :: Model):GetPivot() else CFrame.identity
+	model:PivotTo(at)
+	if old then
+		for name, value in old:GetAttributes() do
+			model:SetAttribute(name, value)
+		end
+		for _, child in old:GetChildren() do -- scripts and prompts you added to the old one
+			if not child:IsA("PVInstance") then
+				child.Parent = model
+			end
+		end
+		old.Parent = nil
+	end
+	model.Parent = parent
+	return { path = Util.path(model), meshes = #args.meshes, pieces = names, replaced = old ~= nil, notes = if stuck then { GONE .. (stuck :: string) } else nil }
 end
 function tool.import_assets(args)
 	local folder, out = Util.folder(args.folder or "Roshift Import", workspace), {}
@@ -1029,7 +1464,9 @@ function tool.import_assets(args)
 			elseif item.type == "parts" then
 				inst = build(item.name or "Model", item.parts)
 			elseif item.type == "mesh" and item.blob then
-				inst, note = meshFrom(item)
+				local why
+				inst, why = meshFrom(item)
+				note = if why then GONE .. why else nil
 				inst.Name = item.name;
 				(inst :: BasePart).Anchored = true
 			elseif item.type == "image" and item.blob then

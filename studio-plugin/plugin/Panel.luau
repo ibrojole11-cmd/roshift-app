@@ -1,5 +1,5 @@
 --!strict
--- The little pop-up: the logo, the name, one button, and V1
+-- The little pop-up: the logo, the name, one button, and the version
 local AssetService = game:GetService("AssetService")
 local TweenService = game:GetService("TweenService")
 local Logo = require(script.Parent.Logo)
@@ -82,7 +82,7 @@ function Panel.new(plugin: Plugin, press: () -> ())
 	})
 	local root = make("CanvasGroup", { Name = "Root", BackgroundColor3 = BACK, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, {
 		middle,
-		make("TextLabel", { Name = "Version", BackgroundTransparency = 1, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -14), Size = UDim2.fromOffset(60, 16), FontFace = font(Enum.FontWeight.Medium), TextSize = 13, TextColor3 = FAINT, Text = "V1" }),
+		make("TextLabel", { Name = "Version", BackgroundTransparency = 1, AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -14), Size = UDim2.fromOffset(60, 16), FontFace = font(Enum.FontWeight.Medium), TextSize = 13, TextColor3 = FAINT, Text = "V2" }),
 	})
 	root.Parent = window
 

@@ -3,7 +3,7 @@
 // It gives out the dashboard and the plugin, and passes tools from the AI to Roblox Studio and the answers back.
 // It only listens on this computer. Other websites can't use it: see allowed().
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), dns = require('dns'), net = require('net'), crypto = require('crypto');
-const TOOLS = require('./tools.js'), pictures = require('./pictures.js'), SKILLS = require('./skills.js'), FRAMES = Symbol('frames');
+const TOOLS = require('./tools.js'), pictures = require('./pictures.js'), SKILLS = require('./skills.js'), repair = require('./repair.js'), FRAMES = Symbol('frames');
 const PORT = +process.env.PORT || 4780, HOLD = +process.env.HOLD || 15000, GONE = HOLD + 10000, MB = 1 << 20;
 const byName = new Map(TOOLS.map(t => [t.name, t])), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -48,18 +48,19 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, account: ACCOUNT.turn(), usage }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e), ...BLENDER.state(), account: ACCOUNT.turn(), usage }; };
+const newPlugin = p => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= 2; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
 
 /* ---- pictures the tools made. Kept in memory, newest 60 ---- */
 const media = new Map(), stored = new Map(), blobs = new Map();
 const limit = (map, most) => { while (map.size > most) map.delete(map.keys().next().value); };
 function keep(png, more) { const id = crypto.randomUUID(); media.set(id, png); limit(media, 60); return { url: `/media/${id}.png`, bytes: png.length, ...more }; }
-function blob(data) { const id = crypto.randomUUID(); blobs.set(id, data); limit(blobs, 30); return id; }
+function blob(data) { const id = crypto.randomUUID(); blobs.set(id, data); limit(blobs, 150); return id; }
 function readBlob(body) {
   const b = blobs.get(body.blob); if (!b) throw Error('That picture is gone. Start again.');
   const at = Math.max(0, body.from | 0);
-  if (b.v) return { data: (body.list === 'f' ? b.f : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
+  if (b.v) return { data: (['f', 'n', 'fn'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
   const row = b.width * 4; return { data: b.data.subarray(body.row * row, (body.row + body.rows) * row).toString('base64') };
 }
 
@@ -84,7 +85,7 @@ function download(link, most = 20 * MB, allow = () => true, hops = 0) {
       const all = []; let size = 0; res.on('data', d => { size += d.length; if (size > most) { req.destroy(); stop(Error(`That file is bigger than ${most / MB} MB.`)); } else all.push(d); });
       res.on('end', () => done(Buffer.concat(all))); res.on('error', stop);
     });
-    req.on('timeout', () => req.destroy(Error(`${url.host} took too long.`))); req.on('error', stop);
+    req.on('timeout', () => req.destroy(Error(`${url.host} took too long.`))); req.on('error', e => stop(/^(ENOTFOUND|EAI_AGAIN|ECONN|ENET|EHOST|ETIMEDOUT|EPIPE)/.test(e.code || '') ? Error(`Couldn’t reach ${url.host}. Check your internet and try again.`) : e));
   });
 }
 function readFile(file, kinds, most = 20 * MB) { // only pictures and models, so the AI can't read other files
@@ -138,6 +139,24 @@ const own = {
     if (search) { const words = search.toLowerCase().split(/\s+/), parts = text.split(/\n\s*\n/); const hits = parts.map((p, i) => [p, i]).filter(([p]) => words.every(w => p.toLowerCase().includes(w))); return { url, matches: hits.slice(0, 20).map(([p, i]) => (/^#|^\s*- name/.test(parts[i - 1] || '') ? parts[i - 1] + '\n\n' : '') + p).map(x => x.slice(0, 3000)), total: hits.length }; }
     return { url, text: text.slice(0, 40000), cut: text.length > 40000 };
   },
+  async generate_procedural_model(args) {
+    if (!args.parts && !args.prompt) throw Error('Send parts, or a prompt.'); const e = peer('Edit');
+    if (e && !newPlugin(e) && args.parts?.some(p => p.repeat || p.mirror || p.group || p.light)) throw Error(REOPEN);
+    return ask('Edit', 'generate_procedural_model', args, 400);
+  },
+  /* Blender */
+  connect_blender: async () => { const s = await BLENDER.connect(); return { connected: true, version: s.blenderVersion, note: 'Read the skill called blender before you build.' }; },
+  async run_blender({ look, ...args }) {
+    const r = await BLENDER.use('run', args, Math.min(args.timeout || 60, 280) + 15); if (!look) return r;
+    try { const { png, width, height, views } = await BLENDER.use('look', {}, 120); return { ...r, views, width, height, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { ...r, look: 'No picture: ' + e.message }; }
+  },
+  async look_blender(args) { const { png, ...r } = await BLENDER.use('look', args, 120); return { ...r, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; },
+  async blender_to_studio({ position, parent, ...args }) {
+    if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'))) throw Error(REOPEN);
+    const { meshes, notes, ...r } = await BLENDER.use('send', args, 180);
+    const made = await ask('Edit', 'import_model', { name: r.name, position, parent, meshes: meshes.map(({ v, f, n, fn, ...m }) => ({ ...m, blob: blob({ v, f, n, fn }), vertices: v.length, triangles: f.length, normals: n.length })) }, 400);
+    return { ...made, size: r.size, triangles: r.triangles, notes: [...notes, ...(made.notes || [])] };
+  },
   skill: async ({ name }) => ({ name, guide: SKILLS[name] }),
   async subagent({ type, keywords = [], steps = [] }) {
     if (type === 'explore') {
@@ -149,14 +168,15 @@ const own = {
     if (!before) await use('start_stop_play', { action: 'play' });
     const since = Date.now() / 1000 - 1; let errors = [];
     try {
-      for (const s of steps) try { const r = await use(s.tool, s.args || {}); if (r.media) media.push(...r.media); log.push({ tool: s.tool, ok: true, result: r }); } catch (e) { log.push({ tool: s.tool, ok: false, error: e.message }); }
+      for (const s of steps) try { const t = byName.get(s.tool), r = await use(s.tool, t ? repair.fix(t.input_schema, s.args || {}, []) : {}); if (r.media) media.push(...r.media); log.push({ tool: s.tool, ok: true, result: r }); } catch (e) { log.push({ tool: s.tool, ok: false, error: e.message }); }
       try { const shot = await use('screen_capture', {}); media.push(...shot.media); } catch (e) { log.push({ tool: 'screen_capture', ok: false, error: e.message }); }
       for (const dm of ['Server', 'Client']) errors.push(...Object.values((await use('get_console_output', { data_model: dm, level: 'error', since })).messages));
     } finally { if (!before) await use('start_stop_play', { action: 'stop' }).catch(e => log.push({ tool: 'start_stop_play', ok: false, error: e.message })); }
     return { passed: !errors.length && log.every(l => l.ok), steps: log, errors, media };
   },
 };
-const SLOW = { generate_mesh: 400, generate_procedural_model: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
+const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
+const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
 function check(schema, value, at = '') { // is this what the tool can take? Says what is wrong in words
   const name = at || 'The input', is = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
@@ -175,6 +195,7 @@ async function use(name, args = {}) { // runs one tool, whoever asks for it
   if (own[name]) return own[name](args);
   const { data_model, ...rest } = args, dm = t.dm === 'client' ? 'Client' : t.dm === 'view' ? peer('Client') ? 'Client' : 'Edit' : t.dm === 'any' ? data_model || 'Edit' : 'Edit';
   const seconds = name === 'execute_luau' ? Math.min(args.timeout || 30, 300) + 10 : name === 'screen_record' ? 120 : t.dm === 'client' ? 150 : SLOW[name];
+  if (name === 'check_model' && peer('Edit') && !newPlugin(peer('Edit'))) throw Error(REOPEN);
   const r = await ask(dm, name, rest, seconds);
   if (name === 'screen_capture') return { width: r.width, height: r.height, data_model: r.data_model, media: [keep(Buffer.from(r.png, 'base64'), { type: 'screenshot' })] };
   if (name === 'screen_record') {
@@ -210,9 +231,11 @@ function allowed(req) { // stops other websites you have open from using your St
   if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return req.method === 'GET' && req.headers['sec-fetch-mode'] === 'navigate';
   return req.method === 'GET' || !!req.headers['x-roshift']; // a page can't add this header to a request for another site
 }
-const readBody = (req, most) => new Promise((done, stop) => { const all = []; let n = 0; req.on('data', d => { n += d.length; if (n > most) { stop(Error('Too big')); req.destroy(); } else all.push(d); }); req.on('end', () => { try { done(JSON.parse(Buffer.concat(all).toString('utf8') || '{}')); } catch { stop(Error('That isn’t JSON')); } }); req.on('error', stop); });
+const readRaw = (req, most) => new Promise((done, stop) => { const all = []; let n = 0; req.on('data', d => { n += d.length; if (n > most) { stop(Error('Too big')); req.destroy(); } else all.push(d); }); req.on('end', () => done(Buffer.concat(all))); req.on('error', stop); });
+const readBody = async (req, most) => { const raw = await readRaw(req, most); try { return JSON.parse(raw.toString('utf8') || '{}'); } catch { throw Error('That isn’t JSON'); } };
 const file = (res, name, type, more) => fs.readFile(path.join(__dirname, name), (e, d) => e ? send(res, 404, `${name} is missing. Put it next to server.js.`, 'text/plain') : send(res, 200, d, type, more));
 
+const BLENDER = require('./blender.js')({ port: PORT, hold: HOLD, tell: () => tell(), send });
 const app = process.parentPort; // there when the Roshift app started this
 const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, () => app?.postMessage({ arrived: true }));
 const server = http.createServer(async (req, res) => {
@@ -235,7 +258,8 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'Nothing here.' });
     }
     if (req.method !== 'POST') return send(res, 405, { error: 'Not allowed.' });
-    const plugin = at.startsWith('/plugin/'); if (plugin !== (req.headers['x-roshift'] === 'plugin')) return send(res, 403, { error: 'Not allowed.' });
+    if (at.startsWith('/blender/')) { if (req.headers['x-roshift'] !== 'blender') return send(res, 403, { error: 'Not allowed.' }); return BLENDER.hear(at, req, await readRaw(req, 128 * MB), res); }
+    const plugin = at.startsWith('/plugin/'); if (plugin !== (req.headers['x-roshift'] === 'plugin') || req.headers['x-roshift'] === 'blender') return send(res, 403, { error: 'Not allowed.' });
     const body = await readBody(req, plugin ? 64 * MB : at === '/api/ai/start' ? 48 * MB : 4 * MB);
     if (plugin) {
       if (typeof body.id !== 'string' || body.id.length > 64) return send(res, 400, { error: 'No id.' });
@@ -248,8 +272,8 @@ const server = http.createServer(async (req, res) => {
       if (at === '/plugin/result') { if (mine) { c.peer.seen = Date.now(); if (body.ok) c.done(c.frames.length ? { ...body.result, pictures: c.frames } : body.result ?? {}); else c.fail(Error(body.error || 'Studio couldn’t do that.')); } return send(res, 200, {}); }
     } else {
       if (at === '/api/tool') { const t = Date.now(); try { return send(res, 200, { ok: true, result: await use(body.name, body.args), ms: Date.now() - t }); } catch (e) { return send(res, 200, { ok: false, error: e.message, ms: Date.now() - t }); } }
-      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
-      if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.' }); } }
+      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
+      if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.', missing: e.missing }); } }
       if (at === '/api/connect' || at === '/api/disconnect') { wanted = at === '/api/connect'; for (const p of peers.values()) release(p); tell(); return send(res, 200, state()); }
       if (at === '/api/import-test') { try { return send(res, 200, { ok: true, ...await ask('Edit', 'import_assets', SAMPLE, 60) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }
     }

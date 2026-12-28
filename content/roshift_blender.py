@@ -1,0 +1,530 @@
+# Connects this Blender to the Roshift app on the same computer, so Roshift can build in it.
+# Roshift puts this file in Blender's startup folder when you press Connect, and takes it out when you press Disconnect.
+bl_info = {"name": "Roshift", "author": "Roshift", "version": (1, 0, 0), "blender": (3, 3, 0), "category": "3D View"}
+import ast, atexit, base64, colorsys, contextlib, ctypes, hashlib, hmac, io, itertools, functools, json, math, os, queue, random, secrets, sys, tempfile, threading, time, traceback, types, urllib.request, uuid
+import bpy, bmesh, mathutils
+import numpy as np
+from mathutils import Matrix, Vector
+
+SETTINGS = os.path.join(os.environ.get("ROSHIFT_HOME") or os.path.join(os.path.expanduser("~"), ".roshift"), "blender.json")
+MARK = "roshift_link_open"
+MOST = 18000  # triangles in one Roblox mesh. Roblox stops at 20,000
+
+
+# ---------------------------------------------------------------- colours and materials
+def _linear(c):
+    return c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+def _screen(c):
+    c = min(1, max(0, c)); return c * 12.92 if c <= .0031308 else 1.055 * c ** (1 / 2.4) - .055
+def _rgb(color):  # "#c4281c" or (r, g, b) from 0 to 1 or 0 to 255 -> what Blender counts with
+    if isinstance(color, str):
+        h = color.strip().lstrip("#"); h = "".join(x * 2 for x in h) if len(h) == 3 else h
+        if len(h) != 6 or any(x not in "0123456789abcdefABCDEF" for x in h): raise ValueError(f"{color} isn't a colour. Write it like #c4281c")
+        color = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    color = [float(x) for x in list(color)[:3]]
+    if max(color) > 1: color = [x / 255 for x in color]
+    return [_linear(x) for x in color]
+
+STUFF = [("Neon", "neon glow light lamp bulb led beam"), ("Glass", "glass window windscreen windshield"), ("CorrodedMetal", "rust corroded"), ("DiamondPlate", "diamondplate treadplate"), ("Metal", "metal steel iron chrome gold silver copper brass alum"), ("WoodPlanks", "plank"), ("Wood", "wood bark trunk log timber oak"), ("Brick", "brick"), ("Cobblestone", "cobble"), ("Marble", "marble"), ("Granite", "granite"), ("Slate", "slate rock stone cliff boulder"), ("Concrete", "concrete cement"), ("Grass", "grass"), ("LeafyGrass", "leaf leaves foliage bush"), ("Sand", "sand"), ("Snow", "snow"), ("Ice", "ice crystal"), ("Fabric", "fabric cloth canvas carpet leather seat"), ("Plastic", "rubber tire tyre")]
+def _principled(m):
+    if m and m.use_nodes and m.node_tree:
+        return next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+def _read(m):  # a Blender material -> the closest thing Roblox has
+    if not m: return {"name": "Plain", "color": "#c8c8c8", "material": "SmoothPlastic", "transparency": 0}
+    n, color, alpha, metal, glow, picture = _principled(m), list(m.diffuse_color)[:3], m.diffuse_color[3], m.metallic, 0, False
+    if n:
+        def pick(*names):
+            return next((n.inputs[x] for x in names if x in n.inputs), None)
+        base, a, me = pick("Base Color"), pick("Alpha"), pick("Metallic")
+        picture = base.is_linked; color = color if picture else list(base.default_value)[:3]
+        alpha, metal = a.default_value, me.default_value
+        see = pick("Transmission Weight", "Transmission")
+        if see and see.default_value > .3: alpha = min(alpha, 1 - see.default_value * .6)
+        e, s = pick("Emission Color", "Emission"), pick("Emission Strength")
+        if e and s and s.default_value > .05 and max(list(e.default_value)[:3]) > .02: glow = s.default_value; color = list(e.default_value)[:3]
+    words = "".join(x if x.isalpha() else " " for x in m.name.lower())
+    kind = m.get("roblox") or ("Neon" if glow else "Glass" if alpha < .9 else next((k for k, w in STUFF if any(x in words for x in w.split())), "Metal" if metal > .5 else "SmoothPlastic"))
+    if kind == "Neon" and not glow and "roblox" not in m: kind = "SmoothPlastic"
+    out = {"name": m.name, "color": "#" + "".join(f"{round(_screen(x) * 255):02x}" for x in color), "material": kind, "transparency": round(1 - alpha, 2) if alpha < .98 else 0}
+    if picture: out["picture"] = True
+    return out
+
+
+# ---------------------------------------------------------------- rs: short ways to build good looking pieces
+_now = {"name": ""}  # the model being worked on
+def _home():
+    name = _now["name"] or "Model"
+    c = bpy.data.collections.get(name)
+    if not c or not c.get("roshift"):  # one of your own with the same name is left alone
+        c = bpy.data.collections.new(name); bpy.context.scene.collection.children.link(c)
+    c["roshift"] = True; _now["name"] = c.name; return c
+def _deg(r):
+    return [math.radians(x) for x in r]
+def _put(name, mesh, at=(0, 0, 0), rot=(0, 0, 0), material=None, bevel=0, segments=2, smooth=30):
+    m = bpy.data.materials.get(material) if isinstance(material, str) else material
+    if m is None and material is not None: bpy.data.meshes.remove(mesh); raise ValueError(f"There is no material called {material}. Make it first with rs.mat")
+    if m: mesh.materials.append(m)
+    o = bpy.data.objects.new(name, mesh); _home().objects.link(o)
+    o.location, o.rotation_euler = at, _deg(rot)
+    if bevel and bevel > 0:
+        b = o.modifiers.new("Bevel", "BEVEL"); b.width, b.segments, b.limit_method, b.angle_limit = bevel, segments, "ANGLE", math.radians(35)
+        if hasattr(b, "harden_normals"): b.harden_normals = False
+    if smooth: _smooth(o, smooth)
+    return o
+def _bm(name, fill):
+    bm = bmesh.new()
+    try:
+        fill(bm); bm.normal_update(); mesh = bpy.data.meshes.new(name); bm.to_mesh(mesh)
+    finally: bm.free()
+    return mesh
+def _smooth(o, angle=30):
+    for x in (o if isinstance(o, (list, tuple)) else [o]):
+        me = x.data; me.polygons.foreach_set("use_smooth", [True] * len(me.polygons)); x["roshift_smooth"] = float(angle)
+        if hasattr(me, "use_auto_smooth"): me.use_auto_smooth = True; me.auto_smooth_angle = math.radians(angle)
+        elif hasattr(me, "set_sharp_from_angle"): me.set_sharp_from_angle(angle=math.radians(angle))
+    return o
+
+def start(name):
+    """Starts a model with this name. If it was there already, its pieces are taken out so it can be built again."""
+    _now["name"] = name; c = _home()
+    for o in list(c.all_objects): bpy.data.objects.remove(o, do_unlink=True)
+    cube = bpy.data.objects.get("Cube")  # the cube every new Blender file starts with. Only hidden, never deleted
+    if not bpy.data.filepath and cube and cube.type == "MESH" and len(cube.data.vertices) == 8 and not cube.get("roshift"): cube.hide_set(True); cube.hide_render = True
+    return c
+def mat(name, color="#c8c8c8", rough=.55, metal=0.0, glow=0.0, alpha=1.0, roblox=None):
+    """A material. roblox: the Roblox material it turns into, like Wood, Metal, Glass, Neon, Brick or SmoothPlastic."""
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    if not m.use_nodes: m.use_nodes = True
+    n, c = _principled(m), [*_rgb(color), 1]
+    if n:
+        def put(value, *names):
+            for x in names:
+                if x in n.inputs: n.inputs[x].default_value = value; return
+        put(c, "Base Color"); put(rough, "Roughness"); put(metal, "Metallic"); put(alpha, "Alpha"); put(c if glow else [0, 0, 0, 1], "Emission Color", "Emission"); put(glow, "Emission Strength")
+    m.diffuse_color = [*c[:3], alpha]; m.roughness, m.metallic = max(rough, .3), metal * .3  # only for the pictures: full metal looks black in them
+    if roblox: m["roblox"] = roblox
+    elif "roblox" in m: del m["roblox"]
+    return m
+def box(name, size, at=(0, 0, 0), mat=None, bevel=.06, rot=(0, 0, 0), segments=2, taper=1.0):
+    """A block. at is its middle. bevel rounds the edges. taper makes the top smaller (0.8) or bigger (1.2)."""
+    x, y, z = [abs(s) / 2 for s in size]
+    def fill(bm):
+        low = [bm.verts.new(p) for p in ((-x, -y, -z), (x, -y, -z), (x, y, -z), (-x, y, -z))]; t = taper
+        top = [bm.verts.new(p) for p in ((-x * t, -y * t, z), (x * t, -y * t, z), (x * t, y * t, z), (-x * t, y * t, z))]
+        bm.faces.new(low[::-1]); bm.faces.new(top)
+        for i in range(4): bm.faces.new((low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]))
+    return _put(name, _bm(name, fill), at, rot, mat, min(bevel, x * .9, y * .9, z * .9), segments)
+def cyl(name, r, h, at=(0, 0, 0), mat=None, r2=None, sides=24, bevel=.04, rot=(0, 0, 0)):
+    """A cylinder standing up, at its middle. r2 is the radius at the top, 0 makes a cone. rot=(0, 90, 0) lays it along X, (90, 0, 0) along Y."""
+    top = r if r2 is None else r2
+    return lathe(name, [(0, -h / 2), (r, -h / 2), (top, h / 2), (0, h / 2)], at, mat, sides, rot, bevel=min(bevel, h * .4, max(r, top) * .4))
+def lathe(name, profile, at=(0, 0, 0), mat=None, sides=32, rot=(0, 0, 0), bevel=0, smooth=35):
+    """Turns a side view around the up axis: [(radius, height), ...] from the bottom to the top. For wheels, barrels, bottles, pillars, bowls and domes."""
+    def fill(bm):
+        rings = [[bm.verts.new((0, 0, z))] if r <= 1e-5 else [bm.verts.new((r * math.cos(i * math.tau / sides), r * math.sin(i * math.tau / sides), z)) for i in range(sides)] for r, z in profile]
+        for a, b in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides; f = [a[i % len(a)], a[j % len(a)], b[j % len(b)], b[i % len(b)]]; f = [v for k, v in enumerate(f) if v not in f[:k]]
+                if len(f) > 2: bm.faces.new(f)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), at, rot, mat, bevel, 2, smooth)
+def ball(name, size, at=(0, 0, 0), mat=None, rot=(0, 0, 0), detail=3):
+    """A ball. size is its width, or (x, y, z) for an egg shape. detail 1 is low poly, 4 is very round."""
+    s = [size] * 3 if isinstance(size, (int, float)) else size
+    def fill(bm): bmesh.ops.create_icosphere(bm, subdivisions=max(1, min(5, int(detail))), radius=.5, matrix=Matrix.Diagonal((*s, 1)))
+    return _put(name, _bm(name, fill), at, rot, mat, 0, 2, 180 if detail > 1 else 0)
+def tube(name, points, r, mat=None, sides=10, closed=False, curve=True, r2=None):
+    """A pipe through these points. curve rounds the bends. r2 is the thickness at the end. For pipes, cables, handles, rails, branches and roots."""
+    p = [Vector(x) for x in points]
+    if len(p) < 2: raise ValueError("tube needs at least 2 points")
+    if curve and len(p) > 2:
+        out, n = [], len(p)
+        for i in range(n if closed else n - 1):
+            a, b, c, d = (p[(i + k) % n] if closed else p[max(0, min(n - 1, i + k))] for k in (-1, 0, 1, 2))
+            for s in range(6): t = s / 6; out.append(.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+        p = out if closed else out + [p[-1]]
+    def fill(bm):
+        rings, up, n = [], None, len(p)
+        for i, x in enumerate(p):
+            way = (p[(i + 1) % n] - p[i - 1]) if closed else (p[min(n - 1, i + 1)] - p[max(0, i - 1)])
+            way = way.normalized() if way.length > 1e-6 else Vector((0, 0, 1))
+            up = (up - way * up.dot(way)) if up else way.orthogonal()
+            up = up.normalized() if up.length > 1e-6 else way.orthogonal().normalized()
+            side, k = way.cross(up), r if r2 is None else r + (r2 - r) * i / max(1, n - 1)
+            rings.append([bm.verts.new(x + (up * math.cos(j * math.tau / sides) + side * math.sin(j * math.tau / sides)) * k) for j in range(sides)])
+        for a, b in zip(rings, rings[1:] + ([rings[0]] if closed else [])):
+            for j in range(sides): bm.faces.new((a[j], a[(j + 1) % sides], b[(j + 1) % sides], b[j]))
+        if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), (0, 0, 0), (0, 0, 0), mat, 0, 2, 50)
+def plate(name, outline, h, at=(0, 0, 0), mat=None, bevel=.04, rot=(0, 0, 0)):
+    """A flat shape with this outline [(x, y), ...], h thick. For gears, signs, blades, roofs and car sides. rot=(90, 0, 0) stands it up, with the outline seen from the front."""
+    def fill(bm):
+        f = bm.faces.new([bm.verts.new((x, y, -h / 2)) for x, y in outline])
+        up = [v for v in bmesh.ops.extrude_face_region(bm, geom=[f])["geom"] if isinstance(v, bmesh.types.BMVert)]
+        for v in up: v.co.z += h
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), at, rot, mat, bevel, 2, 35)
+def _flat(o):  # puts the modifiers into the mesh
+    dg = bpy.context.evaluated_depsgraph_get(); dg.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); old = o.data; o.modifiers.clear(); o.data = me
+    if old.users == 0: bpy.data.meshes.remove(old)
+    return o
+def cut(o, *tools):
+    """Cuts the shape of the other pieces out of o and deletes them. For windows, doorways, holes and grooves."""
+    for t in tools:
+        for x in (t if isinstance(t, (list, tuple)) else [t]):
+            m = o.modifiers.new("Cut", "BOOLEAN"); m.operation, m.object = "DIFFERENCE", x
+            if len(o.modifiers) > 1:
+                with contextlib.suppress(Exception): o.modifiers.move(len(o.modifiers) - 1, 0)  # before the bevel, so the new edges are rounded too
+            x.hide_render = True
+            if o.data.materials and not x.data.materials: x.data.materials.append(o.data.materials[0])  # so the cut faces keep the colour
+    bevels = [(m.width, m.segments) for m in o.modifiers if m.type == "BEVEL"]
+    for m in [m for m in o.modifiers if m.type != "BOOLEAN"]: o.modifiers.remove(m)
+    angle = o.get("roshift_smooth", 30); _flat(o)
+    for t in tools:
+        for x in (t if isinstance(t, (list, tuple)) else [t]): bpy.data.objects.remove(x, do_unlink=True)
+    for w, s in bevels:
+        b = o.modifiers.new("Bevel", "BEVEL"); b.width, b.segments, b.limit_method, b.angle_limit = min(w, .05), s, "ANGLE", math.radians(35)
+    return _smooth(o, angle)
+def copy(o, at=None, rot=None, name=None):
+    """Another one just like it."""
+    if isinstance(o, (list, tuple)): return [copy(x, at, rot, name) for x in o]
+    c = o.copy(); c.data = o.data; _home().objects.link(c); c.name = name or o.name
+    if at is not None: c.location = at
+    if rot is not None: c.rotation_euler = _deg(rot)
+    return c
+def _around(o, m):
+    c = copy(o); c.matrix_world = m @ (o.matrix_world if o.parent else Matrix.LocRotScale(o.location, o.rotation_euler, o.scale)); return c
+def mirror(o, axis="X"):
+    """A mirrored copy on the other side of the middle. Give one piece or a list."""
+    if isinstance(o, (list, tuple)): return [mirror(x, axis) for x in o]
+    s = [1, 1, 1]; s["XYZ".index(axis.upper())] = -1; return _around(o, Matrix.Diagonal((*s, 1)))
+def row(o, count, step):
+    """count of them in a line, each moved by step from the one before. Gives back all of them."""
+    if isinstance(o, (list, tuple)): return [y for x in o for y in row(x, count, step)]
+    return [o] + [_around(o, Matrix.Translation(Vector(step) * i)) for i in range(1, count)]
+def ring(o, count, axis="Z", middle=(0, 0, 0)):
+    """count of them in a circle around the middle. Gives back all of them."""
+    if isinstance(o, (list, tuple)): return [y for x in o for y in ring(x, count, axis, middle)]
+    m = Matrix.Translation(Vector(middle)); return [o] + [_around(o, m @ Matrix.Rotation(i * math.tau / count, 4, axis.upper()) @ m.inverted()) for i in range(1, count)]
+def rough(o, amount=.2, size=1.5, seed=0, detail=2):
+    """Makes it uneven, for rocks, ground, bark and bushes. detail adds faces first."""
+    if isinstance(o, (list, tuple)): return [rough(x, amount, size, seed, detail) for x in o]
+    _flat(o); bm = bmesh.new(); bm.from_mesh(o.data)
+    if detail: bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=min(int(detail), 4), use_grid_fill=True)
+    bm.normal_update(); off = Vector((seed * 7.3, seed * 3.1, seed * 5.7))
+    for v, n in [(v, v.normal.copy()) for v in bm.verts]: v.co += n * mathutils.noise.noise(v.co / max(size, .01) + off) * amount
+    bm.to_mesh(o.data); bm.free(); return _smooth(o, o.get("roshift_smooth", 30))
+def part(name, *pieces):
+    """Keeps these pieces apart in Roblox as one thing with this name, so a script can move it: a wheel, a door, a blade, a turret."""
+    for p in pieces:
+        for o in (p if isinstance(p, (list, tuple)) else [p]): o["roshift_part"] = name
+    return pieces
+def move(o, by):
+    for x in (o if isinstance(o, (list, tuple)) else [o]): x.location = Vector(x.location) + Vector(by)
+    return o
+HELP = [start, mat, box, cyl, lathe, ball, tube, plate, cut, copy, mirror, row, ring, rough, part, move]
+rs = types.SimpleNamespace(**{f.__name__: f for f in HELP}, smooth=_smooth, info=lambda: info())
+
+
+# ---------------------------------------------------------------- what is in the model
+def pieces(names=None):
+    if names:
+        out = []
+        for n in names:
+            c, o = bpy.data.collections.get(n), bpy.data.objects.get(n)
+            if not c and not o: raise ValueError(f"There is nothing called {n} in Blender.")
+            out += list(c.all_objects) if c else [o, *o.children_recursive]
+        found = list(dict.fromkeys(out))
+    else:
+        c = bpy.data.collections.get(_now["name"]) or next((c for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), None)
+        found = list(c.all_objects) if c else [o for o in bpy.context.scene.objects if not o.hide_get()]
+    found = [o for o in found if o.type in ("MESH", "CURVE", "SURFACE", "FONT", "META") and not o.hide_render]
+    if not found: raise ValueError("There is no model yet. Build one first with run_blender.")
+    return found
+def _bounds(o, dg):
+    e = o.evaluated_get(dg); p = [e.matrix_world @ Vector(x) for x in e.bound_box]
+    return [min(q[i] for q in p) for i in range(3)], [max(q[i] for q in p) for i in range(3)]
+def _count(o, dg):
+    e = o.evaluated_get(dg); me = e.to_mesh(); me.calc_loop_triangles(); n = len(me.loop_triangles); e.to_mesh_clear(); return n
+def info(names=None):
+    found = pieces(names); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); b = {o.name: _bounds(o, dg) for o in found}
+    low, high = [min(x[0][i] for x in b.values()) for i in range(3)], [max(x[1][i] for x in b.values()) for i in range(3)]
+    count = {o.name: _count(o, dg) for o in found}; mats = sorted({s.material.name for o in found for s in o.material_slots if s.material})
+    out = {"model": _now["name"], "pieces": len(found), "triangles": sum(count.values()), "size": [round(high[i] - low[i], 2) for i in range(3)], "lowest_point": round(low[2], 2), "materials": mats}
+    out["objects"] = [{"name": o.name, "at": [round((b[o.name][0][i] + b[o.name][1][i]) / 2, 2) for i in range(3)], "size": [round(b[o.name][1][i] - b[o.name][0][i], 2) for i in range(3)]} for o in found[:60]]
+    gap, left = .03 + max(out["size"]) * .004, set(b); notes = []  # which pieces hang together
+    groups = []
+    while left:
+        todo, group = [left.pop()], set()
+        while todo:
+            x = todo.pop(); group.add(x); lo, hi = b[x]
+            for y in [y for y in left if all(b[y][0][i] <= hi[i] + gap and b[y][1][i] >= lo[i] - gap for i in range(3))]: left.discard(y); todo.append(y)
+        groups.append(group)
+    if len(groups) > 1:
+        groups.sort(key=lambda g: -sum(count[x] for x in g)); loose = [x for g in groups[1:] for x in g]
+        notes.append(f"These pieces don't touch the rest, so they float: {', '.join(sorted(loose)[:12])}. Fine only if you meant that.")
+    if len(mats) < 3 and len(found) > 3: notes.append("It has fewer than 3 materials, so it can look plain. Give trim, metal and dark parts their own.")
+    bare = [o.name for o in found if not any(s.material for s in o.material_slots)]
+    if bare: notes.append(f"No material yet: {', '.join(bare[:10])}.")
+    if out["triangles"] > 40000: notes.append("That is a lot of triangles for a game. Use fewer sides, bevel segments or detail.")
+    if notes: out["notes"] = notes
+    return out
+
+
+# ---------------------------------------------------------------- running code. It can build, but it can't reach files, the internet or other programs
+MODULES = {"bpy", "bmesh", "mathutils", "math", "random", "colorsys", "itertools", "functools", "rs"}
+BAD_NAMES = {"open", "exec", "eval", "compile", "input", "globals", "locals", "vars", "breakpoint", "memoryview", "exit", "quit", "help", "delattr"}
+BAD_PARTS = {"utils", "app", "path", "preferences", "libraries", "texts", "driver_add", "drivers", "animation_data_create", "expression", "save", "save_render", "save_as", "load", "msgbus", "as_module", "write", "script", "script_directories", "filepath", "filepath_raw", "directory", "use_scripts", "window_manager", "sounds", "movieclips", "volumes", "cache_files", "batch_remove", "user_map", "orphans_purge", "f_globals", "gi_frame", "tb_frame", "gi_code", "f_builtins", "f_back", "ag_frame", "cr_frame"}
+OPS = {"mesh", "object", "transform", "curve", "curves", "surface", "armature", "pose", "material", "uv", "geometry", "collection", "lattice", "mball", "node", "sculpt", "paint", "particle"}
+class Blocked(Exception): pass
+def guard(tree):
+    inside = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            for name in ([a.name for a in n.names] if isinstance(n, ast.Import) else [n.module or ""]):
+                if name.split(".")[0] not in MODULES: raise Blocked(f"{name or 'That'} can't be imported here. These can: {', '.join(sorted(MODULES))}.")
+            if isinstance(n, ast.ImportFrom) and any(a.name in BAD_PARTS or a.name.startswith("_") or a.name in ("ops", "*") for a in n.names): raise Blocked("Import the module itself instead, like import bpy.")
+            if isinstance(n, ast.Import) and any("." in a.name and a.name.split(".")[1] in BAD_PARTS | {"ops"} for a in n.names): raise Blocked("Import the module itself instead, like import bpy.")
+        elif isinstance(n, ast.Name) and (n.id in BAD_NAMES or n.id.startswith("__")): raise Blocked(f"{n.id} can't be used here.")
+        elif isinstance(n, ast.Attribute):
+            if n.attr.startswith("_") or n.attr in BAD_PARTS: raise Blocked(f".{n.attr} can't be used here. Roshift only builds: no files, scripts, settings or internet.")
+            v = n.value
+            if isinstance(v, ast.Attribute) and v.attr == "ops":
+                if n.attr not in OPS: raise Blocked(f"bpy.ops.{n.attr} can't be used here.")
+                inside.add(v)
+        elif isinstance(n, ast.keyword) and n.arg in ("filepath", "directory", "filename", "files"): raise Blocked("Files can't be opened or saved from here.")
+        elif isinstance(n, ast.Constant) and n.value in ("filepath", "directory", "filename"): raise Blocked("Files can't be opened or saved from here.")
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("getattr", "setattr", "hasattr"):
+            a = n.args[1] if len(n.args) > 1 else None
+            if not (isinstance(a, ast.Constant) and isinstance(a.value, str)) or a.value.startswith("_") or a.value in BAD_PARTS or a.value == "ops": raise Blocked(f"{n.func.id} needs a plain name here.")
+    calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}; seen = sum(isinstance(n, ast.Name) and n.id in ("getattr", "setattr") for n in ast.walk(tree)); used = sum(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("getattr", "setattr") for n in ast.walk(tree))
+    if seen != used: raise Blocked("getattr can't be passed around here.")
+    if any(isinstance(n, ast.Attribute) and n.attr == "ops" and n not in inside for n in ast.walk(tree)): raise Blocked("Write bpy.ops calls out in full.")
+
+import builtins as _b
+def _bring(name, g=None, l=None, fromlist=(), level=0):
+    if level or name.split(".")[0] not in MODULES: raise ImportError(f"{name} can't be imported here.")
+    return rs if name == "rs" else _b.__import__(name, g, l, fromlist, level)
+SAFE = {k: v for k, v in vars(_b).items() if k not in BAD_NAMES and k != "__import__"}; SAFE["__import__"] = _bring
+_kept = {}
+def _fresh():
+    return {"__name__": "roshift", "__builtins__": SAFE, "bpy": bpy, "bmesh": bmesh, "mathutils": mathutils, "Vector": Vector, "Matrix": Matrix, "math": math, "random": random, "rs": rs}
+@contextlib.contextmanager
+def _stage():  # the 3D view, which many Blender commands need
+    wm = bpy.context.window_manager; w = bpy.context.window or (wm.windows[0] if wm and len(wm.windows) else None)
+    a = w and next((a for a in w.screen.areas if a.type == "VIEW_3D"), None)
+    if a:
+        with bpy.context.temp_override(window=w, area=a, region=next(r for r in a.regions if r.type == "WINDOW")): yield a
+    elif w:
+        with bpy.context.temp_override(window=w): yield None
+    else: yield None
+def run(args):
+    code = args["code"]; tree = ast.parse(code, "<Roshift>"); guard(tree)
+    if not _kept: _kept.update(_fresh())
+    if args.get("model"): _now["name"] = args["model"]
+    out, limit, done = io.StringIO(), min(float(args.get("timeout") or 60), 280), threading.Event()
+    main = threading.get_ident()
+    def late():
+        while not done.wait(.5):
+            if time.time() > end: ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(main), ctypes.py_object(TimeoutError)); done.wait(2)
+    before, every = _yours(), {o.as_pointer() for o in bpy.data.objects}; end = time.time() + limit; threading.Thread(target=late, daemon=True).start()
+    try:
+        with _stage(), contextlib.redirect_stdout(out):
+            with contextlib.suppress(Exception): bpy.ops.ed.undo_push(message="Before Roshift")
+            if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+            exec(compile(tree, "<Roshift>", "exec"), _kept)
+            if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+    except TimeoutError: raise Blocked(f"Stopped after {limit:g} seconds. Printed so far:\n{out.getvalue()[-2000:]}")
+    except Exception as e:
+        lines = code.split("\n"); line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == "<Roshift>"), None)
+        raise Blocked(f"{type(e).__name__}: {e}" + (f"\nLine {line}: {lines[line - 1].strip()}" if line and line <= len(lines) else "") + (f"\nPrinted before the error:\n{out.getvalue()[-2000:]}" if out.getvalue() else ""))
+    finally:
+        done.set()
+        with contextlib.suppress(Exception), _stage(): bpy.ops.ed.undo_push(message="Roshift")
+    fresh = [o for o in bpy.context.scene.objects if o.as_pointer() not in every and not any(c.get("roshift") for c in o.users_collection)]
+    for o in fresh:  # made without rs: keep it with the rest
+        for c in list(o.users_collection): c.objects.unlink(o)
+        _home().objects.link(o)
+    still = {o.as_pointer() for o in bpy.data.objects}; gone = {n for p, n in before.items() if p not in still}
+    if gone:
+        with contextlib.suppress(Exception), _stage(): bpy.ops.ed.undo()
+        _kept.clear(); raise Blocked(f"That would have deleted things the person made: {', '.join(sorted(gone)[:8])}. " + ("It was undone. " if all(n in bpy.data.objects for n in gone) else "Tell the person to press undo in Blender. ") + "Only change what you made yourself.")
+    r = _kept.pop("result", None); result = {"printed": out.getvalue()[:12000]}
+    if r is not None: result["result"] = r if isinstance(r, (str, int, float, bool)) else str(r)[:4000]
+    with contextlib.suppress(ValueError):
+        x = info(); x.pop("objects"); result.update(x)
+    with contextlib.suppress(Exception): _show()
+    return result
+def _yours():  # everything Roshift didn't make. A new file's cube, light and camera don't count
+    mine = {o.name for c in bpy.data.collections if c.get("roshift") for o in c.all_objects}
+    return {o.as_pointer(): o.name for o in bpy.data.objects if o.name not in mine and o.users_scene and (bpy.data.filepath or o.name not in ("Cube", "Light", "Camera"))}
+def _show():  # turns your view to what was just built
+    found, dg = pieces(), bpy.context.evaluated_depsgraph_get(); b = [_bounds(o, dg) for o in found]
+    low, high = [min(x[0][i] for x in b) for i in range(3)], [max(x[1][i] for x in b) for i in range(3)]
+    for w in bpy.context.window_manager.windows:
+        for a in w.screen.areas:
+            if a.type == "VIEW_3D":
+                s = a.spaces.active; s.region_3d.view_location = [(low[i] + high[i]) / 2 for i in range(3)]; s.region_3d.view_distance = max(3, (Vector(high) - Vector(low)).length * 1.5)
+                if s.shading.type == "SOLID": s.shading.color_type = "MATERIAL"
+                a.tag_redraw()
+
+
+# ---------------------------------------------------------------- pictures
+ANGLES = {"front": (0, -1, .12), "back": (0, 1, .12), "left": (-1, 0, .12), "right": (1, 0, .12), "top": (0, -.02, 1), "corner": (.8, -1, .55), "back corner": (-.8, 1, .55), "low": (.6, -1, .08)}
+def look(args):
+    found = pieces(args.get("objects")); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); b = [_bounds(o, dg) for o in found]
+    low, high = Vector([min(x[0][i] for x in b) for i in range(3)]), Vector([max(x[1][i] for x in b) for i in range(3)]); mid, size = (low + high) / 2, max((high - low).length, .1)
+    views = [args["angle"]] if args.get("angle") else ["corner", "back corner", "right", "top"]
+    old = bpy.context.scene; scene = bpy.data.scenes.new("Roshift Look"); made = []; folder = tempfile.mkdtemp(prefix="roshift-")
+    try:
+        for o in found:
+            scene.collection.objects.link(o)
+            for s in o.material_slots:
+                if s.material and _principled(s.material) and not s.material.get("roshift_seen"): # so materials made another way show their colour too
+                    c = _read(s.material); s.material.diffuse_color = [*_rgb(c["color"]), 1 - c["transparency"]]
+        def extra(o): scene.collection.objects.link(o); made.append(o); return o
+        if not args.get("angle") and .5 < high.z - low.z < 60: # a player next to it, so sizes can be judged
+            grey = bpy.data.materials.new("Roshift Player"); grey.diffuse_color = (.35, .45, .6, 1)
+            for n, sx, sy, sz, x, z in (("legs", 1.9, .9, 2, 0, 1), ("body", 2, 1, 2, 0, 3), ("head", 1.2, 1.2, 1, 0, 4.5), ("arm", .9, .9, 2, 1.5, 3), ("arm", .9, .9, 2, -1.5, 3)):
+                me = bpy.data.meshes.new("Roshift Player"); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((high.x + 3.2 + x, mid.y, low.z + z)) @ Matrix.Diagonal((sx, sy, sz, 1))); bm.to_mesh(me); bm.free(); me.materials.append(grey); extra(bpy.data.objects.new("Roshift Player", me))
+        cam = extra(bpy.data.objects.new("Roshift Look", bpy.data.cameras.new("Roshift Look"))); cam.data.lens = 45; cam.data.clip_end = size * 40 + 100; cam.data.clip_start = .02; scene.camera = cam
+        w, h = (960, 720) if len(views) == 1 else (640, 480); corners = [Vector([(low, high)[k][i] for i, k in enumerate(c)]) - mid for c in itertools.product((0, 1), repeat=3)]; r = scene.render; r.engine = "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"
+        d = scene.display.shading; d.light, d.color_type, d.show_cavity, d.show_shadows = "STUDIO", "MATERIAL", True, False; d.cavity_type = "BOTH"; scene.display.shadow_focus = .3; scene.view_settings.view_transform = "Standard"
+        sheet = []
+        for i, v in enumerate(views):
+            way = Vector(ANGLES.get(v, ANGLES["corner"])).normalized(); turn = (-way).to_track_quat("-Z", "Y"); side, up = turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))
+            far = max(c.dot(way) + max(abs(c.dot(side)) / .35, abs(c.dot(up)) / .26) for c in corners)  # as close as it can be with everything in the picture
+            if len(views) == 4:
+                for o in made: o.hide_render = o.type == "MESH" and i > 1
+                if i < 2 and len(made) > 1: far *= 1.2
+            cam.location, cam.rotation_euler = mid + way * far, turn.to_euler()
+            r.filepath = os.path.join(folder, f"{i}.png"); bpy.ops.render.render(write_still=True, scene=scene.name)
+            p = bpy.data.images.load(r.filepath); px = np.empty(w * h * 4, np.float32); p.pixels.foreach_get(px); bpy.data.images.remove(p); px = px.reshape(h, w, 4); px[..., :3] = np.minimum(px[..., :3] * 1.45, 1) * px[..., 3:] + np.array((.27, .28, .31), np.float32) * (1 - px[..., 3:]); px[..., 3] = 1; sheet.append(px)
+        if len(sheet) == 4: px = np.vstack((np.hstack((sheet[2], sheet[3])), np.hstack((sheet[0], sheet[1])))); w, h = w * 2, h * 2 # Blender counts rows from the bottom
+        else: px = sheet[0]
+        out = bpy.data.images.new("Roshift Sheet", w, h); out.pixels.foreach_set(px.ravel()); out.filepath_raw = os.path.join(folder, "sheet.png"); out.file_format = "PNG"; out.save(); bpy.data.images.remove(out)
+        with open(os.path.join(folder, "sheet.png"), "rb") as f: png = base64.b64encode(f.read()).decode()
+    finally:
+        for o in made:
+            d = o.data; bpy.data.objects.remove(o, do_unlink=True); (bpy.data.meshes if isinstance(d, bpy.types.Mesh) else bpy.data.cameras).remove(d)
+        m = bpy.data.materials.get("Roshift Player"); m and bpy.data.materials.remove(m); bpy.data.scenes.remove(scene)
+        for f in os.listdir(folder): os.remove(os.path.join(folder, f))
+        os.rmdir(folder)
+    return {"png": png, "width": w, "height": h, "views": "Top left: front corner. Top right: back corner. Bottom left: right side. Bottom right: from above. The blue-grey figure is a 5 stud tall player for scale, not part of the model." if len(views) == 4 else views[0], **{k: v for k, v in info(args.get("objects")).items() if k != "objects"}}
+
+
+# ---------------------------------------------------------------- to Roblox. One mesh for every material, because a Roblox mesh has one colour
+FLIP = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], np.float64)  # Blender's up is Z and its front is -Y. Roblox's up is Y and its front is -Z
+def _mesh(o, dg):
+    e = o.evaluated_get(dg); me = e.to_mesh()
+    try:
+        if hasattr(me, "calc_normals_split"): me.calc_normals_split()
+        me.calc_loop_triangles(); n, t, l = len(me.vertices), len(me.loop_triangles), len(me.loops)
+        if not t: return None
+        def get(items, name, size, kind): a = np.empty(size, kind); items.foreach_get(name, a); return a
+        v = get(me.vertices, "co", n * 3, np.float32).reshape(-1, 3); corner = get(me.loop_triangles, "loops", t * 3, np.int32).reshape(-1, 3); slot = get(me.loop_triangles, "material_index", t, np.int32); at = get(me.loops, "vertex_index", l, np.int32)
+        nor = get(me.corner_normals, "vector", l * 3, np.float32).reshape(-1, 3) if hasattr(me, "corner_normals") else get(me.loops, "normal", l * 3, np.float32).reshape(-1, 3)
+        m = np.array(e.matrix_world, np.float64); r = m[:3, :3]; v = (v @ r.T + m[:3, 3]) @ FLIP.T; nor = nor @ np.linalg.inv(r) @ FLIP.T; nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-9)
+        if np.linalg.det(r) < 0: corner = corner[:, ::-1]
+        return v, at[corner], nor[corner], slot
+    finally: e.to_mesh_clear()
+def send(args):
+    found = pieces(args.get("objects")); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); extra, notes = [], []
+    groups = {}
+    def key(o, i): m = o.material_slots[i].material if i < len(o.material_slots) else None; return (o.get("roshift_part", ""), m.name if m else "")
+    try:
+        many = {}
+        for o in found:
+            n = _count(o, dg); k = (o.get("roshift_part", ""), o.material_slots[0].material.name if o.material_slots and o.material_slots[0].material else ""); many.setdefault(k, []).append((o, n))
+        for k, list_ in many.items():
+            total = sum(n for _, n in list_)
+            if total > MOST:
+                notes.append(f"{k[1] or 'A mesh'} had {total} triangles, so it was made simpler to fit Roblox.")
+                for o, n in list_:
+                    if o.type == "MESH" and n > 60: m = o.modifiers.new("Roshift Simple", "DECIMATE"); m.ratio = MOST / total * .97; extra.append((o, m))
+        if extra: dg = bpy.context.evaluated_depsgraph_get(); dg.update()
+        for o in found:
+            x = _mesh(o, dg)
+            if x is None: continue
+            v, f, n, slot = x
+            for i in np.unique(slot): pick = slot == i; groups.setdefault(key(o, int(i)), []).append((v, f[pick], n[pick]))
+    finally:
+        for o, m in extra: o.modifiers.remove(m)
+    if not groups: raise ValueError("Nothing in that model has a surface.")
+    flat = np.vstack([v[np.unique(f)] for g in groups.values() for v, f, _ in g]); low, high = flat.min(0), flat.max(0); base = np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2]); k = float(args.get("scale") or 1); out = []
+    for (piece, mat_), list_ in groups.items():
+        info_ = _read(bpy.data.materials.get(mat_) if mat_ else None)
+        if info_.pop("picture", None): notes.append(f"{mat_} uses a picture, which doesn't come along. It gets one colour in Roblox.")
+        v, f, n, off = [], [], [], 0
+        for a, b, c in list_:
+            use, back = np.unique(b, return_inverse=True); v.append(a[use]); f.append(back.reshape(-1, 3) + off); n.append(c.reshape(-1, 3)); off += len(use)
+        v, f, n = (np.vstack(v) - base) * k, np.vstack(f), np.vstack(n)
+        v, same = np.unique(np.round(v, 4), axis=0, return_inverse=True); f = same.reshape(-1)[f]; ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, n = f[ok], n.reshape(-1, 3, 3)[ok]
+        if not len(f): continue
+        for i in range(0, len(f), MOST):
+            part_f, part_n = f[i:i + MOST], n[i:i + MOST]; use, back = np.unique(part_f, return_inverse=True); pv = v[use]; mid = (pv.min(0) + pv.max(0)) / 2; dirs, where = np.unique(np.round(part_n.reshape(-1, 3), 3) + 0.0, axis=0, return_inverse=True)
+            out.append({**info_, "part": piece, "position": np.round(mid, 4).tolist(), "size": np.round(pv.max(0) - pv.min(0), 4).tolist(), "v": np.round(pv - mid, 4).tolist(), "f": (back.reshape(-1, 3) + 1).tolist(), "n": dirs.tolist(), "fn": (where.reshape(-1, 3) + 1).tolist()})
+    if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials or parts.")
+    return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "notes": notes}
+
+JOBS = {"run": run, "look": look, "send": send}
+
+
+# ---------------------------------------------------------------- the connection. Blender calls Roshift, so nothing on this computer has to be opened
+class Link:
+    def __init__(self):
+        self.id, self.state, self.jobs, self.off, self.seen, self.conf = str(uuid.uuid4()), "looking", queue.Queue(), False, 0, {}
+    def settings(self):
+        t = os.stat(SETTINGS).st_mtime_ns
+        if t != self.seen:
+            with open(SETTINGS, encoding="utf8") as f: self.conf = json.load(f)
+            self.seen = t
+        return self.conf
+    def post(self, path, data, wait=40):
+        c, nonce, body = self.settings(), secrets.token_hex(16), json.dumps({"id": self.id, **data}).encode()
+        sign = lambda kind, what: hmac.new(c["key"].encode(), f"{kind}\n{nonce}\n".encode() + what, hashlib.sha256).hexdigest()
+        q = urllib.request.Request(f"http://127.0.0.1:{int(c['port'])}{path}", body, {"Content-Type": "application/json", "X-Roshift": "blender", "X-Roshift-Nonce": nonce, "X-Roshift-Sign": sign(path, body)})
+        with self.web.open(q, timeout=wait) as r:
+            got = r.read()
+            if not hmac.compare_digest(r.headers.get("X-Roshift-Sign") or "", sign("reply", got)): raise OSError("That isn't Roshift.")  # another program on the same port
+            return json.loads(got)
+    web = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    def listen(self):
+        while not self.off:
+            try:
+                r = self.post("/blender/poll", {"pid": os.getpid(), "version": bpy.app.version_string, "file": os.path.basename(FILE[0]), "fresh": self.state != "on"}); self.state = "paused" if r.get("paused") else "on"
+                for c in r.get("calls", []): self.jobs.put(c)
+                if r.get("paused"): time.sleep(2)
+            except Exception: self.state = "looking"; time.sleep(2)
+    def answer(self, job, ok, result):
+        for t in range(3):
+            try: return self.post("/blender/result", {"call": job["call"], "ok": ok, **({"result": result} if ok else {"error": result})}, 60)
+            except Exception: time.sleep(t + 1)
+    def tick(self):  # Blender only lets its main thread build
+        if self.off: return None
+        FILE[0] = bpy.data.filepath
+        try: job = self.jobs.get_nowait()
+        except queue.Empty: return .1
+        if self.state == "on":
+            try: ok, result = True, JOBS[job["tool"]](job.get("args") or {})
+            except (Blocked, ValueError, SyntaxError) as e: ok, result = False, f"{e.msg} on line {e.lineno}" if isinstance(e, SyntaxError) else str(e)
+            except Exception as e: ok, result = False, f"{type(e).__name__}: {e}"; traceback.print_exc()
+            threading.Thread(target=self.answer, args=(job, ok, result), daemon=True).start()
+        return .02
+FILE = [""]
+class VIEW3D_PT_roshift(bpy.types.Panel):
+    bl_label, bl_idname, bl_space_type, bl_region_type, bl_category = "Roshift", "VIEW3D_PT_roshift", "VIEW_3D", "UI", "Roshift"
+    def draw(self, context):
+        s = link.state; self.layout.label(text={"on": "Connected to Roshift", "paused": "Disconnected in Roshift"}.get(s, "Open the Roshift app to connect"), icon="CHECKMARK" if s == "on" else "UNLINKED")
+link = Link()
+def bye():
+    link.off = True
+    with contextlib.suppress(Exception): link.post("/blender/bye", {}, 1)
+def register():
+    if bpy.app.background and not os.environ.get("ROSHIFT_TEST") or MARK in sys.modules: return  # it can be started two ways, but once is enough
+    sys.modules[MARK] = types.ModuleType(MARK); sys.modules[MARK].link = link; bpy.utils.register_class(VIEW3D_PT_roshift)
+    threading.Thread(target=link.listen, daemon=True).start(); bpy.app.timers.register(link.tick, first_interval=.5, persistent=True); atexit.register(bye)
+def unregister():
+    if getattr(sys.modules.get(MARK), "link", None) is link: del sys.modules[MARK]; bye(); bpy.utils.unregister_class(VIEW3D_PT_roshift)
+if __name__ == "__main__": register()
