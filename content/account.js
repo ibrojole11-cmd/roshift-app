@@ -36,7 +36,7 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
   const trips = []; // the random words of payments that were opened. Stripe's page comes back with one, so no other website can pretend
   const pay = async body => {
     const word = b64(18), { code, data } = await ask('/functions/v1/billing', { ...body, app: true, back: `${port}.${word}` }, await mine());
-    if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); trips.push(word); if (trips.length > 20) trips.shift(); return { url: data.url };
+    if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); trips.push(word); if (trips.length > 20) trips.shift(); return { url: data.url, home: SITE };
   };
   const door = async (options = {}) => { try { return await fetch(DB + '/functions/v1/ai', { ...options, headers: { apikey: KEY, 'Content-Type': 'application/json', ...await mine() } }); } catch (e) { if (e.plain && e.out) throw plain(e.message, { act: 'login' }); throw e; } };
   return {

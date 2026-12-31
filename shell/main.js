@@ -1,7 +1,7 @@
 // The Roshift window for Mac and Windows. It starts the server in ../content and shows it.
 const { app, BrowserWindow, Menu, dialog, ipcMain, net, nativeTheme, screen, shell, utilityProcess } = require('electron'), fs = require('fs'), path = require('path');
 const updater = require('./updater.js');
-const SHELL = 1; // raise this, and "shell" in build/pack.js, when something in this folder changes. Older apps then ask for a new download
+const SHELL = 2; // raise this, and "shell" in build/pack.js, when something in this folder changes. Older apps then ask for a new download
 const REPO = 'https://github.com/ibrojole11-cmd/roshift-app/releases/latest/download/', PORT = +process.env.PORT || 4780, HOME = `http://localhost:${PORT}/`;
 const mac = process.platform === 'darwin', win = process.platform === 'win32', testing = !!process.env.ROSHIFT_SMOKE;
 if (process.env.ROSHIFT_DATA) app.setPath('userData', process.env.ROSHIFT_DATA);
@@ -50,8 +50,8 @@ function open() {
   });
   if (at.max) page.maximize(); page.once('ready-to-show', () => { page.show(); });
   const keep = () => { try { if (!page.isDestroyed() && !page.isMinimized()) fs.writeFileSync(place, JSON.stringify({ ...page.getNormalBounds(), max: page.isMaximized() })); } catch {} };
-  page.on('close', keep); page.on('closed', () => { page = null; }); page.on('enter-full-screen', () => say('full', true)); page.on('leave-full-screen', () => say('full', false));
-  page.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; }); // links open in your browser, never in here
+  page.on('close', keep); page.on('closed', () => { pay.close(); page = null; }); page.on('resize', () => pay.place()); page.webContents.on('did-navigate', () => pay.close()); page.on('enter-full-screen', () => say('full', true)); page.on('leave-full-screen', () => say('full', false));
+  page.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; }); // links open in your browser, never in here. Only paying does, see pay.js
   page.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(HOME)) { e.preventDefault(); outside(url); } });
   page.webContents.on('did-finish-load', () => { if (ready) say('update', true); if (page?.isFullScreen()) say('full', true); });
   page.webContents.on('context-menu', (e, p) => { const m = [...p.dictionarySuggestions.slice(0, 4).map(w => ({ label: w, click: () => page.webContents.replaceMisspelling(w) })), ...(p.dictionarySuggestions.length ? [{ type: 'separator' }] : []), ...(p.isEditable ? [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] : p.selectionText.trim() ? [{ role: 'copy' }] : [])]; if (m.length) Menu.buildFromTemplate(m).popup({ window: page }); });
@@ -61,6 +61,8 @@ function open() {
 const mineOnly = e => e.senderFrame?.url.startsWith(HOME);
 ipcMain.on('open', (e, url) => { if (mineOnly(e)) outside(String(url)); });
 ipcMain.on('restart', async e => { if (!mineOnly(e) || !ready) return; ready = ''; await stop(); run(); });
+
+const pay = require('./pay.js').make({ window: () => page, mineOnly, outside, testing, log }); // Stripe's page, inside the window
 
 /* ---- updates: soon after opening, then every 3 hours ---- */
 async function look(asked) {
