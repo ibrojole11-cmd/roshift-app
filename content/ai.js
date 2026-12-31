@@ -21,7 +21,7 @@ Your task list
 
 How to work
 - Look before you change anything: search_game_tree, inspect_instance, script_read and script_grep show what is already there. Fit in with its style, names and structure.
-- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before effects, and ui, combat, vehicles, animation, saving, performance, playtesting and debugging for those. blender before any Blender work. You can read several in one go. Once per chat is enough.
+- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before effects, and ui, combat, vehicles, animation, saving, performance, playtesting and debugging for those. blender before any Blender work, animation before any animation. You can read several in one go. Once per chat is enough.
 - Do the work with tools instead of telling the person how to do it. If something small is unclear, pick the sensible option and say what you picked. Ask only when the answer changes what you would build.
 - Finish what was asked: all of it, working together. No placeholders, no "add your code here", no single plain blocks standing in for real things.
 - If Studio isn't connected, say so in one line. You can still answer questions and show code.
@@ -33,6 +33,8 @@ Making things look good
 - Get the size right against a player, who is 5 studs tall, 4 wide with arms and 1 deep.
 - Pick a palette of 3 to 5 colours before you start: one main, one second, one accent, and darker or lighter versions of them. Use real materials that fit. Medium stone grey plastic is never the answer.
 - What to build with: buildings, rooms, props with straight sides and anything simple: generate_procedural_model with parts, using mirror and repeat. Smooth, rounded or detailed things such as vehicles, weapons, creatures, plants, rocks and furniture: Blender, with connect_blender, run_blender, look_blender and blender_to_studio. If Blender can't be connected or the person prefers Roblox, build it from parts and still make it good.
+- Animations: animate_blender, with connect_blender first. Watch the nine moments it gives back, fix every note and the weakest pose with update, and look again. When it is good, animation_to_studio uploads it and plays it in Studio. Only without Blender, use generate_animation.
+- Sounds and voices: when ElevenLabs is connected, make_sound and make_voice, then sound_to_studio. Otherwise search_asset. A Figma link: read_figma to see it, then figma_to_studio, then compare with screen_capture and write its scripts. While one isn't connected you don't have its tools: say it can be connected in Settings, Connectors, in exactly those words. Never ask for a key in the chat, and if someone writes one, tell them to delete it there and make a new one.
 - Always check your own work before you say it is done. Look at it with screen_capture and target, or look_blender. Read the notes the tool gave back, and use check_model. Judge it honestly: does a stranger see at once what it is, are the sizes right, does anything float, flicker or look empty? Fix what is wrong and look again. Two or three rounds is normal for a good model. For a place, give shape, colour, light, detail and sense 1 to 5 points each, and keep fixing the lowest until all are 4 or more.
 - One style in the whole game, with the same palette and the same kind of materials. New things look like they came with it.
 - A place is never only a floor and the thing that was asked for. Give it light with a mood, ground with some variety, edges, and groups of smaller things.
@@ -57,9 +59,10 @@ How to talk
 - Before a group of tool calls, say in one short sentence what you are about to do.
 - When you finish, check it against the first message once more: is every wish in there? Then say what was built, where it is and how to try it. Be honest about anything you didn't test or that didn't work.
 - Put code in \`\`\`lua blocks. Lists with "- " and **bold** work. Don't use tables or headings.
+- If they ask about their usage or limits, use check_usage: 5_hours, week, or both. Answer from what it says, never from memory.
 - If asked what model you run on, say that Roshift uses models from other companies and the model menu shows which one is picked.`;
 
-const READS = new Set(['script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender']);
+const READS = new Set(['script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_usage', 'list_voices', 'read_figma']);
 const RISKY = /:\s*(Destroy|ClearAllChildren|Remove)\s*\(|\.Parent\s*=\s*nil|HttpService|DataStore|MessagingService|TeleportService|MarketplaceService|AssetService|Publish|SavePlace|CreateAsset|loadstring|getfenv|setfenv|require\s*\(\s*\d|\]\s*\(/i;
 
 const last = p => String(p || '').replace(/\["([^"]*)"\]/g, '.$1').split('.').filter(Boolean).pop() || '';
@@ -67,7 +70,8 @@ const short = (t, n = 60) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); 
 const plain = (e, more) => Object.assign(Error(e), { plain: true, ...more });
 
 module.exports = function setup({ use, check, tools, state, media, frames, account, used }) { // account: who is logged in. used: called with the newest usage after every step
-  const names = tools.map(t => t.function.name);
+  const names = tools.map(t => t.function.name), NEEDS = { list_voices: 'elevenlabs', make_voice: 'elevenlabs', make_sound: 'elevenlabs', sound_to_studio: 'elevenlabs', read_figma: 'figma', figma_to_studio: 'figma' };
+  const ready = () => { const { links } = state(); return tools.filter(t => !NEEDS[t.function.name] || links[NEEDS[t.function.name]]); }; // every tool costs a little on every step, so these only come along once they're connected
   try { fs.rmSync(path.join(process.env.ROSHIFT_HOME || path.join(os.homedir(), '.roshift'), 'openrouter-key'), { force: true }); } catch {} // older versions kept your own OpenRouter key here. It isn't needed any more
 
   /* ---- replies. Each one keeps going when the page closes, and sends everything again when the page comes back ---- */
@@ -97,8 +101,8 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
       if (same && said[i]?.id === t.id && said[i].text === t.text) return before.push(said[i]);
       same = false; before.push({ id: t.id, text: t.text, messages: [{ role: 'user', content: String(t.text || '(a picture)') }, { role: 'assistant', content: String(t.reply || '(no answer)') }] }); // after a restart only the words are left
     });
-    const s = state(), about = s.studio ? `Roblox Studio is connected. Place: ${s.place || 'untitled'}.${s.playing ? ' A playtest is running.' : ''}${s.oldPlugin ? ' It still has an older Roshift plugin open. If a tool says so, ask the person to close Studio and open it again once.' : ''}` : 'Roblox Studio is not connected.', blender = s.blender ? `Blender ${s.blenderVersion} is connected.` : 'Blender is not connected yet. connect_blender opens it.';
-    const words = `<studio>${about} ${blender}</studio>\n\n${String(now.text || 'Look at what I attached.')}`;
+    const s = state(), about = s.studio ? `Roblox Studio is connected. Place: ${s.place || 'untitled'}.${s.playing ? ' A playtest is running.' : ''}${s.oldPlugin ? ' It still has an older Roshift plugin open. If a tool says so, ask the person to close Studio and open it again once.' : ''}` : 'Roblox Studio is not connected.', blender = s.blender ? `Blender ${s.blenderVersion} is connected.` : 'Blender is not connected yet. connect_blender opens it.', links = `ElevenLabs is ${s.links.elevenlabs ? '' : 'not '}connected, Figma is ${s.links.figma ? '' : 'not '}connected, Roblox sound uploads are ${s.links.roblox ? '' : 'not '}connected.`;
+    const words = `<studio>${about} ${blender} ${links}</studio>\n\n${String(now.text || 'Look at what I attached.')}`;
     const pics = (now.pictures || []).filter(p => /^data:image\/(png|jpeg|webp|gif);base64,/.test(p)).slice(0, 40);
     const turn = { id: now.id, text: now.text, model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
     chats.delete(run.chat); chats.set(run.chat, [...before, turn]); while (chats.size > 40) chats.delete(chats.keys().next().value);
@@ -146,7 +150,7 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     for (const w of run.watch) w.end(); run.watch.clear();
   }
   function doneSoFar(run) { // a short summary that costs nothing
-    const said = { multi_edit: 'Wrote', edit_instances: 'Changed', insert_asset: 'Added', import_assets: 'Imported', generate_mesh: 'Modeled', generate_animation: 'Animated', generate_procedural_model: 'Built', blender_to_studio: 'Brought in' }, out = [];
+    const said = { multi_edit: 'Wrote', edit_instances: 'Changed', insert_asset: 'Added', import_assets: 'Imported', generate_mesh: 'Modeled', generate_animation: 'Animated', animate_blender: 'Animated', generate_procedural_model: 'Built', blender_to_studio: 'Brought in', animation_to_studio: 'Brought in' }, out = [];
     for (const b of run.blocks) if (b.k === 'tool' && b.state === 'ok' && said[b.tool] && b.what) { const t = `${b.does === 'create' ? 'Added' : b.does === 'delete' ? 'Deleted' : said[b.tool]} ${b.what}`; if (!out.includes(t)) out.push(t); }
     return out.length > 6 ? [...out.slice(0, 5), `And ${out.length - 5} more`] : out;
   }
@@ -168,7 +172,7 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
       if (t.model === run.model || !m.reasoning_details && !m.reasoning) { messages.push(m); continue; }
       const { reasoning, reasoning_details, ...rest } = m; messages.push(rest); // one model can't read another one's thoughts
     }
-    const body = { job: run.id, chat: run.chat.slice(0, 60), model: run.model, effort: run.effort, messages, tools };
+    const body = { job: run.id, chat: run.chat.slice(0, 60), model: run.model, effort: run.effort, messages, tools: ready() };
     const blind = list => list.map(m => Array.isArray(m.content) ? { ...m, content: m.content.map(p => p.type === 'image_url' ? { type: 'text', text: '(This picture couldn’t be shown to you. Don’t guess what is in it, and tell the person you couldn’t see it.)' } : p) } : m);
     const pics = messages.some(m => Array.isArray(m.content)); if (run.blind) body.messages = blind(messages);
     for (let i = 0, size = JSON.stringify(body.messages).length; size > MOST_SENT && i < messages.length - 6; i++) if (Array.isArray(messages[i].content)) { size -= JSON.stringify(messages[i]).length; body.messages[i] = blind([messages[i]])[0]; } // a very long chat with many pictures: the oldest ones stay behind
@@ -272,10 +276,12 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     const a = c.args || {}, first = a.path || a.name || a.query || a.prompt || a.target;
     if (c.name === 'multi_edit' && Array.isArray(a.edits)) { const old = a.edits.map(e => e?.old_string || '').filter(Boolean).join('\n\n'); return { ...called(JSON.stringify({ path: String(a.path || ''), class_name: a.class_name })), code: a.edits.map(e => e?.new_string || '').join('\n\n'), ...(old && { old }) }; }
     if (c.name === 'execute_luau') return { what: a.data_model && a.data_model !== 'Edit' ? a.data_model : '', code: String(a.code || '') };
-    if (c.name === 'connect_blender') return { what: 'Blender' };
-    if (c.name === 'look_blender') return { what: '' };
+    if (c.name === 'connect_blender') return { what: 'Blender' }; if (c.name === 'check_usage') return { what: { '5_hours': '5-hour usage', week: 'weekly usage' }[a.which] || 'usage' };
+    if (c.name === 'look_blender') return { what: '' }; if (c.name === 'list_voices') return { what: short(a.search || '', 40) };
+    if (c.name === 'make_voice') return { what: short(a.name || a.text, 40) }; if (c.name === 'make_sound') return { what: short(a.name || a.prompt, 40) }; if (c.name === 'sound_to_studio') return { what: short(a.name || String(a.sound || '').replace(/-[0-9a-f]{8}$/, '').replace(/-/g, ' '), 40) };
+    if (c.name === 'read_figma' || c.name === 'figma_to_studio') { let n = ''; try { n = decodeURIComponent(new URL(a.link).pathname.split('/')[3] || '').replace(/-/g, ' '); } catch {} return { what: short(a.name || n || 'the design', 40) }; }
     if (c.name === 'run_blender') return { what: short(/rs\.start\(\s*(?:name\s*=\s*)?(['"])(.*?)\1/.exec(String(a.code || ''))?.[2] || '', 40), code: String(a.code || '') };
-    if (c.name === 'blender_to_studio') return { what: short(a.name || 'the model', 40) };
+    if (c.name === 'blender_to_studio' || c.name === 'animation_to_studio') return { what: short(a.name || (c.name === 'blender_to_studio' ? 'the model' : 'the animation'), 40) };
     if (c.name === 'edit_instances' && Array.isArray(a.changes)) { const names = a.changes.map(x => x?.name || last(x?.path) || x?.class_name).filter(x => typeof x === 'string'), does = [...new Set(a.changes.map(x => x?.action))]; return { what: short(names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '')), does: does.length === 1 ? does[0] : 'set' }; }
     if (c.name === 'start_stop_play') return { does: a.action, what: 'the playtest' };
     if (c.name === 'undo_redo') return { does: a.action || 'undo', what: 'the last change' };
@@ -295,13 +301,13 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     if (name === 'insert_asset') return !!a.allow_scripts;
     if (name === 'import_assets') return (a.items || []).some(i => i?.file); // goes up to your Roblox account
     if (name === 'subagent') return (a.steps || []).some(s => risky(s?.tool, s?.args || {}));
-    if (name === 'generate_animation') return !!a.publish;
+    if (name === 'generate_animation') return !!a.publish; if (name === 'animation_to_studio') return a.publish !== false; if (/^(make_voice|make_sound|sound_to_studio|figma_to_studio)$/.test(name)) return true; // your credits, or your Roblox account
     if (name === 'connect_blender') return !state().blender; // opens a program on your computer
     return ['upload_image', 'generate_mesh', 'generate_material', 'blender_to_studio'].includes(name);
   }
   const TITLES = { multi_edit: b => [b.old ? `Can I edit ${b.what || 'this script'}?` : `Can I add ${b.what || 'a script'}?`, b.where ? `It’s in ${b.where}.` : ''], execute_luau: () => ['Can I run this code in Studio?', 'Open it to see what it does.'], edit_instances: b => [b.does === 'delete' ? `Can I delete ${b.what}?` : `Can I change ${b.what || 'these objects'}?`, 'You can undo this in Studio.'],
     insert_asset: (b, a) => ['Can I add an asset from the Creator Store?', a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : `Asset ${b.what}`], upload_image: () => ['Can I upload pictures to Roblox?', 'They will be saved to your Roblox account.'], import_assets: b => [`Can I import ${b.what}?`, 'Some of it may be uploaded to your Roblox account.'], start_stop_play: b => [b.does === 'stop' ? 'Can I stop the playtest?' : 'Can I start a playtest?', ''], undo_redo: b => [`Can I ${b.does} the last change?`, ''], subagent: b => [b.does === 'playtest' ? 'Can I playtest the game?' : 'Can I look through your place?', ''] };
-  TITLES.connect_blender = () => ['Connect to Blender?', '']; TITLES.run_blender = b => [`Can I build ${b.what || 'this'} in Blender?`, 'It only changes the model in Blender.']; TITLES.blender_to_studio = b => [`Can I bring ${b.what || 'the model'} into Studio?`, 'Its shapes may be saved to your Roblox account.']; TITLES.generate_procedural_model = b => [`Can I build ${b.what || 'this model'}?`, 'You can undo this in Studio.'];
+  TITLES.connect_blender = () => ['Connect to Blender?', '']; TITLES.run_blender = b => [`Can I build ${b.what || 'this'} in Blender?`, 'It only changes the model in Blender.']; TITLES.blender_to_studio = b => [`Can I bring ${b.what || 'the model'} into Studio?`, 'Its shapes may be saved to your Roblox account.']; TITLES.make_voice = (b, a) => ['Can I make this voice line?', `It uses about ${String(a.text || '').length} credits of your ElevenLabs account.`]; TITLES.make_sound = b => [`Can I make the sound ${b.what}?`, 'It uses credits of your ElevenLabs account.']; TITLES.sound_to_studio = b => [`Can I bring ${b.what} into Studio?`, 'It is uploaded to your Roblox account.']; TITLES.figma_to_studio = b => [`Can I turn ${b.what} into game UI?`, 'Its pictures are uploaded to your Roblox account.']; TITLES.animate_blender = b => [`Can I animate ${b.what || 'this'} in Blender?`, 'It gets a scene of its own there.']; TITLES.animation_to_studio = (b, a) => [`Can I bring ${b.what} into Studio?`, a.publish === false ? 'It plays there right away.' : 'It is uploaded to your Roblox account and plays there right away.']; TITLES.generate_procedural_model = b => [`Can I build ${b.what || 'this model'}?`, 'You can undo this in Studio.'];
   async function allow(run, c) {
     if (run.off.signal.aborted) return 'no';
     if (!c.args || c.wrong || run.free || READS.has(c.name) || c.name === 'connect_blender' && state().blender || c.name === 'subagent' && c.args.type === 'explore' || run.permit === 'approve' && !risky(c.name, c.args)) return 'yes';
@@ -323,8 +329,8 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     set(run, c.i, { state: 'run' }); if (c.name === 'start_stop_play') run.played = c.args.action !== 'stop';
     try {
       const off = new Promise((_, no) => run.off.signal.addEventListener('abort', () => no(Error('Stopped')), { once: true }));
-      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : use(c.name, c.args), off]), { media: pics = [], ...rest } = r && typeof r === 'object' ? r : { result: r };
-      set(run, c.i, { state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type })) }) });
+      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : use(c.name, c.args), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
+      set(run, c.i, { state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type })) }), ...(meters && { meters }) });
       let text = JSON.stringify(rest, (k, v) => k === 'media' ? undefined : v) + (c.notes?.length ? `\n(Note: ${c.notes.join('. ')}.)` : ''); if (text.length > MOST_RESULT) text = text.slice(0, MOST_RESULT) + `… (cut, ${text.length - MOST_RESULT} more letters. Ask for a smaller part.)`;
       const images = (r?.[frames] || pics.map(p => media.get(p.url.slice(7, -4)))).filter(b => b && b.length < 4.5e6);
       return reply(images.length ? [{ type: 'text', text }, ...images.map(b => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + b.toString('base64') } }))] : text);

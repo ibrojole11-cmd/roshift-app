@@ -260,11 +260,30 @@ function Util.unpack(value: any, now: any): any
 	elseif kind == "NumberRange" then
 		return if type(value) == "number" then NumberRange.new(value) else NumberRange.new(value[1], value[2])
 	elseif kind == "NumberSequence" then
+		if type(value) == "table" and type(value[1]) == "table" then -- a list of { where, number }
+			local points = {}
+			for _, p in value do
+				table.insert(points, NumberSequenceKeypoint.new(p[1], p[2]))
+			end
+			return NumberSequence.new(points)
+		end
 		return if type(value) == "number" then NumberSequence.new(value) else NumberSequence.new(value[1], value[2])
 	elseif kind == "ColorSequence" then
+		if type(value) == "table" and type(value[1]) == "table" and type(value[1][2]) == "string" then -- a list of { where, "#color" }
+			local points = {}
+			for _, p in value do
+				table.insert(points, ColorSequenceKeypoint.new(p[1], color(p[2])))
+			end
+			return ColorSequence.new(points)
+		end
 		return if type(value) == "table" and value[2] and type(value[1]) ~= "number" then ColorSequence.new(color(value[1]), color(value[2])) else ColorSequence.new(color(value))
 	elseif kind == "Content" then
 		return Content.fromUri(value)
+	elseif kind == "Font" then
+		if type(value) == "string" then
+			return Font.new(value)
+		end
+		return Font.new(value.family, (Enum.FontWeight :: any)[value.weight or "Regular"], (Enum.FontStyle :: any)[value.style or "Normal"])
 	elseif kind == "Instance" or (kind == "nil" and type(value) == "string") then
 		local inst = Util.find(value)
 		return if inst then inst else value

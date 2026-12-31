@@ -48,9 +48,9 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e), ...BLENDER.state(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 3), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
-const newPlugin = p => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= 2; // Studio only loads a new plugin when it is opened again
+const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
 
 /* ---- pictures the tools made. Kept in memory, newest 60 ---- */
@@ -128,7 +128,7 @@ const own = {
   },
   async import_assets(args) {
     const items = args.items.map(({ file, scale, ...item }) => {
-      if (!file) { if (['mesh', 'image', 'model', 'audio'].includes(item.type) && !item.asset_id) throw Error(`${item.name}: ${item.type === 'audio' ? 'sounds need a Roblox id for now. Upload the file on create.roblox.com first.' : 'send a file or an asset_id.'}`); return item; }
+      if (!file) { if (['mesh', 'image', 'model', 'audio'].includes(item.type) && !item.asset_id) throw Error(`${item.name}: ${item.type === 'audio' ? 'sounds need a Roblox id. make_sound and sound_to_studio do that, or upload the file on create.roblox.com first.' : 'send a file or an asset_id.'}`); return item; }
       if (item.type === 'mesh') { const m = pictures.readObj(readFile(file, ['obj']).data.toString('utf8'), scale); return { ...item, blob: blob(m), vertices: m.v.length, triangles: m.f.length }; }
       if (item.type === 'image') return { ...item, ...picture(readFile(file, ['png']).data, item.name) };
       throw Error(`${item.name}: files only work for OBJ models and PNG images.`);
@@ -154,12 +154,33 @@ const own = {
     try { const { png, width, height, views } = await BLENDER.use('look', {}, 120); return { ...r, views, width, height, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { ...r, look: 'No picture: ' + e.message }; }
   },
   async look_blender(args) { const { png, ...r } = await BLENDER.use('look', args, 120); return { ...r, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; },
+  async animate_blender(args) {
+    let r; try { r = await BLENDER.use('animate', args, 290); } catch (e) { throw /^KeyError: 'animate'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+    const { film, sheet, ...more } = r, png = pictures.movie(film.map(f => ({ at: f.at, png: Buffer.from(f.png, 'base64') }))).png;
+    return { ...more, picture: 'Nine moments, left to right and top to bottom, at the seconds in moments. Each one from the front corner and from the right side.', media: [keep(png, { type: 'animation' })], [FRAMES]: [Buffer.from(sheet, 'base64')] };
+  },
+  async animation_to_studio({ name, publish = true, play = true }) {
+    if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN);
+    let r; try { r = await BLENDER.use('bake', { name }, 90); } catch (e) { throw /^KeyError: 'bake'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+    const { changed_by_hand, seconds, keyframes, body, ...clip } = r, made = await ask('Edit', 'generate_animation', { ...clip, keyframes, only: body === 'upper', publish, play, replace: true }, 180);
+    return { ...made, ...(changed_by_hand && { note: 'With the changes the person made by hand in Blender.' }) };
+  },
   async blender_to_studio({ position, parent, ...args }) {
     if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'))) throw Error(REOPEN);
     const { meshes, notes, ...r } = await BLENDER.use('send', args, 180);
     const made = await ask('Edit', 'import_model', { name: r.name, position, parent, meshes: meshes.map(({ v, f, n, fn, ...m }) => ({ ...m, blob: blob({ v, f, n, fn }), vertices: v.length, triangles: f.length, normals: n.length })) }, 400);
     return { ...made, size: r.size, triangles: r.triangles, notes: [...notes, ...(made.notes || [])] };
   },
+  async check_usage({ which = 'both' }) { // asks Roshift's server, because only that one counts
+    const u = await ACCOUNT.usage(); if (u.error) throw Error(u.error); const { hours, models, ...now } = u; newest(now);
+    const zone = { hour: 'numeric', minute: '2-digit' }, line = id => { const l = u.limits?.find(x => x.id === id); if (!l) return null; const ends = l.ends ? Date.parse(l.ends) : 0, min = Math.max(1, Math.round((ends - Date.now()) / 6e4)), used = Math.min(100, Math.round(l.percent));
+      return { used_percent: used, left_percent: 100 - used, resets: !ends ? 'It starts with the first message.' : `${new Date(ends).toLocaleString('en-US', min > 720 ? { weekday: 'long', ...zone } : zone)}, in ${min > 2880 ? Math.round(min / 1440) + ' days' : min > 90 ? Math.round(min / 60) + ' hours' : min + ' minutes'}` }; };
+    const out = {}, names = { five_hours: ['five', '5-hour limit'], week: ['week', 'Weekly limit'], month: ['month', 'Safety limit'] }, want = [...which === 'week' ? [] : ['five_hours'], ...which === '5_hours' ? [] : ['week'], ...u.which === 'month' && u.stage !== 'ok' ? ['month'] : []]; // the month only when it is what stops you
+    for (const k of want) { const l = line(names[k][0]); if (l) out[k] = l; }
+    return { plan: u.plan, ...out, extra_usage_left: `$${(u.extra?.left || 0).toFixed(2)}`, meters: Object.keys(out).map(k => [names[k][1], out[k].used_percent, out[k].resets]) };
+  },
+  /* ElevenLabs and Figma. See connect.js */
+  ...Object.fromEntries(['list_voices', 'make_voice', 'make_sound', 'sound_to_studio', 'read_figma', 'figma_to_studio'].map(n => [n, a => { if (n.endsWith('_studio')) { if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN); } return CONNECT.tools[n](a); }])),
   skill: async ({ name }) => ({ name, guide: SKILLS[name] }),
   async subagent({ type, keywords = [], steps = [] }) {
     if (type === 'explore') {
@@ -178,6 +199,7 @@ const own = {
     return { passed: !errors.length && log.every(l => l.ok), steps: log, errors, media };
   },
 };
+const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’t animate yet. Ask the person to save their work, close Blender, and connect it again.';
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
@@ -185,6 +207,7 @@ function check(schema, value, at = '') { // is this what the tool can take? Says
   const name = at || 'The input', is = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
   if (schema.type && schema.type !== is || is === 'number' && !Number.isFinite(value)) throw Error(`${name} has to be ${/^[ao]/.test(schema.type) ? 'an' : 'a'} ${schema.type}.`);
   if (schema.enum && !schema.enum.includes(value)) throw Error(`${name} has to be one of: ${schema.enum.join(', ')}.`);
+  if (is === 'string' && value.length > schema.maxLength) throw Error(`${name} can have ${schema.maxLength} letters at most.`);
   if (value < schema.minimum || value > schema.maximum) throw Error(`${name} has to be ${schema.minimum} to ${schema.maximum}.`);
   if (is === 'array') { if (value.length < schema.minItems || value.length > schema.maxItems) throw Error(`${name} needs ${schema.minItems === schema.maxItems ? schema.minItems : `${schema.minItems || 0} to ${schema.maxItems || 'many'}`} items.`); value.forEach((v, i) => check(schema.items, v, `${at}[${i + 1}]`)); }
   if (is === 'object' && schema.properties) {
@@ -239,6 +262,7 @@ const readBody = async (req, most) => { const raw = await readRaw(req, most); tr
 const file = (res, name, type, more) => fs.readFile(path.join(__dirname, name), (e, d) => e ? send(res, 404, `${name} is missing. Put it next to server.js.`, 'text/plain') : send(res, 200, d, type, more));
 
 const BLENDER = require('./blender.js')({ port: PORT, hold: HOLD, tell: () => tell(), send });
+const CONNECT = require('./connect.js')({ changed: () => tell(), blob, keep, studio: (name, args, seconds) => ask('Edit', name, args, seconds), download: link => process.env.ROSHIFT_FIGMA ? fetch(link).then(async r => Buffer.from(await r.arrayBuffer())) : download(link, 30 * MB) }); // that address is only changed by tests
 const app = process.parentPort; // there when the Roshift app started this
 const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, what => { if (what) { paid = { at: Date.now(), what }; tell(); } app?.postMessage({ arrived: true }); });
 const server = http.createServer(async (req, res) => {
@@ -259,6 +283,8 @@ const server = http.createServer(async (req, res) => {
       if (at === '/paid') return send(res, 302, '', 'text/plain', { Location: ACCOUNT.paid(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Stripe
       const run = /^\/api\/ai\/run\/([\w-]+)$/.exec(at); if (run) return AI.watch(run[1], res) || send(res, 404, { error: 'That reply is gone.' });
       const pic = /^\/media\/([\w-]+)\.png$/.exec(at); if (pic && media.has(pic[1])) return send(res, 200, media.get(pic[1]), 'image/png');
+      const song = /^\/media\/([\w-]+)\.mp3$/.exec(at), tune = song && CONNECT.soundAt(song[1]);
+      if (tune) { const part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), from = part ? +part[1] : 0, to = Math.min(tune.length - 1, part?.[2] ? +part[2] : Infinity); if (from > to) return send(res, 416, ''); return send(res, part ? 206 : 200, tune.subarray(from, to + 1), 'audio/mpeg', { 'Accept-Ranges': 'bytes', ...(part && { 'Content-Range': `bytes ${from}-${to}/${tune.length}` }) }); } // in parts, so you can jump around in it
       return send(res, 404, { error: 'Nothing here.' });
     }
     if (req.method !== 'POST') return send(res, 405, { error: 'Not allowed.' });
@@ -276,7 +302,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/plugin/result') { if (mine) { c.peer.seen = Date.now(); if (body.ok) c.done(c.frames.length ? { ...body.result, pictures: c.frames } : body.result ?? {}); else c.fail(Error(body.error || 'Studio couldn’t do that.')); } return send(res, 200, {}); }
     } else {
       if (at === '/api/tool') { const t = Date.now(); try { return send(res, 200, { ok: true, result: await use(body.name, body.args), ms: Date.now() - t }); } catch (e) { return send(res, 200, { ok: false, error: e.message, ms: Date.now() - t }); } }
-      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
+      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/link': () => CONNECT.connect(body), '/api/unlink': () => CONNECT.disconnect(body), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
       if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.', missing: e.missing }); } }
       if (at === '/api/connect' || at === '/api/disconnect') { wanted = at === '/api/connect'; for (const p of peers.values()) release(p); tell(); return send(res, 200, state()); }
       if (at === '/api/import-test') { try { return send(res, 200, { ok: true, ...await ask('Edit', 'import_assets', SAMPLE, 60) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }

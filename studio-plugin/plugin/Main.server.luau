@@ -1,5 +1,5 @@
 --!strict
--- Roshift for Roblox Studio, V2
+-- Roshift for Roblox Studio, V3
 if not plugin then
 	return
 end
@@ -14,7 +14,7 @@ local UPLOAD_ICON = true
 
 local dataModel = Util.dataModel()
 Tools.plugin = plugin
-Link.info = { place = game.Name, placeId = game.PlaceId, version = "V2" }
+Link.info = { place = game.Name, placeId = game.PlaceId, version = "V3" }
 
 if dataModel ~= "Edit" then -- a playtest started: join in, without any window
 	if dataModel == "Server" then

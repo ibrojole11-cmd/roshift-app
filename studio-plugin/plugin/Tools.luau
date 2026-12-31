@@ -1,6 +1,7 @@
 --!strict
 -- Everything the AI can do inside Studio. The server checks what it sends first, then calls Tools.run
 -- subagent, store_image, http_get and skill live on the server, because they don't need Studio
+local AnimationClipProvider = game:GetService("AnimationClipProvider")
 local AssetService = game:GetService("AssetService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local GenerationService = game:GetService("GenerationService")
@@ -9,9 +10,11 @@ local LogService = game:GetService("LogService")
 local MaterialService = game:GetService("MaterialService")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ScriptEditorService = game:GetService("ScriptEditorService")
 local Selection = game:GetService("Selection")
 local ServerStorage = game:GetService("ServerStorage")
+local StarterGui = game:GetService("StarterGui")
 local StudioTestService = game:GetService("StudioTestService")
 local UserInputService = game:GetService("UserInputService")
 local Link = require(script.Parent.Link)
@@ -24,7 +27,7 @@ Tools.plugin = nil :: Plugin?
 local tool: { [string]: (Args, string) -> any } = {}
 
 -- These change the place, so each one becomes a single undo step
-local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true }
+local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true }
 
 function Tools.run(name: string, args: Args, call: string): any
 	local job = tool[name]
@@ -1204,12 +1207,75 @@ function tool.generate_material(args)
 	return { path = Util.path(variant), base_material = variant.BaseMaterial.Name, material_variant = variant.Name }
 end
 
+-- Plays an animation in the place you build in, on a character that is only there while it plays
+local playing = 0
+local function preview(clip: KeyframeSequence, seconds: number): number
+	playing += 1
+	local mine = playing
+	local rig = Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	rig.Name, rig.Archivable = "Roshift Preview", false
+	for _, part in rig:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Color = Color3.fromHex(if part.Name == "Head" or string.find(part.Name, "Hand") or string.find(part.Name, "LowerArm") then "#f0c39a" elseif string.find(part.Name, "Leg") or part.Name == "LowerTorso" then "#454c5e" elseif string.find(part.Name, "Foot") then "#f4f5f7" else "#3f7df0")
+		end
+	end
+	local root, eye = rig:FindFirstChild("HumanoidRootPart") :: BasePart, workspace.CurrentCamera.CFrame
+	root.Anchored = true
+	local flat = eye.LookVector * Vector3.new(1, 0, 1)
+	flat = if flat.Magnitude > .05 then flat.Unit else Vector3.new(0, 0, -1)
+	local spot = eye.Position + flat * 14
+	local down = workspace:Raycast(spot + Vector3.new(0, 20, 0), Vector3.new(0, -300, 0))
+	local ground = if down then down.Position else Vector3.new(spot.X, math.max(0, eye.Position.Y - 8), spot.Z)
+	rig.Parent = workspace.CurrentCamera -- nothing in here is saved with the place
+	rig:PivotTo(CFrame.lookAt(ground + Vector3.new(0, 3, 0), ground + Vector3.new(0, 3, 0) - flat) * CFrame.Angles(0, math.rad(35), 0))
+	local humanoid = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
+	animator.Parent = humanoid
+	local try = Instance.new("Animation")
+	try.AnimationId = AnimationClipProvider:RegisterAnimationClip(clip) -- an id that only works here, so it plays before it is uploaded
+	local track = (animator :: Animator):LoadAnimation(try)
+	track.Looped = true
+	track:Play(0)
+	task.spawn(function()
+		local since = os.clock()
+		while mine == playing and rig.Parent and os.clock() - since < seconds do
+			(animator :: Animator):StepAnimations(task.wait())
+		end
+		track:Stop(0)
+		rig:Destroy()
+	end)
+	return seconds
+end
+
 local function animation(args: Args): (KeyframeSequence, Args)
 	local clip, info = Motion.build(args)
-	clip.Parent = Util.folder("Roshift Animations", ServerStorage)
-	local out: Args = { path = Util.path(clip), keyframes = info.keyframes, seconds = info.seconds, looped = clip.Loop }
+	local home = Util.folder("Roshift Animations", ServerStorage)
+	local old = home:FindFirstChild(clip.Name)
+	if old and args.replace then
+		old:Destroy()
+	end
+	clip.Parent = home
+	local out: Args = { path = Util.path(clip), keyframes = info.keyframes, seconds = info.seconds, looped = clip.Loop, priority = clip.Priority.Name }
+	if args.play then
+		local ok, why = pcall(preview, clip, 25)
+		out.preview = if ok then "It plays in Studio now, on a character in front of the camera, for 25 seconds. Look at it with screen_record." else "It couldn't be played in Studio: " .. Util.why(why)
+	end
 	if args.publish then
-		out.animation_id = Tools.publish(clip, Enum.AssetType.Animation, clip.Name)
+		local ok, id = pcall(Tools.publish, clip, Enum.AssetType.Animation, clip.Name)
+		if ok then
+			id = "rbxassetid://" .. (string.match(id, "%d+") or id)
+			out.animation_id = id
+			local folder = Util.folder("Animations", ReplicatedStorage)
+			local ready = folder:FindFirstChild(clip.Name) or Instance.new("Animation")
+			if ready:IsA("Animation") then
+				ready.Name, ready.AnimationId, ready.Parent = clip.Name, id, folder
+				out.animation = Util.path(ready)
+			end
+		elseif args.replace then -- it is in the place already, so say what is left to do
+			out.not_uploaded = Util.why(id)
+		else
+			error(id, 0)
+		end
 	else
 		out.note = "Saved in the place. It needs publish = true before a published game can play it."
 	end
@@ -1451,6 +1517,101 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	end
 	model.Parent = parent
 	return { path = Util.path(model), meshes = #args.meshes, pieces = names, replaced = old ~= nil, notes = if stuck then { GONE .. (stuck :: string) } else nil }
+end
+local FIT = [[
+-- Keeps the design the right size on every screen. It was made for WIDTHxHEIGHT
+local camera = workspace.CurrentCamera
+local scale = script.Parent:WaitForChild("Design"):WaitForChild("Fit") :: UIScale
+local function fit()
+	local size = camera.ViewportSize
+	scale.Scale = math.max(0.1, math.min(size.X / WIDTH, size.Y / HEIGHT))
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+fit()
+]]
+function tool.import_ui(args) -- a frame from Figma, as real Roblox UI
+	local uris: { string }, notes, failed = {}, {}, 0
+	local blocked: string? = nil
+	for i, blob in args.images do
+		local ok, uri = false, blocked :: any
+		if not blocked then
+			ok, uri = pcall(function()
+				return Tools.publish(pixels(blob), Enum.AssetType.Image, blob.name)
+			end)
+		end
+		if ok then
+			uris[i] = uri
+		else
+			uris[i] = ""
+			failed += 1
+			blocked = blocked or Util.why(uri)
+		end
+	end
+	if failed > 0 then
+		table.insert(notes, `{failed} of {#args.images} pictures weren't uploaded and are empty: {blocked}`)
+	end
+	local missing: Args = {}
+	local function make(spec: Args): Instance?
+		local there, inst = pcall(Instance.new :: any, spec.c)
+		if not there then -- an older Studio doesn't have shadows yet
+			if not missing[spec.c] then
+				missing[spec.c] = true
+				table.insert(notes, `This Studio has no {spec.c} yet, so those were left out. Update Studio to get them.`)
+			end
+			return nil
+		end
+		inst.Name = spec.n
+		for name, value in spec.p do
+			local ok, why = pcall(Util.set, inst, { [name] = value })
+			if not ok and #notes < 12 then -- one thing that can't be set isn't worth losing the whole screen for
+				table.insert(notes, `{spec.n}: {Util.why(why)}`)
+			end
+		end
+		if spec.i then
+			(inst :: any).Image = uris[spec.i]
+		end
+		for _, kid in spec.k do
+			local made = make(kid)
+			if made then
+				made.Parent = inst
+			end
+		end
+		return inst
+	end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = args.name
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui:SetAttribute("Figma", args.from)
+	local root = make(args.tree) :: any
+	root.Name = "Design"
+	root.AnchorPoint = Vector2.new(0.5, 0.5)
+	root.Position = UDim2.fromScale(0.5, 0.5)
+	root.Parent = gui
+	local wide, high = math.max(args.width, 1280), math.max(args.height, 720) -- a small window isn't blown up to the whole screen
+	local fit = Instance.new("UIScale")
+	fit.Name = "Fit"
+	local camera = workspace.CurrentCamera
+	if camera then
+		fit.Scale = math.max(0.1, math.min(camera.ViewportSize.X / wide, camera.ViewportSize.Y / high))
+	end
+	fit.Parent = root
+	local code = Instance.new("LocalScript")
+	code.Name = "FitScreen"
+	code.Parent = gui
+	ScriptEditorService:UpdateSourceAsync(code, function()
+		return (string.gsub(string.gsub(FIT, "WIDTH", tostring(wide)), "HEIGHT", tostring(high)))
+	end)
+	for _, old in StarterGui:GetChildren() do -- the same frame again takes the place of the old one
+		if old:GetAttribute("Figma") == args.from and old.Name == args.name then
+			old:Destroy()
+			table.insert(notes, "It took the place of the one that was there. Undo brings that back.")
+		end
+	end
+	gui.Parent = StarterGui
+	Selection:Set({ gui })
+	return { path = Util.path(gui), notes = notes }
 end
 function tool.import_assets(args)
 	local folder, out = Util.folder(args.folder or "Roshift Import", workspace), {}

@@ -793,18 +793,86 @@ Build the body in Blender (skill blender) with each wheel as an rs.part, or from
 8. Flip it back when it lies on its side for 3 seconds. Take it away when the owner leaves.
 Test it: sit in it, drive 5 seconds, turn both ways, brake, go up a ramp, read the Output.`,
 
-  animation: String.raw`# R15 animations
+  animation: String.raw`# R15 animations that look professional
 
-Poses are angles on each part: x swings forward and back, y twists, z moves sideways. Elbows and knees bend on x only. Start and end a loop on the same pose.
-- Strong poses first (the ones you would draw), then what is between them. Hold the important pose a bit longer.
-- Get ready, do it, follow through: a hit pulls back .15 to .25 seconds, hits in .06 to .1, and goes on past the target before it comes back.
-- Nothing starts and stops all at once: hips first, then chest, then arm, then hand, each .03 to .06 seconds later. Head keeps looking at the target.
-- Run: contact, down, passing and up for each leg, arms opposite to the legs, .5 to .6 seconds. Lean the LowerTorso 10 to 15 degrees forward, move it up and down .15 to .3 studs, turn the UpperTorso against the hips. Walk: 1 second.
-- Idle: 2 to 4 seconds, chest up and down 2 degrees, hands a bit later. Never fully still.
-- Jump: squash down .1 seconds, stretch up, knees up at the top, land soft.
-- Cubic easing for most, Linear for loops that never stop, Constant for robots.
-- Priority: Idle, Movement, Action. Loop only what repeats. Play it with humanoid.Animator:LoadAnimation(animation), once for each character, not every time.
-Look at it with screen_record from the side and from the front before you say it is done.`,
+Work like an animator: connect_blender, then animate_blender. Look at the nine moments and read the notes, change the weakest pose with update, look again. Two or three rounds is normal. Then animation_to_studio uploads it, puts it into Studio and plays it there.
+
+## The body, in numbers
+Angles are degrees on each joint, [x, y, z]. All zeros is standing with the arms down. Forward is -z, the character's right is +x.
+- LowerTorso moves everything. x below 0 leans forward, y turns (above 0 to its left), z tips sideways (above 0 to its left). Numbers 4 to 6 move it in studs: right, up, back.
+- UpperTorso and Head: the same signs, added to the part below. Turn the Head the other way so the eyes stay on the target.
+- UpperArm: x above 0 swings forward (90 straight ahead, 170 overhead), below 0 back. z outward: above 0 for the right arm, below 0 for the left. y twists.
+- LowerArm: x above 0 bends the elbow, 0 to 140. LowerLeg: x below 0 bends the knee, 0 to -130. UpperLeg: x above 0 lifts the thigh. Foot: x below 0 points the toes down.
+- Feet on the ground: always reach, never angles. [x, 0, z] is the middle of the sole. Six numbers also tip it: -30 lifts the heel and it stays on its toe, 15 lifts the toe and it stays on the heel. The same reach in two keyframes means the foot stands still.
+- Standing straight, the legs are completely stretched. Lower the LowerTorso before a step: 0.1 for feet 0.6 studs away, 0.2 for 0.8, 0.3 for 1.0, 0.5 for 1.25, 0.7 for 1.4. A good ready pose is always 0.1 to 0.3 lower, with bent knees.
+- A foot in the air is 0.2 to 0.8 studs high. Higher than that with a low body looks broken.
+
+## What makes it good
+1. Poses first. Find the 3 to 6 poses that tell the story, and push them further than feels normal: a clear curve through the spine, chest and hips turned against each other, one arm different from the other. Someone must know what it is from one still picture.
+2. Get ready, act, follow through. Pull back the other way first (0.15 to 0.3 s), act fast (0.05 to 0.1 s), go on past the target, then come back slowly (0.25 to 0.4 s). ease speed_up into the hit, slow_down out of it.
+3. Weight. The LowerTorso starts every move and drops when a foot takes the weight. A push comes from the back foot, so its heel lifts. Landing: down 0.5 to 0.8 studs within 0.1 s, then up in 0.3 s.
+4. Nothing moves at once. follow_through makes the chest, head, arms and hands come after the hips: 0.3 for snappy, 0.5 normal, 0.8 for loose or heavy. A hit needs 0.2 to 0.4.
+5. Hold. Keep the strongest pose 0.05 to 0.15 s with two keyframes that are nearly the same, never exactly.
+6. Arcs. Hands and head travel in curves: put a keyframe in the middle that is a bit higher or wider than the straight line.
+7. Not mirrored. Both arms doing the same at the same time looks like a robot. Change the angle by 10 to 20 degrees and the time by 0.05 s.
+8. Always alive. In a still pose the chest breathes 2 to 3 degrees and the hips sink 0.05.
+
+## Timing
+Idle 2 to 4 s. Walk 0.9 to 1.1 s for both steps, run 0.5 to 0.6. Light attack 0.45 to 0.6, heavy 0.8 to 1.2. Dodge or roll 0.5 to 0.7. Jump takeoff 0.15 to 0.25. Hit reaction 0.3 to 0.4, with the head first. Reload 1.2 to 2.
+For a walk or run the tool gives ground_speed. Play it with track:AdjustSpeed(humanoid.WalkSpeed / ground_speed), and the feet don't slide.
+
+## Recipes to start from. Change them to fit, don't copy them blindly
+Walk: looped, mirror, and ground feet with reach:
+{"name":"Walk","looped":true,"mirror":true,"keyframes":[
+{"time":0,"poses":{"LowerTorso":[-2,-7,0,0,-0.2,0],"UpperTorso":[-2,14,0],"Head":[3,-6,0],"LeftUpperArm":[28,0,-5],"LeftLowerArm":[22,0,0],"RightUpperArm":[-26,0,5],"RightLowerArm":[10,0,0]},"reach":{"RightFoot":[0.45,0,-0.8,18,0,0],"LeftFoot":[-0.45,0,0.7,-28,0,0]}},
+{"time":0.12,"poses":{"LowerTorso":[-3,-5,3,0,-0.26,0]},"reach":{"RightFoot":[0.45,0,-0.4],"LeftFoot":[-0.45,0.35,0.75,-45,0,0]}},
+{"time":0.25,"poses":{"LowerTorso":[-2,0,3,0,-0.05,0]},"reach":{"RightFoot":[0.45,0,0],"LeftFoot":[-0.42,0.4,0,-15,0,0]}},
+{"time":0.38,"poses":{"LowerTorso":[-2,4,0,0,-0.04,0]},"reach":{"RightFoot":[0.45,0,0.35,-6,0,0],"LeftFoot":[-0.42,0.22,-0.65,12,0,0]}},
+{"time":0.5}]}
+Run: the same idea with follow_through 0.6, LowerTorso leaning -12, elbows 75 to 95, and these times: 0 foot lands at z -0.85 (LowerTorso y -0.28), 0.07 body lowest (-0.45, foot at z 0, other foot passing at 0.75 high), 0.15 push off at z 1.0 with the heel up -35, 0.21 both feet in the air (LowerTorso y +0.05), 0.27 the other step.
+Sword slash: holding sword, marker Hit at 0.38. Keyframes: ready 0 (body 0.15 low, feet at [-0.6,0,-0.5] and [0.6,0,0.45]); wind up 0.24 slow_down (LowerTorso [4,-20,0,0,-0.3,0.25], UpperTorso [6,-34,-4], Head [-6,44,0], RightUpperArm [150,0,20], RightLowerArm [80,0,0]); 0.3 speed_up (the front foot lifts 0.25 and goes forward); hit 0.38 slow_down (LowerTorso [-10,14,0,0,-0.55,-0.45], UpperTorso [-16,24,4], Head [14,-30,0], RightUpperArm [70,0,-20], RightLowerArm [12,0,0], RightHand [-30,0,0], LeftUpperArm [-35,0,-25], front foot at [-0.6,0,-1.5], back heel up -30); past it 0.5 (a bit further in the same direction); back 0.7 with the front foot lifted 0.2; ready 0.85.
+Idle: looped, priority Idle, 2.6 s, three keyframes: 0, 1.2 and an empty one at 2.6. Feet with the same reach in the first two, one a bit forward and both turned out 8 to 12 degrees. LowerTorso y -0.06 to -0.12, UpperTorso x -3, Head x +3, arms 3 degrees further out.
+Jumps and flips: reach while standing, angles in the air, and reach again in the keyframe where the feet touch the ground. A flip turns LowerTorso x from 0 to 360 for backwards, -360 for forwards, with 180 at the highest point. Tuck: thighs 110, knees -120.
+
+## In the game
+- Priority: Idle, then Movement, then Action for attacks and emotes. A higher one covers a lower one. body upper for attacks and reloads that also work while running.
+- animation_to_studio makes ReplicatedStorage.Animations.<name>, an Animation with the id. Play it from a LocalScript for the player's own character, from a Script for NPCs:
+local animator = humanoid:WaitForChild("Animator") :: Animator
+local track = animator:LoadAnimation(ReplicatedStorage.Animations.Slash)
+track:GetMarkerReachedSignal("Hit"):Connect(function() -- damage, sound and effects at the exact moment
+end)
+track:Play(0.1)
+- Load each one once for a character and keep the track. Play with a fade of 0.05 for attacks, 0.1 to 0.2 for the rest. Damage is still decided on the server.
+- To replace the normal walk, run, jump or idle, change the AnimationId values in the character's Animate script when it spawns.
+- An uploaded animation only plays in games of the same owner. For a group game, the person has to upload it for the group.
+- If uploading is off, tell the person: Studio Settings, Allow Local Plugins To Create Assets.
+- Without Blender: generate_animation with keyframes and no easing, so it flows. There is no reach, so lower the LowerTorso and bend knees yourself, and check it with screen_record from the front and the side.`,
+
+  sounds: String.raw`# Sounds and voices
+
+A game without sound feels unfinished. Every click, coin, hit, step, door and win needs one, and every place has a quiet bed of its own under it.
+
+## Good sound effects
+- Describe what is heard, not what is seen: the thing, its material, how hard, how close, how it ends. "Small gold coin pickup, bright metallic ding, clean, short, no reverb" beats "coin".
+- Say what must not be there: no music, no voice, no reverb. Dry sounds fit everywhere, and the game adds the room.
+- Length: clicks and coins 0.5 seconds, hits 0.5 to 1, doors 1 to 2, explosions 2 to 3, ambience 10 to 20 with loop.
+- Often repeated sounds (steps, hits, shots) need 3 different ones. Pick one at random and change PlaybackSpeed between 0.92 and 1.08, so it never sounds like a machine.
+- Big moments are layers: a low thump, a sharp crack and a tail, played at the same time.
+- A family fits together: use the same words for all sounds of one game, like "soft wooden toy" or "dark metallic".
+
+## Voices
+- list_voices first, and give each character one voice for the whole game.
+- Short lines, under 12 words. Write how people talk, with commas and ... for a breath. Numbers as words.
+- stability 0.3 to 0.5 for characters with feeling, 0.6 to 0.8 for narrators. eleven_v3 for acting, with notes like [whispers].
+- Always show the words on the screen as well.
+
+## In Roblox
+- sound_to_studio with parent a part: it comes from there and gets quieter with distance. In game.SoundService: the same everywhere, for UI and music.
+- Volume: UI 0.3 to 0.5, effects 0.5 to 0.8, ambience 0.1 to 0.25, music 0.15 to 0.3. Put them into SoundGroups called Music, Effects and Voice, so players can turn each one down.
+- distance (RollOffMaxDistance): small things 40, fights 100, explosions 300. RollOffMode InverseTapered.
+- Play effects on the client that caused them at once, and on the others through the server. For many of the same, clone the Sound, Play it, and Destroy it on Ended.
+- Turn the music down to a third while someone speaks, with a tween of 0.3 seconds.
+- Without ElevenLabs: search_asset with type audio. Never make up an id.`,
 
   ui: String.raw`# Screens and menus
 
@@ -817,6 +885,7 @@ Look at it with screen_record from the side and from the front before you say it
 - HUD: only what matters now. Coins top left, main action bottom middle, nothing where the thumbstick and jump button are on phones (bottom left and right).
 - Show change: count numbers up, let the coin icon jump, red flash when money is missing.
 - Icons: real images with rbxassetid, not emoji in text.
+- From Figma: figma_to_studio brings the frame in. Its layers are called Design and below, with the names from Figma. FitScreen keeps it the right size. Then screen_capture it, compare it with the picture from read_figma, fix what is off, and connect the buttons in a LocalScript with Activated. Texts that change in the game are set by script, so keep their labels.
 - ` + `The client draws, the server decides. Listen to value changes, don't ask every frame.
 
 A HUD to start from, with coins, health and a status line. It uses the module from the guide feel. Change the colours to fit the game:
