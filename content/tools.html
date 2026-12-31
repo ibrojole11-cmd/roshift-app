@@ -46,7 +46,7 @@ let last = {}, made = [], on = false, busy = false; const rows = {};
 const post = (u, d) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Roshift': 'app' }, body: JSON.stringify(d || {}) }).then(r => r.json());
 // what each tool is tried with, in this order. "after" tools run first when you try one alone
 const tries = {
-  get_studio_state: {},
+  get_studio_state: {}, project_map: {}, check_scripts: {}, look_up: { query: 'Humanoid.MoveTo, saving coins' },
   multi_edit: { path: S, class_name: 'Script', edits: [{ old_string: '', new_string: 'local coins = 5\nprint("Roshift test", coins)' }] },
   script_read: { path: S }, script_search: { query: 'Roshift' }, script_grep: { query: 'coins' },
   edit_instances: { changes: [{ action: 'create', class_name: 'Part', parent: W, name: 'Roshift Block', properties: { Size: [6, 1, 6], Position: [0, 3, -16], Color: '#6ea8fe', Material: 'SmoothPlastic', Anchored: true } }] },

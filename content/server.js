@@ -177,6 +177,7 @@ const own = {
     return { passed: !errors.length && log.every(l => l.ok), steps: log, errors, media };
   },
 };
+const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.own);
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
@@ -209,7 +210,7 @@ async function use(name, args = {}) { // runs one tool, whoever asks for it
 
 /* ---- the AI. Everything about it is in ai.js ---- */
 let usage = null; const newest = u => { usage = { ...u, at: Date.now() }; tell(); }; // the newest usage, as the server counted it
-const AI = require('./ai.js')({ use, state, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
+const AI = require('./ai.js')({ use, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
 
 /* ---- the import test in the dashboard. Adds a small sample house and an animation, clearly named as samples ---- */
 const box = (name, size, position, color, material, more) => ({ name, size, position, color, material, ...more });
