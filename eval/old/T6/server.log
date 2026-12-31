@@ -1,0 +1,5 @@
+Roshift is running. Open http://localhost:4780 in your browser.
+Test every tool at http://localhost:4780/tools
+Press Control + C to stop.
+Studio connected: DataModel
+The toolbar icon isn't uploaded yet: Uploading is off in Studio. Turn on Studio Settings > Allow Local Plugins To Create Assets, then try again.

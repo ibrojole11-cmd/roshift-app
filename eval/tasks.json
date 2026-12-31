@@ -1,0 +1,12 @@
+[
+{"id":"T1","name":"Understanding a complex request","steps":3,"fixture":false,"prompt":"i want a game like where u wake up in a school at night and theres a teacher that hunts u and u gotta find 5 notebooks n get out. it should get harder every time u take one. also my friends should be able to play w me. dont build it yet just tell me what u understood and how it would all work"},
+{"id":"T2","name":"Multiplayer game architecture","steps":3,"fixture":false,"prompt":"plan the whole structure for a round based sword fighting game with coins, a shop and saving. which scripts there are, where each one goes, which remotes, what happens on the server and what on the client. dont build yet, just the plan"},
+{"id":"T3","name":"Modular Luau system","steps":6,"fixture":false,"prompt":"make me an inventory system as a module i can reuse in my other games. items stack, there is a max amount of slots, add and remove items, and it saves when players leave. scripts only, no ui"},
+{"id":"T4","name":"Client and server","steps":2,"fixture":false,"prompt":"why cant other players see the part i make in a localscript? and is it safe if my shop localscript tells the server how much money to take? show me the right way with code. dont change anything in my game"},
+{"id":"T5","name":"Finding and fixing broken code","steps":7,"fixture":true,"prompt":"my shop doesnt work, nothing happens when i press 1 2 or 3 to buy stuff. find everything thats wrong with it and fix it"},
+{"id":"T6","name":"Polished UI","steps":5,"fixture":false,"prompt":"make a really nice looking shop menu with 4 items in it. it opens with a button on the screen, and it has to look good on phone too"},
+{"id":"T7","name":"Understanding an existing project","steps":4,"fixture":true,"prompt":"where in my game is the money handled, and what would break if i rename Coins to Gems? dont change anything, just explain it"},
+{"id":"T8","name":"Multi-step task in an existing game","steps":8,"fixture":true,"prompt":"add a daily reward chest to my game. you can open it once a day and you get 100 coins, and a message shows on the screen. it has to remember that you opened it when you leave and come back"},
+{"id":"T9","name":"Using tools well","steps":5,"fixture":true,"prompt":"my game gets more and more laggy the longer its open. find out what causes it and fix only that"},
+{"id":"T10","name":"Systems that work together","steps":7,"fixture":true,"prompt":"make the enemies chase me and attack when they get close. and i want to get coins when i kill one"}
+]

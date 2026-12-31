@@ -24,6 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - run: node test/knowledge.test.js && node test/brain.test.js
       - run: node build/pack.js 1.1.${{ github.run_number }}
       - run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Install and try it (Mac)

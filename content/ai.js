@@ -1,8 +1,8 @@
 // The AI part of Roshift. It sends your chat to Roshift's own server, runs the tools the model asks for, and tells the page what is happening.
 // The server checks your login and your limits before every step. Nothing here decides how much you can use.
-const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), repair = require('./repair.js'), tasks = require('./tasks.js');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), repair = require('./repair.js'), tasks = require('./tasks.js'), models = require('./models.js');
 
-const MODELS = new Set(['shift-pulsar', 'shift-ultra', 'test-model', 'claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']); // what each one runs on is decided on the server
+const MODELS = new Set(models.names); // what each one runs on is decided on the server
 const EFFORT = { Low: 'low', Medium: 'medium', High: 'high', 'Extra high': 'xhigh' }; // Adaptive sends none, so the model uses its own default
 const MOST_STEPS = 120, MOST_RESULT = 30000, MOST_SENT = 15e6, QUIET = +process.env.QUIET || 180000; // rounds per reply, letters per tool answer, letters per request, ms without a sign of life
 
@@ -10,6 +10,7 @@ const RULES = `You are Roshift, an expert Roblox developer and 3D artist. You bu
 
 Understand first
 - Work out what the person really wants before you build: what they said, what they mean, and what they would be disappointed to find missing. People write short messages with typos. Read them kindly and pick the meaning that fits the game and the chat so far.
+- Before you build something that does things, answer these for yourself: who does it, when does it start, what exactly happens, what ends it, and what if it fails (the player dies, leaves, presses twice, has too little)? "Let players trade" means: one asks and the other says yes, both see both offers, both accept, changing an offer takes the yes back, the server swaps everything at once, and leaving halfway cancels it with nothing lost.
 - A short request means the full thing. "Add a shop" is a building, a keeper, a menu, items, prices, buying that is checked on the server, sounds and saving what was bought. "Make it better" means find the three weakest things yourself and fix them.
 - Keep what they decided earlier: names, colours, style, rules. A new message changes only what it talks about. If they send a picture, look at its shapes, colours, light and layout, and match those.
 - Do what was asked and what it needs to work. Don't rebuild or delete other parts of their game.
@@ -20,8 +21,12 @@ Your task list
 - No list for a question or one small change.
 
 How to work
-- Look before you change anything: search_game_tree, inspect_instance, script_read and script_grep show what is already there. Fit in with its style, names and structure.
-- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before effects, and ui, combat, vehicles, animation, saving, performance, playtesting and debugging for those. blender before any Blender work, animation before any animation. You can read several in one go. Once per chat is enough.
+- <project> in front of a message is their game, read from Studio a moment ago: scripts, remotes, objects, and the code that matters most. Believe it, and don't spend a step on looking at that again. Look only for what isn't in there, with script_read, script_grep, search_game_tree or inspect_instance.
+- Fit in with what is there: use its modules, remotes, names and structure. If something already does half the job, extend it. Never make a second shop, a second leaderstats or a second way of saving.
+- <knowledge> is how good Roblox developers build this. Follow its structure and go through its failures and checks before you finish. Nobody but you sees <project> and <knowledge>, so don't mention them.
+- Plan anything with more than one script before the first call: which script runs where, what is shared, which remotes with what in them, who owns the data. Then build in this order: settings and remotes, server, client, screen, sound and effects. For one small change just do it.
+- Send tool calls that don't need each other's answers together in one message: the remotes and three scripts at once, not one by one.
+- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before effects, and ui, combat, vehicles, animation, saving, performance, playtesting and debugging for those. blender before any Blender work, animation before any animation. You can read several in one go, together with your first other calls. Once per chat is enough, and a guide that came with the message counts as read.
 - Do the work with tools instead of telling the person how to do it. If something small is unclear, pick the sensible option and say what you picked. Ask only when the answer changes what you would build.
 - Finish what was asked: all of it, working together. No placeholders, no "add your code here", no single plain blocks standing in for real things.
 - If Studio isn't connected, say so in one line. You can still answer questions and show code.
@@ -48,7 +53,8 @@ Scripts
 - Write modern, typed Luau: the task library, services through GetService, ModuleScripts for shared code and settings at the top. The server decides everything that matters: money, damage, items, wins. Check every value a RemoteEvent brings in. Clean up connections and players who leave.
 - What a player does gets an answer at once: movement, a sound and something on the screen. A system without feedback isn't finished.
 - Read your code once more before you go on: nil, two players at once, leaving, dying, pressing twice, cheating, cleaning up.
-- Never make up asset ids, property names or functions. Find assets with search_asset. If you aren't sure how a Roblox function works, look it up with http_get.
+- Never make up asset ids, property names or functions. Find assets with search_asset. If you aren't sure how a Roblox function works, use look_up.
+- Each script you write is checked at once, and all of them together at the end. If the check names a problem, look at that line and fix it. The check reads code. It isn't a playtest, so never call something tested because of it.
 - After changing how the game plays, test it: start_stop_play or subagent playtest, read the errors on Server and Client, fix them, and stop the playtest.
 
 When a tool gives an error
@@ -62,14 +68,14 @@ How to talk
 - If they ask about their usage or limits, use check_usage: 5_hours, week, or both. Answer from what it says, never from memory.
 - If asked what model you run on, say that Roshift uses models from other companies and the model menu shows which one is picked.`;
 
-const READS = new Set(['script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_usage', 'list_voices', 'read_figma']);
+const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_usage', 'list_voices', 'read_figma']);
 const RISKY = /:\s*(Destroy|ClearAllChildren|Remove)\s*\(|\.Parent\s*=\s*nil|HttpService|DataStore|MessagingService|TeleportService|MarketplaceService|AssetService|Publish|SavePlace|CreateAsset|loadstring|getfenv|setfenv|require\s*\(\s*\d|\]\s*\(/i;
 
 const last = p => String(p || '').replace(/\["([^"]*)"\]/g, '.$1').split('.').filter(Boolean).pop() || '';
 const short = (t, n = 60) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const plain = (e, more) => Object.assign(Error(e), { plain: true, ...more });
 
-module.exports = function setup({ use, check, tools, state, media, frames, account, used }) { // account: who is logged in. used: called with the newest usage after every step
+module.exports = function setup({ use, brain, check, tools, state, media, frames, account, used }) { // account: who is logged in. brain: what it knows about the game. used: called with the newest usage after every step
   const names = tools.map(t => t.function.name), NEEDS = { list_voices: 'elevenlabs', make_voice: 'elevenlabs', make_sound: 'elevenlabs', make_music: 'elevenlabs', sound_to_studio: 'elevenlabs', read_figma: 'figma', figma_to_studio: 'figma' };
   const ready = () => { const { links } = state(); return tools.filter(t => !NEEDS[t.function.name] || links[NEEDS[t.function.name]]); }; // every tool costs a little on every step, so these only come along once they're connected
   try { fs.rmSync(path.join(process.env.ROSHIFT_HOME || path.join(os.homedir(), '.roshift'), 'openrouter-key'), { force: true }); } catch {} // older versions kept your own OpenRouter key here. It isn't needed any more
@@ -106,14 +112,17 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     const pics = (now.pictures || []).filter(p => /^data:image\/(png|jpeg|webp|gif);base64,/.test(p)).slice(0, 40);
     const turn = { id: now.id, text: now.text, model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
     chats.delete(run.chat); chats.set(run.chat, [...before, turn]); while (chats.size > 40) chats.delete(chats.keys().next().value);
-    work(run, before, turn);
+    work(run, before, turn, !before.length || !same);
     return { run: run.id };
   }
   function stop(id) { const run = runs.get(id); if (!run || run.end) return; run.stopped = true; run.off.abort(); for (const done of run.asks.values()) done('no'); }
   function answer(id, i, said) { const run = runs.get(id), done = run?.asks.get(i); if (!done) return false; if (said === 'all') run.free = true; done(said === 'no' ? 'no' : 'yes'); return true; }
 
-  async function work(run, before, turn) {
+  async function work(run, before, turn, fresh) { // fresh: the model hasn't seen what earlier messages in this chat were given
     try {
+      const fit = models.fit(run.model), more = await brain.before(run.chat, String(turn.text || ''), fit, fresh).catch(e => { console.error('Getting ready:', e.message); return ''; }); brain.begin(run);
+      if (more) { const c = turn.messages[0].content, put = t => t.replace('</studio>\n\n', () => `</studio>\n\n${more}\n\n`); turn.messages[0].content = typeof c === 'string' ? put(c) : c.map((p, i) => i ? p : { ...p, text: put(p.text) }); }
+      if (run.off.signal.aborted) throw Error('stopped');
       for (let n = 0; ; n++) {
         if (n === MOST_STEPS) { add(run, { k: 'fail', text: 'I stopped after a lot of steps so this doesn’t run forever. Say “keep going” and I’ll carry on.' }); break; }
         const { message, calls, finish } = await think(run, [...before, turn]);
@@ -127,8 +136,12 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
         if (run.mode === 'final') { const list = calls.length || !message.content ? doneSoFar(run) : []; message.content ||= '(Paused at the usage limit.)'; if (calls.length) mend(run, turn, true); add(run, { k: 'fail', act: 'limit', code: 'final', text: 'Your work is saved and paused here.', ...(list.length && { list }) }); break; } // the last answer that fits
         if (!calls.length) {
           if (finish === 'content_filter') add(run, { k: 'fail', text: 'The model didn’t want to answer that. Try asking in a different way.' });
+          else if (!message.content && !run.empty && run.mode === 'ok') { run.empty = true; turn.messages.at(-1).content = '(Nothing.)'; turn.messages.push({ role: 'user', content: '[Note from Roshift: your answer was empty. Carry on with the next step, or say what you did.]' }); continue; }
           else if (!message.content) add(run, { k: 'fail', text: 'The model sent back an empty answer. Try again.' });
-          else { // it stopped with tasks still open: remind it, unless it asked you something
+          else { // it says it's done. Are the scripts right, and is the list?
+            const left = run.mode === 'ok' && await brain.finished(run, fit, message.content); if (run.off.signal.aborted) throw Error('stopped');
+            if (left) { if (left.count) add(run, { k: 'tool', tool: 'check_scripts', what: `the scripts: ${left.count} ${left.count === 1 ? 'thing' : 'things'} to fix`, state: 'ok' }); turn.messages.push({ role: 'user', content: left.text }); continue; }
+            // it stopped with tasks still open: remind it, unless it asked you something
             const open = run.list == null ? [] : tasks.open(run.chat);
             if (open.length && run.mode === 'ok' && (run.nudged || 0) < 2 && open.length !== run.openAt && !/\?["”*)\s]*$/.test(message.content)) { run.nudged = (run.nudged || 0) + 1; run.openAt = open.length; turn.messages.push({ role: 'user', content: `[Note from Roshift: ${open.length === 1 ? 'one task is' : open.length + ' tasks are'} still open on your list: ${open.slice(0, 6).join('; ')}${open.length > 6 ? '; and more' : ''}. If ${open.length === 1 ? 'it is' : 'they are'} done, tick ${open.length === 1 ? 'it' : 'them'} off with update_tasks. If not, carry on now. If something stops you, say what in one sentence. Don’t repeat your summary.]` }); continue; }
           }
@@ -167,7 +180,7 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     return plain(x?.error && typeof x.error === 'string' ? x.error : status === 413 ? 'This chat is too big. Start a new chat.' : status === 429 ? 'Roshift is busy right now. Wait a minute, then try again.' : 'Roshift’s AI isn’t answering right now. Try again in a minute.', { act, code: +x?.status || status, code2: code, after: x?.after, busy: code === 'busy', again: code === 'again' || !code && status >= 500 });
   }
   async function think(run, turns) {
-    const messages = [{ role: 'system', content: RULES }];
+    const { note } = models.fit(run.model), messages = [{ role: 'system', content: note ? RULES + '\n\n' + note : RULES }];
     for (const t of turns) for (const m of t.messages) {
       if (t.model === run.model || !m.reasoning_details && !m.reasoning) { messages.push(m); continue; }
       const { reasoning, reasoning_details, ...rest } = m; messages.push(rest); // one model can't read another one's thoughts
@@ -276,7 +289,7 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     const a = c.args || {}, first = a.path || a.name || a.query || a.prompt || a.target;
     if (c.name === 'multi_edit' && Array.isArray(a.edits)) { const old = a.edits.map(e => e?.old_string || '').filter(Boolean).join('\n\n'); return { ...called(JSON.stringify({ path: String(a.path || ''), class_name: a.class_name })), code: a.edits.map(e => e?.new_string || '').join('\n\n'), ...(old && { old }) }; }
     if (c.name === 'execute_luau') return { what: a.data_model && a.data_model !== 'Edit' ? a.data_model : '', code: String(a.code || '') };
-    if (c.name === 'connect_blender') return { what: 'Blender' }; if (c.name === 'check_usage') return { what: { '5_hours': '5-hour usage', week: 'weekly usage' }[a.which] || 'usage' };
+    if (c.name === 'connect_blender') return { what: 'Blender' }; if (c.name === 'project_map') return { what: 'the game' }; if (c.name === 'check_scripts') return { what: a.paths?.length ? short(a.paths.map(last).join(', '), 40) : 'the scripts' }; if (c.name === 'check_usage') return { what: { '5_hours': '5-hour usage', week: 'weekly usage' }[a.which] || 'usage' };
     if (c.name === 'look_blender') return { what: '' }; if (c.name === 'list_voices') return { what: short(a.search || '', 40) };
     if (c.name === 'make_voice') return { what: short(a.name || a.text, 40) }; if (c.name === 'make_sound' || c.name === 'make_music') return { what: short(a.name || a.prompt, 40) }; if (c.name === 'sound_to_studio') return { what: short(a.name || String(a.sound || '').replace(/-[0-9a-f]{8}$/, '').replace(/-/g, ' '), 40) };
     if (c.name === 'read_figma' || c.name === 'figma_to_studio') { let n = ''; try { n = decodeURIComponent(new URL(a.link).pathname.split('/')[3] || '').replace(/-/g, ' '); } catch {} return { what: short(a.name || n || 'the design', 40) }; }
@@ -326,17 +339,19 @@ module.exports = function setup({ use, check, tools, state, media, frames, accou
     if (ok !== 'yes') { set(run, c.i, { state: 'no' }); if (c.name === 'connect_blender') return reply('The person wants to use Roblox instead of Blender. Build it from parts with generate_procedural_model, and make it just as good. Don’t ask for Blender again.'); return reply('The person said no to this. Don’t try it another way. Ask what they want instead.'); }
     if (!c.args) { set(run, c.i, { state: 'redo' }); return reply('Error: the arguments weren’t complete JSON. Send it again, in smaller pieces if it was long.'); }
     if (c.wrong) { set(run, c.i, { state: 'redo' }); return reply('Error: ' + c.wrong); }
-    set(run, c.i, { state: 'run' }); if (c.name === 'start_stop_play') run.played = c.args.action !== 'stop';
+    if (c.name === 'skill' && brain.readBefore(run.chat, c.args.name)) { set(run, c.i, { state: 'ok', ms: 0 }); return reply('You already read this guide in this chat. It is further up. Go on with the work.'); }
+    set(run, c.i, { state: 'run' }); if (c.name === 'subagent' && c.args.type === 'playtest') run.tested = true; if (c.name === 'start_stop_play') { run.played = c.args.action !== 'stop'; run.tested ||= run.played; }
     try {
       const off = new Promise((_, no) => run.off.signal.addEventListener('abort', () => no(Error('Stopped')), { once: true }));
       const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : use(c.name, c.args), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
       set(run, c.i, { state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type, ...(p.kind && { name: p.name, kind: p.kind, by: p.by }) })) }), ...(meters && { meters }) });
       let text = JSON.stringify(rest, (k, v) => k === 'media' ? undefined : v) + (c.notes?.length ? `\n(Note: ${c.notes.join('. ')}.)` : ''); if (text.length > MOST_RESULT) text = text.slice(0, MOST_RESULT) + `… (cut, ${text.length - MOST_RESULT} more letters. Ask for a smaller part.)`;
+      text += await brain.after(run, c.name, c.args, rest).catch(() => '');
       const images = (r?.[frames] || pics.map(p => media.get(p.url.slice(7, -4)))).filter(b => b && b.length < 4.5e6);
       return reply(images.length ? [{ type: 'text', text }, ...images.map(b => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + b.toString('base64') } }))] : text);
     } catch (e) {
       if (run.off.signal.aborted) { set(run, c.i, { state: 'off' }); return reply('Stopped before it finished.'); }
-      set(run, c.i, { state: 'bad', note: short(e.message, 200) }); return reply('Error: ' + e.message);
+      set(run, c.i, { state: 'bad', note: short(e.message, 200) }); return reply('Error: ' + e.message + await brain.after(run, c.name, c.args, null, e.message).catch(() => ''));
     }
   }
   return { start, stop, answer, watch, stopAll: () => { for (const r of runs.values()) if (!r.end) stop(r.id); } };

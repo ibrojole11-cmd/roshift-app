@@ -49,6 +49,7 @@ function loose(text, names, closers) { // names: every name this tool knows, so 
 function parse(text, names, closers) { // text -> what it holds, or undefined
   let t = text.trim(); const fence = /^```[\w-]*\s*\n?([\s\S]*?)\n?\s*```$/.exec(t); if (fence) t = fence[1].trim();
   try { return JSON.parse(t); } catch {}
+  for (let s = t, i = 0; i < 3 && /^[[{]/.test(s) && /[}\]]\s*$/.test(s); i++) { s = s.replace(/[}\]]\s*$/, ''); try { const v = JSON.parse(s); if (v && typeof v === 'object') return v; } catch {} } // one bracket too many at the end
   if (!/^[[{]/.test(t) || t.length > 400000) return undefined;
   return loose(t, names, closers);
 }
@@ -66,6 +67,10 @@ function code(text) { // code in a ``` box, or with every new line written as \n
 function fix(schema, args, notes = []) {
   const names = namesIn(schema), read = t => { let v = t; for (let i = 0; i < 4 && typeof v === 'string'; i++) { const x = parse(v, names, true); if (x === undefined) return i ? v : undefined; v = x; } return v; };
   const plainObject = v => v && typeof v === 'object' && !Array.isArray(v), fits = (s, o) => plainObject(o) && (s.required || []).every(r => o[r] != null);
+  function whole(list) { // one change sent as two things: the old text, then the new one
+    const has = (x, k) => plainObject(x) && Object.keys(x).some(n => same(n) === same(k)), out = [];
+    for (const x of list) { const last = out.at(-1); if (last && has(last, 'old_string') && !has(last, 'new_string') && has(x, 'new_string') && !has(x, 'old_string')) out[out.length - 1] = { ...last, ...x }; else out.push(x); } return out;
+  }
   function fit(s, v, key) {
     if (!s) return v;
     if (s.type === 'array') {
@@ -78,6 +83,7 @@ function fix(schema, args, notes = []) {
       }
       if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) && item.type !== 'array') v = v[0];
       if (typeof v === 'number' && item.type === 'number') v = s.minItems === 3 ? key === 'size' ? [v, v, v] : v : [v];
+      if (Array.isArray(v) && item.properties?.old_string) v = whole(v);
       return Array.isArray(v) ? v.filter(x => x != null).map(x => fit(item, x)) : v;
     }
     if (s.type === 'object') {

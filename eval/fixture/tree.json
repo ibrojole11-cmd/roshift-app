@@ -1,0 +1,14 @@
+[
+ ["Folder","Shared","ReplicatedStorage"],["ModuleScript","Config","ReplicatedStorage.Shared","Config.luau"],
+ ["Folder","Remotes","ReplicatedStorage"],["RemoteEvent","BuyItem","ReplicatedStorage.Remotes"],["RemoteEvent","CoinsChanged","ReplicatedStorage.Remotes"],["RemoteEvent","ShowMessage","ReplicatedStorage.Remotes"],
+ ["Folder","Services","ServerScriptService"],["ModuleScript","PlayerData","ServerScriptService.Services","PlayerData.luau"],
+ ["Script","Main","ServerScriptService","Main.luau"],["Script","Shop","ServerScriptService","Shop.luau"],["Script","CoinSpawner","ServerScriptService","CoinSpawner.luau"],
+ ["Folder","Tools","ServerStorage"],["Tool","Sword","ServerStorage.Tools"],
+ ["LocalScript","HudClient","StarterPlayer.StarterPlayerScripts","HudClient.luau"],["LocalScript","ShopClient","StarterPlayer.StarterPlayerScripts","ShopClient.luau"],
+ ["ScreenGui","HUD","StarterGui"],["TextLabel","CoinsLabel","StarterGui.HUD"],["TextLabel","MessageLabel","StarterGui.HUD"],
+ ["Folder","Map","Workspace"],["Part","Ground","Workspace.Map",{"Size":[200,1,200],"Position":[0,-0.5,0]}],["SpawnLocation","Spawn","Workspace.Map",{"Size":[8,1,8],"Position":[0,0.5,0]}],
+ ["Folder","Coins","Workspace"],["Folder","Enemies","Workspace"],
+ ["Model","Zombie1","Workspace.Enemies"],["Part","HumanoidRootPart","Workspace.Enemies.Zombie1",{"Size":[2,2,1],"Position":[40,3,0]}],["Part","Head","Workspace.Enemies.Zombie1",{"Size":[2,1,1],"Position":[40,4.5,0]}],["Humanoid","Humanoid","Workspace.Enemies.Zombie1"],
+ ["Model","Zombie2","Workspace.Enemies"],["Part","HumanoidRootPart","Workspace.Enemies.Zombie2",{"Size":[2,2,1],"Position":[-40,3,20]}],["Part","Head","Workspace.Enemies.Zombie2",{"Size":[2,1,1],"Position":[-40,4.5,20]}],["Humanoid","Humanoid","Workspace.Enemies.Zombie2"],
+ ["Model","Zombie3","Workspace.Enemies"],["Part","HumanoidRootPart","Workspace.Enemies.Zombie3",{"Size":[2,2,1],"Position":[10,3,-50]}],["Part","Head","Workspace.Enemies.Zombie3",{"Size":[2,1,1],"Position":[10,4.5,-50]}],["Humanoid","Humanoid","Workspace.Enemies.Zombie3"]
+]
