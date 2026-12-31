@@ -793,46 +793,87 @@ Build the body in Blender (skill blender) with each wheel as an rs.part, or from
 8. Flip it back when it lies on its side for 3 seconds. Take it away when the owner leaves.
 Test it: sit in it, drive 5 seconds, turn both ways, brake, go up a ramp, read the Output.`,
 
-  animation: String.raw`# R15 animations that look professional
+  animation: String.raw`# R15 animations that feel alive
 
-Work like an animator: connect_blender, then animate_blender. Look at the nine moments and read the notes, change the weakest pose with update, look again. Two or three rounds is normal. Then animation_to_studio uploads it, puts it into Studio and plays it there.
+Work like an animator: connect_blender, then animate_blender. Look at the nine moments, read the notes, change the weakest pose with update, look again. Two or three rounds is normal. Never stop while there is a note about a dead, frozen or stiff body. Then animation_to_studio uploads it, puts it into Studio and plays it there.
+
+## What the tool does by itself, and what you have to do
+life (default 0.7) adds what every real body does: loose parts swing after and settle, the arms react when the body speeds up, stops or lands, the chest breathes, the head and weight drift a little, hips and chest work along in steps and punches, and a jump flies in a real arc where a tucked body turns faster. 0.4 for robots and calm people, 1 for loose, tired or funny ones, 0 only for machines.
+It can't invent the story. You make strong poses, the wind-up, the timing and the weight. Without those it still looks dead.
 
 ## The body, in numbers
 Angles are degrees on each joint, [x, y, z]. All zeros is standing with the arms down. Forward is -z, the character's right is +x.
-- LowerTorso moves everything. x below 0 leans forward, y turns (above 0 to its left), z tips sideways (above 0 to its left). Numbers 4 to 6 move it in studs: right, up, back.
-- UpperTorso and Head: the same signs, added to the part below. Turn the Head the other way so the eyes stay on the target.
-- UpperArm: x above 0 swings forward (90 straight ahead, 170 overhead), below 0 back. z outward: above 0 for the right arm, below 0 for the left. y twists.
+- LowerTorso moves everything. x below 0 leans forward, y turns (above 0 to its left, so the right shoulder comes forward), z tips sideways (above 0 to its left). Numbers 4 to 6 move it in studs: right, up, back.
+- UpperTorso and Head: the same signs, added to the part below. Turn the Head the other way by as much as hips and chest together, so the eyes stay on the target.
+- UpperArm: x above 0 swings forward (90 straight ahead, 170 overhead), below 0 back. z outward: above 0 for the right arm, below 0 for the left. The arm turns with the chest: when hips and chest are turned 45 to the left, a right punch needs z 45 to go straight ahead.
 - LowerArm: x above 0 bends the elbow, 0 to 140. LowerLeg: x below 0 bends the knee, 0 to -130. UpperLeg: x above 0 lifts the thigh. Foot: x below 0 points the toes down.
 - Feet on the ground: always reach, never angles. [x, 0, z] is the middle of the sole. Six numbers also tip it: -30 lifts the heel and it stays on its toe, 15 lifts the toe and it stays on the heel. The same reach in two keyframes means the foot stands still.
-- Standing straight, the legs are completely stretched. Lower the LowerTorso before a step: 0.1 for feet 0.6 studs away, 0.2 for 0.8, 0.3 for 1.0, 0.5 for 1.25, 0.7 for 1.4. A good ready pose is always 0.1 to 0.3 lower, with bent knees.
-- A foot in the air is 0.2 to 0.8 studs high. Higher than that with a low body looks broken.
+- Standing straight, the legs are completely stretched. Lower the LowerTorso before a step: 0.1 for feet 0.6 studs away, 0.2 for 0.8, 0.3 for 1.0, 0.5 for 1.25, 0.7 for 1.4.
+- A foot in the air is 0.2 to 0.5 studs high at its lowest point. Behind the body it hangs with the toes down, -60 to -85.
 
-## What makes it good
-1. Poses first. Find the 3 to 6 poses that tell the story, and push them further than feels normal: a clear curve through the spine, chest and hips turned against each other, one arm different from the other. Someone must know what it is from one still picture.
-2. Get ready, act, follow through. Pull back the other way first (0.15 to 0.3 s), act fast (0.05 to 0.1 s), go on past the target, then come back slowly (0.25 to 0.4 s). ease speed_up into the hit, slow_down out of it.
-3. Weight. The LowerTorso starts every move and drops when a foot takes the weight. A push comes from the back foot, so its heel lifts. Landing: down 0.5 to 0.8 studs within 0.1 s, then up in 0.3 s.
-4. Nothing moves at once. follow_through makes the chest, head, arms and hands come after the hips: 0.3 for snappy, 0.5 normal, 0.8 for loose or heavy. A hit needs 0.2 to 0.4.
-5. Hold. Keep the strongest pose 0.05 to 0.15 s with two keyframes that are nearly the same, never exactly.
-6. Arcs. Hands and head travel in curves: put a keyframe in the middle that is a bit higher or wider than the straight line.
-7. Not mirrored. Both arms doing the same at the same time looks like a robot. Change the angle by 10 to 20 degrees and the time by 0.05 s.
-8. Always alive. In a still pose the chest breathes 2 to 3 degrees and the hips sink 0.05.
+## Eight things that make it alive
+1. Strong poses. 3 to 6 poses tell the story, pushed further than feels normal: a curve through the spine, hips and chest turned against each other. Someone must know what it is from one still picture.
+2. Get ready first. Before anything fast, the body goes the other way for 0.12 to 0.3 s: down before a jump, back before a punch. No wind-up, no power.
+3. The body leads, the limbs follow. Order: feet push, hips turn 15 to 40 degrees, chest 15 to 35, then shoulder, elbow, hand. An arm that moves alone is a doll.
+4. Weight. The LowerTorso goes down when a foot takes the weight, 0.2 to 0.3 in a run and 0.5 to 0.8 within 0.12 s after a landing, and comes up slowly in 0.3 to 0.5 s. The side with the free leg drops a little.
+5. Uneven speed. Slow into the wind-up, very fast through the main moment (0.06 to 0.12 s, ease speed_up on the keyframe before it), then slow_down. Everything at one speed looks like a machine.
+6. Go past it. After a hit the body goes on 3 to 8 degrees further for 0.1 s and only then comes back. follow_through: 0.3 for punches and flips, 0.5 normal, 0.8 for loose or heavy. Keep the strongest pose 0.05 to 0.1 s, never completely still.
+7. Not mirrored. One arm 6 to 15 degrees different and a bit later. Feet not next to each other.
+8. The eyes. The head looks where it goes: first in a turn, last in a hit reaction, and it finds the ground again before a landing.
+
+## Real numbers, measured on people
+- Walk: 1.0 to 1.1 s for both steps. Hips turn 7 degrees with the leg that is in front, the chest 10 to 15 the other way. Upper arms -25 to 25, elbows 10 to 45. Hips lowest when both feet are down, highest when the free foot passes.
+- Run: 0.6 to 0.75 s for both steps. Lean 14 to 22 in total. Elbows stay bent 75 to 120. Upper arms -45 to 30. The free knee folds to 100 to 115. Hips lowest when the foot is under the body, highest while both feet are in the air, about 0.4 studs apart.
+- Sprint: 0.55 to 0.65 s, elbows 95 to 140, longer steps, more lean at the start.
+- Punch: 0.18 to 0.25 s of wind-up, 0.1 to 0.12 to the hit. The hips turn 60 to 90 in total, the other hand stays at the chin.
+- Heavy sword: hips 60 to 90, the chest folds forward 30 to 40, body 0.3 to 0.5 lower at the hit.
+- Backflip: arms back and crouch 0.4 s, take-off 0.14, in the air 0.55 to 0.7, landing 0.14 down, 0.5 up. The arms throw the body up, the head goes back last. Thighs 110 to 135, knees -120.
+- Standing: weight on one leg, elbows 15 to 30, knees never straight.
 
 ## Timing
-Idle 2 to 4 s. Walk 0.9 to 1.1 s for both steps, run 0.5 to 0.6. Light attack 0.45 to 0.6, heavy 0.8 to 1.2. Dodge or roll 0.5 to 0.7. Jump takeoff 0.15 to 0.25. Hit reaction 0.3 to 0.4, with the head first. Reload 1.2 to 2.
+Idle 3 to 5 s. Light attack 0.45 to 0.7, heavy 0.8 to 1.2. Dodge or roll 0.6 to 0.9. Jump take-off 0.2 to 0.3. Hit reaction 0.3 to 0.4, with the head first. Reload 1.2 to 2. Emotes 1.5 to 4.
+Time in the air fits the height: 0.5 studs 0.45 s, 1 stud 0.64 s, 2 studs 0.9 s.
 For a walk or run the tool gives ground_speed. Play it with track:AdjustSpeed(humanoid.WalkSpeed / ground_speed), and the feet don't slide.
 
-## Recipes to start from. Change them to fit, don't copy them blindly
-Walk: looped, mirror, and ground feet with reach:
+## Recipes to start from. Change poses, timing and mood to fit the character
+Walk:
 {"name":"Walk","looped":true,"mirror":true,"keyframes":[
-{"time":0,"poses":{"LowerTorso":[-2,-7,0,0,-0.2,0],"UpperTorso":[-2,14,0],"Head":[3,-6,0],"LeftUpperArm":[28,0,-5],"LeftLowerArm":[22,0,0],"RightUpperArm":[-26,0,5],"RightLowerArm":[10,0,0]},"reach":{"RightFoot":[0.45,0,-0.8,18,0,0],"LeftFoot":[-0.45,0,0.7,-28,0,0]}},
-{"time":0.12,"poses":{"LowerTorso":[-3,-5,3,0,-0.26,0]},"reach":{"RightFoot":[0.45,0,-0.4],"LeftFoot":[-0.45,0.35,0.75,-45,0,0]}},
-{"time":0.25,"poses":{"LowerTorso":[-2,0,3,0,-0.05,0]},"reach":{"RightFoot":[0.45,0,0],"LeftFoot":[-0.42,0.4,0,-15,0,0]}},
-{"time":0.38,"poses":{"LowerTorso":[-2,4,0,0,-0.04,0]},"reach":{"RightFoot":[0.45,0,0.35,-6,0,0],"LeftFoot":[-0.42,0.22,-0.65,12,0,0]}},
+{"time":0,"poses":{"LowerTorso":[-4,7,0,0,-0.2,0],"UpperTorso":[2,-15,2],"Head":[3,7,0],"LeftUpperArm":[26,0,-7],"LeftLowerArm":[38,0,0],"RightUpperArm":[-26,0,8],"RightLowerArm":[16,0,0]},"reach":{"RightFoot":[0.4,0,-0.8,18,0,0],"LeftFoot":[-0.4,0,0.7,-28,0,0]}},
+{"time":0.12,"poses":{"LowerTorso":[-5,5,-3,0.04,-0.26,0]},"reach":{"RightFoot":[0.4,0,-0.42],"LeftFoot":[-0.4,0.3,0.75,-48,0,0]}},
+{"time":0.25,"poses":{"LowerTorso":[-4,0,-4,0.06,-0.08,0],"UpperTorso":[1,0,4]},"reach":{"RightFoot":[0.4,0,0],"LeftFoot":[-0.36,0.28,0.05,-20,0,0]}},
+{"time":0.38,"poses":{"LowerTorso":[-4,-4,-2,0.04,-0.06,0]},"reach":{"RightFoot":[0.4,0,0.38,-8,0,0],"LeftFoot":[-0.38,0.18,-0.6,12,0,0]}},
 {"time":0.5}]}
-Run: the same idea with follow_through 0.6, LowerTorso leaning -12, elbows 75 to 95, and these times: 0 foot lands at z -0.85 (LowerTorso y -0.28), 0.07 body lowest (-0.45, foot at z 0, other foot passing at 0.75 high), 0.15 push off at z 1.0 with the heel up -35, 0.21 both feet in the air (LowerTorso y +0.05), 0.27 the other step.
-Sword slash: holding sword, marker Hit at 0.38. Keyframes: ready 0 (body 0.15 low, feet at [-0.6,0,-0.5] and [0.6,0,0.45]); wind up 0.24 slow_down (LowerTorso [4,-20,0,0,-0.3,0.25], UpperTorso [6,-34,-4], Head [-6,44,0], RightUpperArm [150,0,20], RightLowerArm [80,0,0]); 0.3 speed_up (the front foot lifts 0.25 and goes forward); hit 0.38 slow_down (LowerTorso [-10,14,0,0,-0.55,-0.45], UpperTorso [-16,24,4], Head [14,-30,0], RightUpperArm [70,0,-20], RightLowerArm [12,0,0], RightHand [-30,0,0], LeftUpperArm [-35,0,-25], front foot at [-0.6,0,-1.5], back heel up -30); past it 0.5 (a bit further in the same direction); back 0.7 with the front foot lifted 0.2; ready 0.85.
-Idle: looped, priority Idle, 2.6 s, three keyframes: 0, 1.2 and an empty one at 2.6. Feet with the same reach in the first two, one a bit forward and both turned out 8 to 12 degrees. LowerTorso y -0.06 to -0.12, UpperTorso x -3, Head x +3, arms 3 degrees further out.
-Jumps and flips: reach while standing, angles in the air, and reach again in the keyframe where the feet touch the ground. A flip turns LowerTorso x from 0 to 360 for backwards, -360 for forwards, with 180 at the highest point. Tuck: thighs 110, knees -120.
+Run:
+{"name":"Run","looped":true,"mirror":true,"follow_through":0.6,"keyframes":[
+{"time":0,"poses":{"LowerTorso":[-8,6,-2,0,-0.12,0],"UpperTorso":[-8,-17,2],"Head":[13,11,0],"LeftUpperArm":[34,-10,-10],"LeftLowerArm":[112,0,0],"RightUpperArm":[-52,0,12],"RightLowerArm":[82,0,0]},"reach":{"RightFoot":[0.3,0,-0.6,8,0,0],"LeftFoot":[-0.3,0.42,1.15,-80,0,0]}},
+{"time":0.08,"poses":{"LowerTorso":[-7,2,-3,0.04,-0.3,0],"UpperTorso":[-14,-7,3],"LeftLowerArm":[104,0,0],"RightLowerArm":[92,0,0]},"reach":{"RightFoot":[0.28,0,0.05],"LeftFoot":[-0.3,0.5,0.8,-85,0,0]}},
+{"time":0.17,"poses":{"LowerTorso":[-9,-5,-2,0.03,-0.1,0],"UpperTorso":[-11,9,-1]},"reach":{"RightFoot":[0.28,0,0.85,-42,0,0],"LeftFoot":[-0.28,0.42,0,-45,0,0]}},
+{"time":0.24,"poses":{"LowerTorso":[-9,-7,1,0,0.12,0]},"reach":{"RightFoot":[0.3,0.25,1.15,-68,0,0],"LeftFoot":[-0.28,0.28,-0.65,0,0,0]}},
+{"time":0.31}]}
+Backflip. Reach in the last keyframe on the ground and in the first one after the flight, angles in the air:
+{"name":"Backflip","follow_through":0.35,"keyframes":[
+{"time":0,"poses":{"LowerTorso":[0,0,0,0,-0.06,0],"LeftUpperArm":[6,0,-8],"LeftLowerArm":[18,0,0],"RightUpperArm":[2,0,9],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":0.24,"poses":{"LowerTorso":[-24,0,0,0,-0.35,0.12],"UpperTorso":[-18,0,0],"Head":[24,0,0],"LeftUpperArm":[-46,0,-16],"LeftLowerArm":[22,0,0],"RightUpperArm":[-54,0,13],"RightLowerArm":[16,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":0.4,"ease":"speed_up","poses":{"LowerTorso":[-14,0,0,0,-0.72,0.14],"UpperTorso":[-18,0,0],"Head":[28,0,0],"LeftUpperArm":[14,0,-10],"LeftLowerArm":[48,0,0],"RightUpperArm":[4,0,9],"RightLowerArm":[42,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":0.54,"poses":{"LowerTorso":[16,0,0,0,0.12,0.08],"UpperTorso":[10,0,0],"Head":[4,0,0],"LeftUpperArm":[152,0,-12],"LeftLowerArm":[24,0,0],"RightUpperArm":[164,0,9],"RightLowerArm":[16,0,0]},"reach":{"LeftFoot":[-0.5,0,0,-42,8,0],"RightFoot":[0.5,0,0.05,-42,-8,0]}},
+{"time":0.74,"poses":{"LowerTorso":[92,0,0,0,1.9,0.1],"UpperTorso":[-22,0,0],"Head":[12,0,0],"LeftUpperArm":[72,0,-14],"LeftLowerArm":[62,0,0],"RightUpperArm":[64,0,18],"RightLowerArm":[70,0,0],"LeftUpperLeg":[112,0,-6],"LeftLowerLeg":[-120,0,0],"LeftFoot":[-22,0,0],"RightUpperLeg":[118,0,6],"RightLowerLeg":[-126,0,0],"RightFoot":[-22,0,0]}},
+{"time":0.92,"poses":{"LowerTorso":[205,0,0,0,2.2,0.1],"Head":[26,0,0],"LeftUpperLeg":[120,0,-6],"RightUpperLeg":[124,0,6]}},
+{"time":1.08,"poses":{"LowerTorso":[298,0,0,0,1,0.15],"UpperTorso":[-14,0,0],"Head":[14,0,0],"LeftUpperArm":[38,0,-34],"LeftLowerArm":[34,0,0],"RightUpperArm":[30,0,40],"RightLowerArm":[28,0,0],"LeftUpperLeg":[62,0,-6],"LeftLowerLeg":[-48,0,0],"LeftFoot":[-18,0,0],"RightUpperLeg":[66,0,6],"RightLowerLeg":[-52,0,0],"RightFoot":[-18,0,0]}},
+{"time":1.18,"ease":"slow_down","poses":{"LowerTorso":[334,0,0,0,-0.1,0.18]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":1.32,"poses":{"LowerTorso":[326,0,0,0,-0.78,0.2],"UpperTorso":[-22,0,0],"Head":[32,0,0],"LeftUpperArm":[44,0,-26],"LeftLowerArm":[42,0,0],"RightUpperArm":[34,0,32],"RightLowerArm":[34,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":1.58,"poses":{"LowerTorso":[350,0,0,0,-0.22,0.06],"UpperTorso":[-8,0,0],"Head":[12,0,0],"LeftUpperArm":[10,0,-14],"RightUpperArm":[4,0,16]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
+{"time":1.9,"poses":{"LowerTorso":[360,0,0,0,-0.06,0],"UpperTorso":[0,0,0],"Head":[0,0,0],"LeftUpperArm":[6,0,-8],"LeftLowerArm":[18,0,0],"RightUpperArm":[2,0,9],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}}]}
+Front flip: LowerTorso x goes to -360, tuck the chin, arms throw down. Side flip: turn with z.
+Punch, and the pattern for every strike:
+{"name":"Punch","follow_through":0.3,"markers":[{"time":0.3,"name":"Hit"}],"keyframes":[
+{"time":0,"poses":{"LowerTorso":[-4,-28,0,0,-0.22,0],"UpperTorso":[-6,-10,0],"Head":[4,36,0],"RightUpperArm":[34,0,14],"RightLowerArm":[126,0,0],"LeftUpperArm":[52,0,-6],"LeftLowerArm":[112,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}},
+{"time":0.18,"ease":"speed_up","poses":{"LowerTorso":[-1,-46,0,0,-0.34,0.18],"UpperTorso":[-3,-22,-3],"Head":[2,64,0],"RightUpperArm":[8,0,24],"RightLowerArm":[136,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}},
+{"time":0.3,"ease":"slow_down","poses":{"LowerTorso":[-12,24,0,0,-0.42,-0.38],"UpperTorso":[-10,24,4],"Head":[10,-44,0],"RightUpperArm":[106,0,46],"RightLowerArm":[6,0,0],"LeftUpperArm":[58,0,-14],"LeftLowerArm":[134,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.45,0,0.5,-40,10,0]}},
+{"time":0.4,"poses":{"LowerTorso":[-13,29,0,0,-0.45,-0.42],"UpperTorso":[-12,28,4],"RightUpperArm":[100,0,50],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.45,0,0.5,-40,10,0]}},
+{"time":0.8,"poses":{"LowerTorso":[-4,-28,0,0,-0.22,0],"UpperTorso":[-6,-10,0],"Head":[4,36,0],"RightUpperArm":[34,0,14],"RightLowerArm":[126,0,0],"LeftUpperArm":[52,0,-6],"LeftLowerArm":[112,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}}]}
+Sword slash: holding sword, marker Hit at 0.38. Ready 0 (body 0.15 low, feet at [-0.6,0,-0.5] and [0.6,0,0.45]); wind up 0.24 slow_down (LowerTorso [4,-20,0,0,-0.3,0.25], UpperTorso [6,-34,-4], Head [-6,44,0], RightUpperArm [150,0,20], RightLowerArm [80,0,0]); 0.3 speed_up (the front foot lifts 0.25 and goes forward); hit 0.38 slow_down (LowerTorso [-10,14,0,0,-0.55,-0.45], UpperTorso [-16,24,4], Head [14,-30,0], RightUpperArm [70,0,-20], RightLowerArm [12,0,0], RightHand [-30,0,0], LeftUpperArm [-35,0,-25], front foot at [-0.6,0,-1.5], back heel up -30); past it 0.5 (a bit further in the same direction); back 0.7 with the front foot lifted 0.2; ready 0.85.
+Idle: looped, priority Idle, 4 s, keyframes 0, 1.7 and an empty one at 4. The weight goes from one leg to the other: LowerTorso [-2,5,2,0.06,-0.08,0], then [-2,2,-2,-0.05,-0.12,0]. Feet with the same reach in both, one a bit forward, turned out 8 to 12 degrees. One arm 4 degrees further out. Breathing and drifting come by themselves.
+Jump: crouch 0.22 s (LowerTorso y -0.6, arms back -45), take-off on the toes with the arms up at 120 to 160, in the air one knee higher than the other, legs reach down before the ground, land 0.6 low, up in 0.4 s.
 
 ## In the game
 - Priority: Idle, then Movement, then Action for attacks and emotes. A higher one covers a lower one. body upper for attacks and reloads that also work while running.

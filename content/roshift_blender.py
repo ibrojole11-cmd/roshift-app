@@ -580,20 +580,103 @@ def _whole(keys, loop, mirror):  # first and last are whole poses, a loop ends h
             v, w = z["poses"].get(p), a["poses"].get(p) or [0] * 6
             if v and max(abs(x - y) for x, y in zip((*v, 0, 0, 0)[:6], (*w, 0, 0, 0)[:6])) > 1: off.append(p)
         z["poses"], z["reach"] = {}, dict(a["reach"])
-    for p in R15: a["poses"].setdefault(p, [0] * 6); z["poses"].setdefault(p, a["poses"][p] if loop else [0] * 6)
+    for p in R15:
+        v = a["poses"].setdefault(p, [0] * 6)
+        if p in z["poses"]: continue
+        if not loop: last = next((k["poses"][p] for k in reversed(keys) if p in k["poses"]), v); v = [x + 360 * round((y - x) / 360) if i < 3 else x for i, (x, y) in enumerate(zip((*v, 0, 0, 0)[:6], (*last, 0, 0, 0)[:6]))]  # what isn't said goes back to how it started, and never turns a flip back
+        z["poses"][p] = v
     return keys, loop, off
 def _bend(hip, end, r, pole, a, b):  # two bones that reach from hip to end. Gives back both directions, and how far it was too far
-    d = end - hip; far = d.length; up = -d / far if far > 1e-6 else Vector((0, 1, 0)); n = max(abs(a - b) + 1e-3, min(a + b - 1e-4, far)); x = up.cross(-(r @ Vector(pole)))
+    d = end - hip; far = d.length; up = -d / far if far > 1e-6 else Vector((0, 1, 0)); n = max(abs(a - b) + 1e-3, min(a + b - 1e-4, far))
+    if pole: x = up.cross(-(r @ Vector(pole)))
+    else:  # a knee is a hinge that points where the hips point, and it can't fold flat
+        n = max(n, min(a + b, .66)); side = r @ Vector((1, 0, 0)); x = side - up * side.dot(up)
+        if x.length < .35: x = x + up.cross(-(r @ Vector((0, .5, -1)))) * (.35 - x.length)
     x = x.normalized() if x.length > 1e-4 else r @ Vector((1, 0, 0)); side = x.cross(up); c = (a * a + n * n - b * b) / (2 * a * n); s = math.sqrt(max(0, 1 - c * c)); knee = hip - up * (a * c) - side * (a * s) ; tip = hip - up * n
     def face(u): u = u.normalized(); return Matrix((x, u, x.cross(u))).transposed()
     return face(hip - knee), face(knee - tip), max(0, far - a - b)
 def _sole(at, turn):  # where the ankle is when the foot stands at that place. A tipped foot stands on its toe or heel, and that doesn't move
     side = turn @ Vector((1, 0, 0)); side.y = 0; side = side.normalized() if side.length > .01 else Vector((1, 0, 0)); flat = Matrix((side, Vector((0, 1, 0)), side.cross(Vector((0, 1, 0))))).transposed()
     c = min((Vector((x, 0, z)) for x in (-.45, .45) for z in (-.5, .5)), key=lambda c: (turn @ c).y); return at + flat @ c - turn @ c + turn @ Vector((0, .252, 0))
-def _animate(keys, loop, fps, follow, ob, action):  # writes the curves. Gives back parts that couldn't reach
+def _soft(x, s, loop):  # evens out little shakes
+    r = max(1, math.ceil(s * 3)); k = np.exp(-np.arange(-r, r + 1) ** 2 / 2 / s / s); k /= k.sum(); n = len(x) - 1; i = np.arange(-r, n + r + 1); y = x[i % n if loop else np.clip(i, 0, n)]
+    return np.stack([np.convolve(c, k, "valid") for c in y.reshape(len(y), -1).T], 1).reshape(x.shape)
+def _spring(x, w, damp, fps, loop, push=None):  # something loose that hangs on something that moves: comes later, goes a bit too far, settles
+    y, v, out, dt, n = np.array(x[0], float), np.zeros_like(x[0], float), np.empty(x.shape), 1 / fps / 6, len(x) - 1
+    for turn in range(5 if loop else 1):
+        for f in range(n + 1):
+            out[f] = y
+            if f == n: break
+            for j in range(6): t = (j + 1) / 6; v += dt * (w * w * (x[f] + (x[f + 1] - x[f]) * t - y) - 2 * damp * w * v + (0 if push is None else push[f])); y = y + dt * v
+    return out
+SIZES = np.array([v[3] for v in R15.values()]); MASS = np.array([{"UpperTorso": 4.2, "LowerTorso": 2, "Head": 1.2, "UpperLeg": 1.7, "LowerLeg": .9, "Foot": .3, "UpperArm": .6, "LowerArm": .4, "Hand": .15}[kind(p)] for p in R15]); CUBE = np.array(list(itertools.product((-.5, .5), repeat=3)))
+def _middle(vals):  # the middle of the weight, how hard the body is to turn over, and its lowest point
+    now = _pose(vals); at = np.array([m for _, m in now.values()]); c = (at * MASS[:, None]).sum(0) / MASS.sum(); d = at - c; low = min((np.array(r) @ (CUBE * s).T)[1].min() + m[1] for (r, m), s in zip(now.values(), SIZES))
+    return c, (MASS * (d[:, 1] ** 2 + d[:, 2] ** 2 + (SIZES[:, 1] ** 2 + SIZES[:, 2] ** 2) / 12)).sum(), low
+def _stride(all_, keys, loop, n, life):  # someone who walks or runs also moves the hips and turns the chest the other way. Gives only what the poses leave out
+    if not loop or not all(s + "Foot" in k["reach"] for s in ("Left", "Right") for k in keys): return
+    t = [k["time"] / keys[-1]["time"] * n for k in keys]; at = lambda s, i: np.interp(np.arange(n + 1), t, [k["reach"][s + "Foot"][i] for k in keys]); far, up = at("Left", 2) - at("Right", 2), at("Left", 1) - at("Right", 1); most = np.abs(far).max()
+    if most < .5 or far.min() > -.25 * most or far.max() < .25 * most or np.abs(up).max() < .08: return
+    far, up = _soft(far[:, None] / most, n * .03, True)[:, 0], _soft(up[:, None] / np.abs(up).max(), n * .04, True)[:, 0]; run = (np.minimum(at("Left", 1), at("Right", 1)) > .12).any(); hips, chest = all_["LowerTorso"], all_["UpperTorso"]; deg = math.radians
+    def fill(x, i, add): need = np.ptp(add); x[:, i] += add * life * min(1, max(0, 1.15 - np.ptp(x[:, i]) / need))
+    fill(hips, 4, (.2 if run else -.11) * far ** 2); fill(hips, 3, .06 * up); fill(hips, 1, deg(6 if run else 7) * far); fill(hips, 2, deg(4) * up); fill(chest, 1, deg(-15 if run else -13) * far); fill(chest, 2, deg(-5) * up)
+    if run and hips[:, 0].mean() + chest[:, 0].mean() > deg(-6): chest[:, 0] -= deg(9) * life
+def _drive(all_, keys, loop, fps, life, body):  # an arm that hits gets its power from the body: hips and chest turn back first, then lead the arm. Gives only what the poses leave out
+    if loop: return
+    n = len(all_["Head"]) - 1; hand = []
+    for f in range(n + 1): now = _pose({p: v[f].tolist() for p, v in all_.items() if "Arm" in p}); hand.append([-now[s + "Hand"][1].z for s in ("Left", "Right")])
+    hand = np.array(hand); go = hand[:, 1] - hand[:, 0]; go = _soft((go - go[0])[:, None], .03 * fps, False)[:, 0]; size = np.abs(go).max(); fast = np.abs(np.gradient(go)).max() * fps
+    if size < .6 or fast < 5: return
+    go = go / size * min(1, size / 1.3); i = np.arange(n + 1); at = lambda by: np.interp(i + by * fps, i, go); lead = lambda by: at(by) - .5 * (at(by + .17) - at(by)); end = np.clip(np.minimum(i, n - i) / (.12 * fps), 0, 1); deg = math.radians
+    def fill(p, k, add): x = all_[p]; need = max(1e-6, np.ptp(add)); x[:, k] += add * end * life * min(1, max(0, 1.1 - np.ptp(x[:, k]) / need))
+    fill("UpperTorso", 1, deg(30) * lead(.035)); fill("UpperTorso", 0, deg(-9) * np.abs(at(.02))); fill("Head", 1, deg(-22) * lead(.035))
+    if body != "upper" and all(s + "Foot" in k["reach"] for s in ("Left", "Right") for k in keys): fill("LowerTorso", 1, deg(22) * lead(.06)); fill("LowerTorso", 5, -.28 * (np.abs(at(.05)) - .6 * np.abs(at(.2) - at(.05)))); fill("LowerTorso", 4, -.16 * np.clip(np.abs(at(.16)), 0, 1))
+def _live(every, keys, loop, fps, follow, life, holding, body):  # what a real body does by itself: loose parts swing after, the arms hang on moving shoulders, the head and chest feel every landing, and it breathes
+    n = len(every) - 1; T = n / fps; row = lambda p: np.array([v.get(p) or [0] * 6 for v in every], float); all_ = {p: row(p) for p in R15}; end = np.ones(n + 1) if loop else np.clip(np.minimum(np.arange(n + 1), np.arange(n, -1, -1)) / (.14 * fps), 0, 1); end = (end * end * (3 - 2 * end))[:, None]
+    fixed = {p for e in LIMBS if any(e in k["reach"] for k in keys) for p in LIMBS[e]}; aim = .25 if holding in ("pistol", "rifle") else 1
+    for p in R15:
+        lag = LAG.get(kind(p), 0) * follow
+        if lag > .004 and p not in fixed: x = all_[p]; all_[p] = x + (_spring(x, min(110, 1.25 / lag), .62, fps, loop) - x) * end
+    if life:
+        _stride(all_, keys, loop, n, life)
+        if aim == 1: _drive(all_, keys, loop, fps, life, body)
+        back = lambda f: {p: v[f].tolist() for p, v in all_.items()}; where = [_pose(back(f))["UpperTorso"] for f in range(n + 1)]; at = np.array([m for _, m in where]); go = at[n] - at[0]; line = np.arange(n + 1)[:, None] / n * go if loop else 0
+        soft = _soft(at - line, .028 * fps, loop); i = np.arange(n + 1); a, b = ((i - 1) % n, (i + 1) % n) if loop else (np.clip(i - 1, 0, n), np.clip(i + 1, 0, n)); push = (soft[a] + soft[b] - 2 * soft) * fps * fps; push = np.stack([np.array(r.transposed()) @ x for (r, _), x in zip(where, push)]); push = np.tanh(push / 90) * 90
+        def swing(p, i, force, hz, most):
+            if p in fixed: return
+            x = _spring(np.zeros(n + 1), math.tau * hz, .4, fps, loop, force); most = math.radians(most); all_[p][:, i] += np.tanh(x / most) * most * end[:, 0] * life * (aim if "Arm" in p or "Hand" in p else 1)
+        for s, out in (("Left", -1), ("Right", 1)):
+            hang = np.clip(np.cos(all_[s + "UpperArm"][:, 0]) * .8 + .2, .15, 1)
+            swing(s + "UpperArm", 0, push[:, 2] * hang * 1.0, 1.9, 16); swing(s + "UpperArm", 2, (-push[:, 1] * out * .65 - push[:, 0] * .6) * hang, 2.1, 14); swing(s + "LowerArm", 0, push[:, 2] * .6 - push[:, 1] * .7, 2.6, 15); swing(s + "Hand", 0, push[:, 1] * -.9, 3.4, 13)
+        swing("Head", 0, push[:, 1] * -.5 + push[:, 2] * .45, 2.8, 9); swing("UpperTorso", 0, push[:, 1] * -.28, 2.6, 8)
+        turn = np.max([np.abs(np.gradient(all_[p][:, :3], axis=0)).max(1) for p in R15], 0) * fps; still = _soft(np.exp(-(turn / .9) ** 2), .12 * fps, loop) * end[:, 0] * life; once = math.tau * np.arange(n + 1) / n if loop else math.tau * np.arange(n + 1) / fps / 5.2; many = once * max(1, round(T / 3)) if loop else math.tau * np.arange(n + 1) / fps / 3
+        if not loop or T >= 1.4:
+            deg = math.radians; slow = lambda by: (np.sin(once + by) + .45 * np.sin(2 * once + 1.7 * by + 1)) / 1.2  # two waves, so it doesn't look like a machine
+            for p, i, size, wave in (("UpperTorso", 0, deg(2.4), np.sin(many)), ("UpperTorso", 1, deg(2.2), slow(.4)), ("UpperTorso", 2, deg(1.4), slow(2.2)), ("Head", 0, deg(-1.8), np.sin(many - .5)), ("Head", 1, deg(5), slow(-.6)), ("Head", 2, deg(1.6), slow(1.3)), ("LeftUpperArm", 2, deg(-2.6), np.sin(many - .4)), ("RightUpperArm", 2, deg(2.3), np.sin(many - .7)), ("LeftLowerArm", 0, deg(3.4), np.sin(many - .9)), ("RightLowerArm", 0, deg(2.8), np.sin(many - 1.2))):
+                if p not in fixed: all_[p][:, i] += size * wave * still * (aim if "Arm" in p else 1)
+            if all(s + "Foot" in k["reach"] for s in ("Left", "Right") for k in keys): all_["LowerTorso"][:, 3] += .06 * slow(0) * still; all_["LowerTorso"][:, 4] -= .024 * (1 + np.sin(many - .3)) * still; all_["LowerTorso"][:, 2] += math.radians(1.6) * slow(.3) * still; all_["LowerTorso"][:, 1] += math.radians(2) * slow(.9) * still
+    return [{p: v[f].tolist() for p, v in all_.items()} for f in range(n + 1)]
+def _fall(every, solved, keys, fps):  # in the air nothing can push: the middle of the weight flies in an arc, and a body that is pulled in turns faster
+    n = len(every) - 1; info = [_middle(v) for v in solved]; low = np.array([x[2] for x in info]); flew = []; s = 0; free = np.interp(np.arange(n + 1) / fps, [k["time"] for k in keys], [not any("Foot" in e for e in k["reach"]) for k in keys]); low[(free > .5) & (np.abs(np.gradient([v["LowerTorso"][0] for v in solved])) * fps > 4)] = 1; low[-1] = info[-1][2]
+    while s <= n:
+        if low[s] <= .09: s += 1; continue
+        e = s
+        while e < n and low[e + 1] > .09: e += 1
+        a, b = s - 1, e + 1; s = e + 1
+        if a < 0 or b > n or not .16 <= (b - a) / fps <= 1.7: continue
+        now = [json.loads(json.dumps(v)) for v in solved[a:b + 1]]; u = np.linspace(0, 1, b - a + 1); spin = np.array([v["LowerTorso"][0] for v in now]); total = spin[-1] - spin[0]
+        if abs(total) > 2.6: ease = 1 / np.array([x[1] for x in info[a:b + 1]]); ease = np.concatenate([[0], np.cumsum((ease[1:] + ease[:-1]) / 2)]); spin = spin[0] + total * ease / ease[-1]
+        c = np.array([x[0] for x in info[a:b + 1]]); high = max(0, (c[:, 1] - (c[0, 1] + (c[-1, 1] - c[0, 1]) * u)).max())
+        if high < .06 and abs(total) < 2.6: continue
+        for i, v in enumerate(now): v["LowerTorso"][0] = spin[i]; v["LowerTorso"][3:] = [x + o for x, o in zip(v["LowerTorso"][3:], c[0] + (c[-1] - c[0]) * u[i] - _middle(v)[0])]
+        arc = 4 * u * (1 - u); high = max(high, .55 * 19.6 * ((b - a) / fps) ** 2 / 8 if abs(total) > 2.6 else 0, min(3.5, max([0, *(((.06 - _middle(v)[2]) / arc[i]) for i, v in enumerate(now) if arc[i] > .3)])))  # high enough to get round without touching the ground
+        for i, v in enumerate(now): v["LowerTorso"][4] += high * arc[i]; every[a + i] = v
+        flew.append((a, b, high))
+    return flew
+def _animate(keys, loop, fps, follow, ob, action, life=0, holding="nothing", body="whole"):  # writes the curves. Gives back parts that couldn't reach
     curves = _curves(action, ob); [curves.remove(c) for c in list(curves)]; end = keys[-1]["time"]; far = {}
     for p in R15:
-        mine = [k for k in keys if p in k["poses"]]; lag = LAG.get(kind(p), 0) * follow; gap = min(y["time"] - x["time"] for x, y in zip(mine, mine[1:])); lag = min(lag, gap * .4)
+        mine = [k for k in keys if p in k["poses"]]; lag = 0 if life else LAG.get(kind(p), 0) * follow; gap = min(y["time"] - x["time"] for x, y in zip(mine, mine[1:])); lag = min(lag, gap * .4)
         if len({tuple(k["poses"][p]) for k in mine}) == 1 and not any(mine[0]["poses"][p]): continue
         at = lambda k: (k["time"] + (lag if loop or 0 < k["time"] < end else 0)) * fps
         for i in range(6):
@@ -604,22 +687,24 @@ def _animate(keys, loop, fps, follow, ob, action):  # writes the curves. Gives b
     for e in [e for e in LIMBS if any(e in k["reach"] for k in keys)]:  # where the hand or foot should be, and how much it counts
         mine = [k for k in keys if e in k["reach"]]; full = len(mine) == len(keys)
         help_[e] = [_curve(curves, f'["{e}"]', i, [(k["time"] * fps, (*k["reach"][e], 0, 0, 0)[i], k["ease"]) for k in mine], loop and full) for i in range(6)], None if full else _curve(curves, f'["{e} on"]', 0, [(k["time"] * fps, 1 if e in k["reach"] else 0, k["ease"] if k["ease"] == "hold" else "linear") for k in keys], loop), any(len(k["reach"][e]) > 3 for k in mine)
-    n = round(end * fps); every, solved = [], set(); read = _reader(action, ob)
-    for f in range(n + 1):
-        vals = read(f)
+    n = round(end * fps); every, solved = [], set(); read = _reader(action, ob); start = [read(f) for f in range(n + 1)]
+    if life: start = _live([{p: v.get(p) or [0.0] * 6 for p in R15} for v in start], keys, loop, fps, follow, life, holding, body)
+    def solve(f, air=False, lift=True):
+        vals = {p: list(v) for p, v in start[f].items()}
         def put(limb, new, w=1):
             solved.update(LIMBS[limb])
             for p, m in zip(LIMBS[limb], new):
                 if m is None: continue
                 v = vals.get(p) or [0] * 6; prev = every[-1].get(p) if every else None
-                if w < 1: m = _turn(v[:3]).to_quaternion().slerp(m.to_quaternion(), w).to_matrix()
+                if w < 1: q, g = _turn(v[:3]).to_quaternion(), m.to_quaternion(); g = -g if q.dot(g) < 0 else g; off = math.degrees(q.rotation_difference(g).angle); m = q.slerp(g, w * max(0, min(1, (165 - off) / 75))).to_matrix()  # a leg that already points the other way isn't pulled back to the ground
                 vals[p] = [*(m.to_euler("ZYX", mathutils.Euler(prev[:3], "ZYX")) if prev else m.to_euler("ZYX")), *v[3:]]
         def joint(now, top): r, mid = now[R15[top][0]]; return r, mid + r @ (Vector(R15[top][1]) + Vector((vals.get(top) or (0,) * 6)[3:]))
         for e, (where, on, turned) in help_.items():
+            if air: break
             w = 1 if on is None else max(0, min(1, on.evaluate(f)))
             if w <= 0: continue
             top, low, tip = LIMBS[e]; foot = tip.endswith("Foot"); t = [c.evaluate(f) for c in where]; r, hip = joint(_pose(vals), top)
-            if foot: sole = _turn([math.radians(x) for x in t[3:]]); goal = _sole(Vector(t[:3]), sole); u, l, miss = _bend(hip, goal, r, (0, .5, -1), .822, .926)
+            if foot: sole = _turn([math.radians(x) for x in t[3:]]); goal = _sole(Vector(t[:3]), sole); wide = math.hypot(goal.x - hip.x, goal.z - hip.z); goal.y = min(goal.y, hip.y - math.sqrt(.74 ** 2 - wide * wide)) if wide < .74 and abs(goal.y - hip.y) < .74 else goal.y; u, l, miss = _bend(hip, goal, r, None, .822, .926)
             else:
                 out = 1 if tip.startswith("Right") else -1; goal = Vector(t[:3]); lean = Vector((-out * .5, 0, 0))  # the arm hangs half a stud beside its joint
                 sole = _turn([math.radians(x) for x in t[3:]]) if turned else None
@@ -629,17 +714,29 @@ def _animate(keys, loop, fps, follow, ob, action):  # writes the curves. Gives b
                 if miss > far.get(tip, (0,))[0]: far[tip] = (miss, round(f / fps, 2), drop)
             put(e, (r.transposed() @ u, u.transposed() @ l, l.transposed() @ sole if sole else None), w)
         now = _pose(vals)
-        for s in ("Left", "Right"):  # a foot that goes a little through the floor is lifted onto it
+        for s in ("Left", "Right") if lift else ():  # a foot that goes a little through the floor is lifted onto it
             sole, mid = now[s + "Foot"]; low = min((mid + sole @ Vector((x, -.15, z))).y for x in (-.45, .45) for z in (-.5, .5)); r, hip = joint(now, s + "UpperLeg"); goal = mid + sole @ Vector((0, .102, 0)) - Vector((0, low, 0))
-            if -.8 < low < -.01 and hip.y - goal.y > .3: u, l, _ = _bend(hip, goal, r, (0, .5, -1), .822, .926); put(s + "Foot", (r.transposed() @ u, u.transposed() @ l, l.transposed() @ sole))
+            if -.8 < low < -.01 and hip.y - goal.y > .3: u, l, _ = _bend(hip, goal, r, None, .822, .926); put(s + "Foot", (r.transposed() @ u, u.transposed() @ l, l.transposed() @ sole))
         every.append(vals)
+    flew = []
+    if life:
+        for f in range(n + 1): solve(f, lift=False)
+        flew = _fall(start, every, keys, fps); every.clear(); far.clear()
+    up = {f for a, b, _ in flew for f in range(a + 1, b)}
+    for f in range(n + 1): solve(f, f in up)
+    if life: solved = set(R15)
     dense = {p: [v.get(p, (0, 0, 0))[:3] for v in every] for p in solved}
     for c in [c for h in help_.values() for c in (*h[0], h[1]) if c]: curves.remove(c)
     for p, list_ in dense.items():
         path = f'pose.bones["{p}"].rotation_euler'
         for c in [c for c in curves if c.data_path == path]: curves.remove(c)
         for i in range(3): _curve(curves, path, i, [(f, v[i], "linear") for f, v in enumerate(list_)], loop)
-    return far
+        move = [(v.get(p) or [0] * 6)[3:] for v in every]
+        if life and any(abs(x) > 1e-5 for m in move for x in m):
+            path = f'pose.bones["{p}"].location'
+            for c in [c for c in curves if c.data_path == path]: curves.remove(c)
+            for i in range(3): _curve(curves, path, i, [(f, m[i], "linear") for f, m in enumerate(move)], loop)
+    return far, [(a / fps, b / fps, h) for a, b, h in flew]
 def _reader(action, ob):  # frame -> the angles and moves of every part
     find = [(re.match(r'pose\.bones\["(\w+)"\]\.(rotation_euler|location)$', c.data_path), c) for c in _curves(action, ob)]; find = [(m[1], c.array_index + (3 if m[2] == "location" else 0), c) for m, c in find if m and m[1] in R15]
     def read(f):
@@ -647,13 +744,41 @@ def _reader(action, ob):  # frame -> the angles and moves of every part
         for p, i, c in find: out.setdefault(p, [0.0] * 6)[i] = c.evaluate(f)
         return out
     return read
-def _judge(read, n, fps, loop, far):  # the mistakes you would only see by looking closely
-    notes, under, back, inside, jump, moved, first, prev, speed, lowest, slide, air = [], {}, {}, {}, {}, set(), read(0), None, [], 9, {}, 0; old = {}
+def _dull(every, fps, loop, speed, flew, body):  # what makes a move look dead. The limits come from measuring real people walk, run, fight and flip
+    n = len(every) - 1; T = n / fps; deg = lambda p: np.degrees(np.array([(v.get(p) or [0] * 6)[:3] for v in every], float)); a = {p: deg(p) for p in R15}; wide = {p: np.ptp(x, 0) for p, x in a.items()}; rate = {p: np.linalg.norm(np.gradient(x, axis=0), axis=1) * fps for p, x in a.items()}; out = []; arms = {s: np.hstack((a[s + "UpperArm"], a[s + "LowerArm"])) for s in ("Left", "Right")}; big = max(w.max() for w in wide.values()); whole = body != "upper"
+    hips = np.array([(v.get("LowerTorso") or [0] * 6)[3:] for v in every], float); acts = big > 45 and T > .3; twin = np.sqrt(((arms["Left"] * [1, -1, -1, 1, -1, -1] - arms["Right"]) ** 2).mean()); most = max(np.ptp(x, 0).max() for x in arms.values())
+    if most > 30 and twin < 4 and not flew: out.append("Both arms do exactly the same, like a robot. Make one 10 to 25 degrees different and let it come 0.05 s later, or give it a job of its own.")
+    if most < 3 and T > .8: out.append("The arms hang there dead. Bend the elbows 15 to 30 degrees and let the arms do something.")
+    if acts and whole and np.ptp(hips[:, 1]) < .04 and np.ptp(np.linalg.norm(hips[:, [0, 2]], axis=1)) < .08: out.append("The hips stay in one place, so it has no weight. Drop them 0.15 to 0.5 studs when it gets ready and lands, and push them toward the target.")
+    if acts and max(wide["UpperTorso"].max(), wide["LowerTorso"].max()) < 10: out.append("Only the arms and legs work. Every strong move comes from the body: turn the hips 15 to 40 degrees first, then the chest 15 to 35.")
+    if speed > 2:
+        x = a["RightUpperArm"][:, 0] - a["RightUpperArm"][:, 0].mean(); y = a["RightUpperLeg"][:, 0] - a["RightUpperLeg"][:, 0].mean(); same = (x * y).sum() / max(1e-6, math.sqrt((x * x).sum() * (y * y).sum()))
+        if wide["RightUpperArm"][0] > 12 and same > .35: out.append("The right arm swings with the right leg. Arms go with the other leg.")
+        if speed > 5 and min(a["LeftLowerArm"][:, 0].mean(), a["RightLowerArm"][:, 0].mean()) < 45: out.append("The elbows are too straight for a run. People run with them bent 75 to 115 degrees.")
+        if speed > 5 and wide["RightLowerLeg"][0] < 65: out.append("The knees hardly bend for a run. The leg that swings through folds to 100 to 115 degrees, with the heel up behind.")
+    if not loop and acts:
+        p = max((p for p in R15 if "Arm" in p or "UpperLeg" in p), key=lambda p: rate[p].max()); v = rate[p]; k = int(v.argmax())
+        if v[k] > 600:
+            i = k
+            while i > 0 and v[i] > v[k] * .18: i -= 1
+            e = k
+            while e < n and v[e] > v[k] * .3: e += 1
+            way = a[p][e] - a[p][i]; way = way / max(1e-6, np.linalg.norm(way)); ready = max(((a[q][0] - a[q][max(1, i):k + 1]) @ (way if q == p else w)).max() for q, w in ((p, way), *((q, d * np.sign(a[q][min(n, e)] - a[q][i])) for q in ("LowerTorso", "UpperTorso") for d in np.eye(3))))
+            if ready < 8: out.append(f"No wind-up before the fast part at {k / fps:.2f}s. Pull the {'arm' if 'Arm' in p else 'leg'} and the chest back the other way first, for 0.12 to 0.3 s.")
+        all_ = _soft(np.mean([rate[p] for p in R15 if "Hand" not in p], 0), 1.2 * fps / 30, False)
+        if T > .4 and all_.max() < 1.45 * all_.mean(): out.append("Everything happens at the same speed. Go slowly into the wind-up, very fast through the main moment, and slowly out.")
+    for s, e, h in flew:
+        t = e - s; real = 19.6 * t * t / 8
+        if h < real * .35: out.append(f"Hangs in the air from {s:.2f}s to {e:.2f}s like on strings. Jump about {max(real, .3):.1f} studs higher or make it shorter.")
+        elif h > 25 * real: out.append(f"The jump at {s:.2f}s is too quick for its height. Give it {math.sqrt(h / 60 * 8):.2f} s in the air.")
+    return out
+def _judge(read, n, fps, loop, far, flew=(), conf={}):  # the mistakes you would only see by looking closely
+    notes, under, back, inside, jump, moved, first, prev, speed, lowest, slide, air = [], {}, {}, {}, {}, set(), read(0), None, [], 9, {}, 0; old, every = {}, []
     for f in range(n + 1):
-        vals = read(f); now = _pose(vals); t = round(f / fps, 2); down = 0
+        vals = read(f); every.append(vals); now = _pose(vals); t = round(f / fps, 2); down = 0
         for p, v in vals.items():
             if max(abs(x - y) for x, y in zip(v, first.get(p) or [0] * 6)) > .02: moved.add(p)
-            if prev and p in prev and max(abs((x - y + math.pi) % math.tau - math.pi) for x, y in zip(v[:3], prev[p][:3])) * fps > 90: jump.setdefault(p, t)
+            if prev and p in prev and max(abs((x - y + math.pi) % math.tau - math.pi) for x, y in zip(v[:3], prev[p][:3])) * fps > 90 and _turn(v[:3]).to_quaternion().rotation_difference(_turn(prev[p][:3]).to_quaternion()).angle * fps > 75: jump.setdefault(p, t)
         for s in ("Left", "Right"):
             for p, sign, word in ((s + "LowerLeg", 1, "knee"), (s + "LowerArm", -1, "elbow")):
                 if (vals.get(p) or [0])[0] * sign > math.radians(8): back.setdefault(f"{s.lower()} {word}", t)
@@ -674,13 +799,14 @@ def _judge(read, n, fps, loop, far):  # the mistakes you would only see by looki
     if inside: notes.append(f"Inside the chest: {say(inside)}. Turn the UpperArm a bit more forward or outward.")
     if jump: notes.append(f"Snaps in a single frame: {say(jump)}. Give it more time, or go the short way round.")
     if far: notes.append("Too far to reach: " + ", ".join(f"{p} by {m:.2f} studs at {t}s" + (f" (lower the LowerTorso by {d:.2f} there, or take a shorter step)" if d > 0 else "") for p, (m, t, d) in far.items()) + ". The limb is fully straight there.")
-    dead = [p for p in ("LowerTorso", "UpperTorso", "Head") if p not in moved]
+    dead = [] if conf.get("body") == "upper" else [p for p in ("LowerTorso", "UpperTorso", "Head") if p not in moved]
     if dead: notes.append(f"Never moves: {', '.join(dead)}. A living body always moves a little there, or it looks like a doll.")
+    if conf: notes += _dull(every, fps, loop, abs(sorted(speed)[len(speed) // 2]) if loop and speed else 0, flew, conf.get('body'))
     out = {}; walk = sorted(speed)[len(speed) // 2] if speed else 0
     if loop and walk > 2: out["ground_speed"] = round(walk, 1)
     elif not loop:
         s = {k: v for k, v in slide.items() if v > .5}
-        if s: notes.append("Slides over the ground: " + ", ".join(f"{k.lower()} foot by {v:.1f} studs" for k, v in s.items()) + ". Plant it with the same reach in each keyframe where it stands.")
+        if s: notes.append("Slides over the ground: " + ", ".join(f"{k.lower()} foot by {v:.1f} studs" for k, v in s.items()) + ". Plant it with the same reach in each keyframe where it stands, also in the last one before a jump and the first one after it.")
     return notes, out
 def _mark(action, ob, n): return hashlib.sha1(json.dumps([[p, [round(x, 3) for x in v]] for f in range(0, n + 1, max(1, n // 40)) for p, v in sorted(_reader(action, ob)(f).items())]).encode()).hexdigest()
 def _back():  # out of the animation scene again, before something is built
@@ -700,13 +826,13 @@ def animate(args):
     ob, scene = _rig(); ob.animation_data_create()
     if was and not args.get("overwrite") and was.get("roshift_mark") != _mark(was, ob, was["roshift_frames"]): raise ValueError(f"The person changed {name} by hand in Blender. Ask them before you replace it, then send overwrite. animation_to_studio sends it with their changes.")
     keep = args.get("update"); pick = lambda k, d: args[k] if args.get(k) is not None else set_.get(k, d) if keep else d
-    conf = {"looped": bool(pick("looped", False)), "mirror": bool(pick("mirror", False)), "priority": pick("priority", None), "markers": pick("markers", []), "follow_through": min(1, max(0, pick("follow_through", .5))), "holding": pick("holding", "nothing"), "body": pick("body", "whole"), "keys": _keys(args, set_.get("keys") if keep else None)}
+    conf = {"looped": bool(pick("looped", False)), "mirror": bool(pick("mirror", False)), "priority": pick("priority", None), "markers": pick("markers", []), "follow_through": min(1, max(0, pick("follow_through", .5))), "life": min(1, max(0, pick("life", .7))), "holding": pick("holding", "nothing"), "body": pick("body", "whole"), "keys": _keys(args, set_.get("keys") if keep else None)}
     keys, loop, off = _whole(conf["keys"], conf["looped"], conf["mirror"]); end = keys[-1]["time"]; fps = 60 if end <= 4 else 30; n = max(2, round(end * fps)); conf["looped"] = loop
     if n / fps != end: k = n / fps / end; keys = [{**x, "time": x["time"] * k} for x in keys]
     action = was or bpy.data.actions.new(name); action.use_fake_user = True; action["roshift_name"] = name
     for b in ob.pose.bones: b.location, b.rotation_euler, b.scale = (0, 0, 0), (0, 0, 0), (1, 1, 1)  # nothing left over from the one before
-    far = _animate(keys, loop, fps, conf["follow_through"], ob, action); conf["priority"] = conf["priority"] or ("Movement" if loop else "Action")
-    action["roshift_keys"] = json.dumps(conf); action["roshift_fps"], action["roshift_frames"] = fps, n; action["roshift_mark"] = _mark(action, ob, n); read = _reader(action, ob); notes, more = _judge(read, n, fps, loop, far)
+    far, flew = _animate(keys, loop, fps, conf["follow_through"], ob, action, conf["life"], conf["holding"], conf["body"]); conf["priority"] = conf["priority"] or ("Movement" if loop else "Action")
+    action["roshift_keys"] = json.dumps(conf); action["roshift_fps"], action["roshift_frames"] = fps, n; action["roshift_mark"] = _mark(action, ob, n); read = _reader(action, ob); notes, more = _judge(read, n, fps, loop, far, flew, conf)
     if off: notes.insert(0, f"The end didn't match the start for {', '.join(off)}, so the start is used for both.")
     for m in conf["markers"]:
         if m["time"] > end: notes.append(f"The marker {m['name']} comes after the end.")
@@ -776,8 +902,8 @@ def bake(args):  # what is in Blender now, also what was changed by hand, as key
     if not action: raise ValueError("There is no animation yet. Make one with animate_blender first.")
     conf = json.loads(action["roshift_keys"]); fps, n = action["roshift_fps"], action["roshift_frames"]; hand = action.get("roshift_mark") != _mark(action, ob, n)
     if hand: n = max(n, *(int(round(c.range()[1])) for c in _curves(action, ob))) if not conf["looped"] else n
-    read = _reader(action, ob); every = [read(f) for f in range(n + 1)]; parts = sorted({p for v in every for p in v if conf.get("body") != "upper" or not (p == "LowerTorso" or "Leg" in p or "Foot" in p)}); rows = np.array([[x for p in parts for x in (v.get(p) or [0] * 6)] for v in every], np.float64); tight = np.array([*([math.radians(.2)] * 3), *([.003] * 3)] * len(parts))
-    if conf["looped"]: rows[-1] = rows[0] + np.round((rows[-1] - rows[0]) / math.tau) * math.tau * (tight > .0031)
+    read = _reader(action, ob); every = [read(f) for f in range(n + 1)]; parts = sorted({p for v in every for p in v if conf.get("body") != "upper" or not (p == "LowerTorso" or "Leg" in p or "Foot" in p)}); rows = np.array([[x for p in parts for x in (v.get(p) or [0] * 6)] for v in every], np.float64); tight = np.array([*([math.radians(.35)] * 3), *([.0045] * 3)] * len(parts))
+    if conf["looped"]: rows[-1] = rows[0] + np.round((rows[-1] - rows[0]) / math.tau) * math.tau * (tight > .0046)
     must = {0, n, *(min(n, round(m["time"] * fps)) for m in conf["markers"])}; keep = [0]
     while keep[-1] < n:  # as few keyframes as possible without changing how it looks
         a = keep[-1]; b = a + 1
