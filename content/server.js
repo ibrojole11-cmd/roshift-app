@@ -99,7 +99,9 @@ function readFile(file, kinds, most = 20 * MB) { // only pictures and models, so
 function picture(data, name) { const img = pictures.fit(pictures.decode(data)); return { blob: blob(img), width: img.width, height: img.height, name }; }
 
 /* ---- tools that need more than one step, or don't need Studio at all ---- */
+const tasks = require('./tasks.js');
 const own = {
+  update_tasks: a => tasks.answer(tasks.update('', a), true),
   get_studio_state: async () => connected() ? { connected: true, ...await ask('Edit', 'get_studio_state', {}), playing: !!peer('Server') || !!peer('Client'), data_models: ['Edit', 'Server', 'Client'].filter(peer) } : { connected: false, playing: false, data_models: [] },
   async start_stop_play({ action }) {
     const running = () => peer('Server') || peer('Client');

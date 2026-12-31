@@ -6,7 +6,9 @@ const NAMES = { // what other programs call the same thing
   path: ['file_path', 'script_path', 'instance_path', 'full_path', 'file', 'filename', 'instance', 'target', 'location'], edits: ['edit', 'changes', 'replacements', 'modifications'], changes: ['change', 'edits', 'instances', 'operations', 'actions'], actions: ['action', 'inputs', 'events', 'keys', 'steps'],
   code: ['script', 'source', 'luau', 'lua', 'python', 'command'], class_name: ['class', 'type', 'instance_type', 'script_type'], properties: ['props'], action: ['type', 'op', 'operation', 'kind'], query: ['search', 'text', 'pattern', 'keyword', 'q', 'name'],
   size: ['scale', 'dimensions'], position: ['pos', 'location', 'origin'], rotation: ['rot', 'orientation', 'angles'], color: ['colour', 'color3'], parts: ['part', 'pieces', 'blocks'], shape: ['type'], parent: ['parent_path'], asset_id: ['id'], prompt: ['description', 'text'], keyframes: ['frames', 'poses'], items: ['item', 'assets'], steps: ['actions'], images: ['image', 'urls'], ignore_case: ['case_insensitive'],
+  tasks: ['todos', 'todo', 'items', 'list', 'plan', 'steps', 'tasklist'], text: ['task', 'content', 'title', 'name', 'description', 'label'], state: ['status'], done: ['completed', 'finished'], doing: ['current', 'inprogress', 'active'], add: ['new', 'newtasks', 'addtasks'],
 };
+const STATES = { pending: 'waiting', todo: 'waiting', open: 'waiting', notstarted: 'waiting', inprogress: 'doing', active: 'doing', current: 'doing', started: 'doing', completed: 'done', complete: 'done', finished: 'done' };
 const TRIPLES = /^(size|position|orientation|rotation|cframe|pivot|color3?|ambient|outdoorambient|velocity|offset)$/i, WRAPS = ['arguments', 'args', 'parameters', 'params', 'input', 'inputs'], CHATTER = /^(description|explanation|reason|reasoning|thought|thoughts|comment|comments|note|notes|summary|title|id)$/;
 
 /* ---- reading JSON that isn't quite JSON: 'single' quotes, True and None, extra commas, names without quotes, new lines and "quotes" inside a text ---- */
@@ -68,19 +70,20 @@ function fix(schema, args, notes = []) {
     if (!s) return v;
     if (s.type === 'array') {
       const item = s.items || {};
-      if (typeof v === 'string') { const x = read(v); if (x !== undefined && typeof x === 'object' && x) v = x; else if (item.type === 'number') { const t = v.replace(/(vector3|cframe|color3)\.\w+/gi, ''), n = t.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi); if (n && !/[a-z]{2}/i.test(t)) v = n.map(Number); } else if (item.type === 'string' && v.trim()) v = /^[\w ]+(,[\w ]+)+$/.test(v) ? v.split(',').map(x => x.trim()) : [v]; else return v; }
+      if (typeof v === 'string') { const x = read(v); if (x !== undefined && typeof x === 'object' && x) v = x; else if (item.type === 'number') { const t = v.replace(/(vector3|cframe|color3)\.\w+/gi, ''), n = t.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi); if (n && !/[a-z]{2}/i.test(t)) v = n.map(Number); } else if (item.type === 'string' && v.trim()) v = /^[\w ]+(,[\w ]+)+$/.test(v) ? v.split(',').map(x => x.trim()) : [v]; else if (key === 'tasks' && v.trim()) v = v.split('\n').filter(x => x.trim()); else return v; }
       if (plainObject(v)) {
         const k = Object.keys(v), inner = k.length === 1 && Array.isArray(v[k[0]]) && !Object.hasOwn(item.properties || {}, k[0]) && v[k[0]];
         if (inner) v = inner; else if (k.length && k.every(x => /^\d+$/.test(x))) v = k.sort((a, b) => a - b).map(x => v[x]);
         else if (item.type === 'number') { const at = ['x', 'y', 'z'].map(a => v[a] ?? v[a.toUpperCase()]); if (at.every(n => n != null)) v = at; } else if (item.properties) v = [v];
       }
       if (Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) && item.type !== 'array') v = v[0];
-      if (typeof v === 'number' && item.type === 'number' && s.minItems === 3 && key === 'size') v = [v, v, v];
+      if (typeof v === 'number' && item.type === 'number') v = s.minItems === 3 ? key === 'size' ? [v, v, v] : v : [v];
       return Array.isArray(v) ? v.filter(x => x != null).map(x => fit(item, x)) : v;
     }
     if (s.type === 'object') {
       if (typeof v === 'string') { const x = read(v); if (x && typeof x === 'object') v = x; }
       if (Array.isArray(v) && v.length === 1 && plainObject(v[0])) v = v[0];
+      if (typeof v === 'string' && v.trim() && s.properties?.text && s.required?.length === 1 && s.required[0] === 'text') v = { text: v }; // a task sent as just its words
       if (!plainObject(v)) return v;
       return s.properties ? object(s, v) : Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).map(([k, x]) => [k, loosen(k, x)]));
     }
@@ -89,7 +92,7 @@ function fix(schema, args, notes = []) {
     if (s.type === 'string') {
       if (['new_string', 'code', 'old_string'].includes(key)) { if (Array.isArray(v) && v.every(x => typeof x === 'string')) v = v.join('\n'); if (typeof v === 'string') v = code(v); }
       if (Array.isArray(v) && v.length === 1) v = v[0]; if (typeof v === 'number' || typeof v === 'boolean') v = String(v);
-      if (s.enum && typeof v === 'string' && !s.enum.includes(v)) { const n = same(v); v = s.enum.find(e => same(e) === n) ?? v; }
+      if (s.enum && typeof v === 'string' && !s.enum.includes(v)) { const n = same(v); v = s.enum.find(e => same(e) === n) ?? (s.enum.includes(STATES[n]) ? STATES[n] : v); }
     }
     return v;
   }

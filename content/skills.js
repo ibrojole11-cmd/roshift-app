@@ -1,5 +1,424 @@
 // Guides the skill tool gives the AI. The examples in models, maps and blender are run by the tests, so keep them working
 module.exports = {
+  games: `# From an idea to a finished game
+
+One sentence like "make a zombie game" is a whole game to plan. Work out what the person sees in their head, then build the smallest version that is complete and polished, not the biggest that is half done.
+
+1. The idea in one line: who are you, what do you do every 10 seconds, what do you want in 5 minutes? That is the loop: act, get something, get better, a new place or a harder one.
+2. The first 30 seconds: you stand in a good looking place, see where to go, do the fun thing at once and get a reward. No walls of text.
+3. Every system has five parts: the thing in the world, the server logic, what the player sees and hears, the UI, and what happens when it goes wrong (death, leaving, no money, pressing twice).
+4. Order: map in rough shape and light, the core loop working with simple art, a playtest, then real art, then UI and effects, then balance and one more playtest.
+
+What people expect to be in it, also when they don't say so
+- Obby: 15 or more jumps with a new idea every few, checkpoints that save, kill parts, moving and vanishing platforms, a stage number, a finish with a reward, a theme for each part, a fall that costs little time.
+- Tycoon: a plot for each player, droppers, conveyor and collector, buy buttons that show name and price and only appear when it's their turn, a building that grows and looks better, money in the HUD, saving, one upgrade path to a rebirth.
+- Simulator: a thing to click or collect, a backpack or a multiplier, a place to sell, a shop with 5 or more steps that cost about 2.2 to 3 times more each, pets or tools, 3 areas behind a price, numbers that float up.
+- Round game: lobby, a countdown on every screen, at least 2 maps, spawn points, a win rule, spectating after death, a result screen, coins, then the next round by itself. It has to work with 1 player and with players leaving.
+- Fighting or waves: read the skills enemies, combat and feel. 2 or 3 kinds of enemy that need different answers, waves that grow, health bars, a break with a shop.
+- Horror: dark with a reason to walk on, a flashlight, sounds you can't place, a monster with rules the player can learn, goals such as keys and fuses, a safe place, a chase, an ending. What you don't see is scarier.
+- Tower defence: one clear path, 4 or more towers with a range ring and upgrades, waves with a preview, money for each kill, base health, faster speed.
+- Racing: a closed track with walls, checkpoints in order, laps, a countdown, places, a reset key, boosts. Read vehicles.
+- Town or roleplay: houses you can walk into, doors, jobs, cars, shops, day and night, seats, benches, street lamps, things to interact with in every building.
+- Showcase: one strong view from the spawn, light first, sound and small movement everywhere, a path that leads to 3 good camera spots.
+
+A good task list for "make a monster arena": read the guides and look at the place; shape the arena and its landmark; walls, props and paths; light and mood; the monsters, model and moves; how they hunt and attack; waves and breaks; the sword and its hits; health, coins and wave on screen; sounds, sparks and shake; playtest a whole round and fix it; look at it from the spawn and make the weakest thing better.
+
+Balance to start with: a player walks 16 studs a second and has 100 health. The first reward comes within 15 seconds, the first upgrade within 60, something new every 3 to 5 minutes. Put all numbers in one settings module.`,
+
+  style: `# One style, and a scene that looks designed
+
+Pick one style, say it in a sentence, and keep to it: "chunky cartoon island, warm light, SmoothPlastic, rounded edges" or "wet neon city at night". Most places look bad because the styles are mixed.
+- Cartoon: big simple shapes, thick trims, edges a bit too fat, SmoothPlastic, strong colours, few textures.
+- Realistic: real materials, small bevels and seams, dull colours, wear at the edges and dirt low down, light that comes from somewhere.
+- Low poly: Blender shapes with flat sides, no textures, 2 or 3 tones of each colour.
+
+Colours: 60% one calm main colour, 30% a second, 10% an accent that only marks what matters (doors, coins, buttons, danger). The ground is calmer and darker than what stands on it. Never pure white, black, red or green.
+- Meadow village: #6f9a4b grass, #e6d9bf walls, #8a4436 roofs, #5b3d28 wood, accent #ffc94d
+- Lava cave: #2a2326 rock, #4a3a3a lighter rock, #ff6a2b lava, #ffb347 glow, accent #58c7d6
+- Snow: #e8eff5 snow, #9fb4c7 shade, #4c6272 rock, #2f5b46 pines, accent #ff9a4c
+- Desert ruins: #d9b277 sand, #b98a55 stone, #7a5638 shade, #3f8f8a tiles, accent #e2685a
+- Neon city: #14161f walls, #262a38 trims, #3b4a66 windows, #ff3d8b and #35d0ff signs, accent #ffe14d
+- Haunted forest: #20262a ground, #2f3b36 trees, #4d5a57 fog, #7c6f8a stone, accent #b6ff6a
+- Space station: #d5dae0 panels, #5a6472 frames, #23272f floor, #35d0ff light, accent #ff8a3c
+- Candy: #ffd1e3, #b7e4ff, #fff3c9, #a86fd1, accent #ff5a7a
+
+A scene that works
+- Three layers from the spawn: something close at the side as a frame, the place you play in the middle, and big shapes far away. One landmark at least 3 times taller than what is near it.
+- The eye goes to the brightest and most colourful spot. Put the way forward there.
+- Every edge gets something: where walls meet the ground (base, plants, stones), where walls meet the roof (beam), where the map ends (cliff, forest, water, wall). A straight line where two flat colours meet looks unfinished.
+- Things in groups with a story: a cart with a broken wheel and spilled apples says more than ten barrels in a row.
+- Sizes vary: big, medium and small next to each other. No row with equal gaps, unless people built it that way.
+- Something moves: flags, water, leaves, dust, a sign that swings, a lamp that flickers.
+- How full: something to look at every 8 to 12 studs along a path, an open spot every 40 to 60.
+
+Judge it like a stranger. Take a screenshot at player height from the spawn, one from above and one of the main spot, and give 1 to 5 points for each:
+1. Shape: do you know at once what it is, and is the outline interesting?
+2. Colour: does it fit one palette, and does the important thing stand out?
+3. Light: is there a clear bright side, shade, and warm against cool?
+4. Detail: are there big, middle and small things, and no bare walls or empty ground?
+5. Sense: right sizes, nothing floats, flickers or blocks the way?
+Everything under 4 gets fixed, the lowest first. Say what is wrong in words before you change it. Look again after.`,
+
+  feel: `# Game feel: why it is fun to press the button
+
+Everything the player does gets an answer within a tenth of a second, in at least three ways: something moves, something sounds, something changes on the screen.
+- Pick up: it flies to you or pops, a sound that goes up a little with each one in a row, sparkles, the counter jumps, "+10" floats up.
+- Hit: white flash, a short stop, sparks, number, a small shake, a push back. A bigger hit has more of all of them.
+- Get hurt: red edge on the screen, shake, a low sound. Near death: a heartbeat and less colour.
+- Jump and land: stretch and squash, dust on landing, a sound that fits the ground.
+- Buy or level up: a short pause, light, confetti, a happy sound, and the new thing shown big.
+- Doors, chests and buttons: a small move back first, then fast, then settle. Back or Quad, .15 to .4 seconds. Never a jump from one place to another.
+- Camera: FieldOfView up to 80 while running, 70 normal, a gentle tween. Shake is small and rare.
+- Music quiet (.2 to .35) under effects (.5). Every sound a bit different in pitch. Background sound for each area.
+Effects run on the client. The server only sends what happened, with UnreliableRemoteEvent for the small ones. Find sounds with search_asset type audio and use the ids it gives: never make up an id.
+Too much is also bad: if everything shakes, nothing matters.
+
+A module to start from. Make it once as game.ReplicatedStorage.Juice and use it everywhere:
+\`\`\`lua
+--!strict
+-- ReplicatedStorage.Juice: small effects for every LocalScript
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Juice = {}
+local power, stopAt, length = 0, 0, 1
+
+RunService:BindToRenderStep("JuiceShake", Enum.RenderPriority.Camera.Value + 1, function()
+	local left = stopAt - os.clock()
+	if left <= 0 then
+		return
+	end
+	local strength, now = power * (left / length) ^ 2, os.clock() * 22
+	local camera = workspace.CurrentCamera
+	camera.CFrame *= CFrame.new(math.noise(now, 0) * strength, math.noise(0, now) * strength, 0) * CFrame.Angles(0, 0, math.noise(now, now) * strength * .06)
+end)
+
+function Juice.shake(strength: number, seconds: number) -- .3 for a hit, 1 for an explosion near you
+	power, length, stopAt = strength, seconds, os.clock() + seconds
+end
+
+function Juice.pop(object: GuiObject) -- a button or a number that just changed
+	local scale = object:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	scale.Scale, scale.Parent = 1.18, object
+	TweenService:Create(scale, TweenInfo.new(.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+function Juice.flash(model: Model, color: Color3?) -- hit
+	local light = Instance.new("Highlight")
+	light.FillColor, light.FillTransparency, light.OutlineTransparency = color or Color3.new(1, 1, 1), .15, 1
+	light.DepthMode = Enum.HighlightDepthMode.Occluded
+	light.Adornee, light.Parent = model, model
+	TweenService:Create(light, TweenInfo.new(.16), { FillTransparency = 1 }):Play()
+	Debris:AddItem(light, .2)
+end
+
+local function anchor(position: Vector3, seconds: number): Attachment
+	local spot = Instance.new("Attachment")
+	spot.Parent = workspace.Terrain
+	spot.WorldPosition = position
+	Debris:AddItem(spot, seconds)
+	return spot
+end
+
+function Juice.burst(position: Vector3, color: Color3, count: number?) -- coins, sparks, landing dust
+	local spray = Instance.new("ParticleEmitter")
+	spray.Enabled, spray.Color, spray.LightEmission = false, ColorSequence.new(color), .6
+	spray.Lifetime, spray.Speed, spray.Drag = NumberRange.new(.35, .7), NumberRange.new(10, 22), 4
+	spray.SpreadAngle, spray.Acceleration = Vector2.new(180, 180), Vector3.new(0, -40, 0)
+	spray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, .5), NumberSequenceKeypoint.new(1, 0) })
+	spray.Parent = anchor(position, 1.5)
+	spray:Emit(count or 16)
+end
+
+function Juice.number(position: Vector3, text: string, color: Color3) -- damage or +10 that floats up
+	local board = Instance.new("BillboardGui")
+	board.Size, board.AlwaysOnTop, board.LightInfluence = UDim2.fromScale(4, 1.6), true, 0
+	board.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 1, 0)
+	local label = Instance.new("TextLabel")
+	label.Size, label.BackgroundTransparency, label.TextScaled = UDim2.fromScale(1, 1), 1, true
+	label.Font, label.Text, label.TextColor3 = Enum.Font.BuilderSansExtraBold, text, color
+	local line = Instance.new("UIStroke")
+	line.Thickness, line.Parent = 2, label
+	label.Parent = board
+	board.Parent = anchor(position, .9)
+	TweenService:Create(board, TweenInfo.new(.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = board.StudsOffset + Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(label, TweenInfo.new(.3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, .5), { TextTransparency = 1 }):Play()
+	TweenService:Create(line, TweenInfo.new(.3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, .5), { Transparency = 1 }):Play()
+end
+
+function Juice.sound(id: number, volume: number?, spread: number?) -- never exactly the same twice
+	local sound = Instance.new("Sound")
+	sound.SoundId, sound.Volume = \`rbxassetid://{id}\`, volume or .5
+	sound.PlaybackSpeed = 1 + (math.random() - .5) * (spread or .15)
+	sound.Parent = SoundService
+	sound.Ended:Once(function()
+		sound:Destroy()
+	end)
+	sound:Play()
+end
+
+return Juice
+\`\`\``,
+
+  enemies: `# Monsters, enemies and waves
+
+- A model with a Humanoid, a HumanoidRootPart (its PrimaryPart) and the tag Enemy. Everything welded with WeldConstraints or Motor6Ds, only the root counts for moving, nothing anchored, CanCollide off for details. HipHeight fits the legs.
+- One script for all of them with a tag, not a script in each one.
+- A monster has something to learn: you can see it get ready (.3 to .6 seconds, a pose, a sound, glowing eyes), there is a moment to hit it, and a way to get away. Slower than the player, unless it can be tricked.
+- Kinds that need different answers: a slow strong one, a fast weak one, one that keeps away and throws, and a boss with 2 or 3 attacks that changes at half health.
+- Make it look like a character: big head or hands, a clear outline, glowing eyes, one colour nobody else has. Idle, walk, get ready, attack, hurt and die each need a move and a sound. Clients listen to the State attribute and play them.
+- Spawn at the edge or behind something, with a small effect, never right on top of a player. 20 to 30 alive at the same time is a good most.
+
+\`\`\`lua
+--!strict
+-- ServerScriptService.Enemies: every model with the tag Enemy hunts the players
+local CollectionService = game:GetService("CollectionService")
+local PathfindingService = game:GetService("PathfindingService")
+local Players = game:GetService("Players")
+
+local SEE, REACH, WINDUP, COOLDOWN = 70, 6, .4, 1.1 -- studs, studs, seconds, seconds
+
+local function flat(offset: Vector3): number
+	return Vector3.new(offset.X, 0, offset.Z).Magnitude
+end
+
+local function nearest(from: Vector3): Model?
+	local best: Model? = nil
+	local distance = SEE
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if character and humanoid and humanoid.Health > 0 then
+			local away = (character:GetPivot().Position - from).Magnitude
+			if away < distance then
+				best, distance = character, away
+			end
+		end
+	end
+	return best
+end
+
+local function step(enemy: Model, humanoid: Humanoid, goal: Vector3) -- one piece of the way, straight if nothing is in between
+	local from = enemy:GetPivot().Position
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { enemy }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = workspace:Raycast(from, goal - from, params)
+	local body = hit and hit.Instance:FindFirstAncestorOfClass("Model")
+	if not hit or body and body:FindFirstChildOfClass("Humanoid") then
+		humanoid:MoveTo(goal)
+		return
+	end
+	local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+	local worked = pcall(function()
+		path:ComputeAsync(from, goal)
+	end)
+	if not worked or path.Status ~= Enum.PathStatus.Success then
+		humanoid:MoveTo(goal)
+		return
+	end
+	for _, point in path:GetWaypoints() do
+		if flat(point.Position - from) > 4 then
+			if point.Action == Enum.PathWaypointAction.Jump then
+				humanoid.Jump = true
+			end
+			humanoid:MoveTo(point.Position)
+			return
+		end
+	end
+end
+
+local function hunt(enemy: Instance)
+	if not enemy:IsA("Model") then
+		return
+	end
+	local humanoid = enemy:WaitForChild("Humanoid", 5)
+	local root = enemy:WaitForChild("HumanoidRootPart", 5)
+	if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then
+		return
+	end
+	root:SetNetworkOwner(nil) -- the server moves it, so it doesn't stutter near players
+	local home = root.Position
+	humanoid.Died:Once(function()
+		enemy:SetAttribute("State", "Dead")
+		task.delay(3, enemy.Destroy, enemy)
+	end)
+	task.wait(math.random() * .3) -- so they don't all think in the same frame
+	while humanoid.Health > 0 and enemy.Parent do
+		local target = nearest(root.Position)
+		if not target then
+			enemy:SetAttribute("State", if flat(home - root.Position) > 5 then "Return" else "Idle")
+			step(enemy, humanoid, home)
+			task.wait(.5)
+		elseif (target:GetPivot().Position - root.Position).Magnitude <= REACH then
+			enemy:SetAttribute("State", "Attack") -- clients play the animation and the sound for this
+			humanoid:MoveTo(root.Position)
+			task.wait(WINDUP) -- the time to step away
+			local victim = target:FindFirstChildOfClass("Humanoid")
+			if victim and humanoid.Health > 0 and (target:GetPivot().Position - root.Position).Magnitude <= REACH + 1 then
+				victim:TakeDamage(enemy:GetAttribute("Damage") :: number? or 12)
+			end
+			enemy:SetAttribute("State", "Rest")
+			task.wait(COOLDOWN)
+		else
+			enemy:SetAttribute("State", "Chase")
+			step(enemy, humanoid, target:GetPivot().Position)
+			task.wait(.25)
+		end
+	end
+end
+
+CollectionService:GetInstanceAddedSignal("Enemy"):Connect(hunt)
+for _, enemy in CollectionService:GetTagged("Enemy") do
+	task.spawn(hunt, enemy)
+end
+\`\`\`
+Waves. It needs a model called Enemy in ServerStorage and a few invisible parts with the tag EnemySpawn:
+\`\`\`lua
+--!strict
+-- ServerScriptService.Waves: spawns stronger groups, waits until they are beaten, gives a break
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+
+local BREAK, LAST = 10, 10
+local kind = ServerStorage:WaitForChild("Enemy") :: Model
+
+local function spawnOne(wave: number, done: () -> ())
+	local spots = CollectionService:GetTagged("EnemySpawn")
+	local spot = spots[math.random(#spots)] :: BasePart
+	local enemy = kind:Clone()
+	local humanoid = enemy:FindFirstChildOfClass("Humanoid") :: Humanoid
+	humanoid.MaxHealth = 60 + wave * 15
+	humanoid.Health = humanoid.MaxHealth
+	humanoid.WalkSpeed = math.min(9 + wave * .5, 15) -- always slower than a player
+	enemy:SetAttribute("Damage", 8 + wave)
+	enemy:PivotTo(spot.CFrame * CFrame.new(math.random(-6, 6), 4, math.random(-6, 6)))
+	local counted = false
+	local function gone()
+		if not counted then
+			counted = true
+			done()
+		end
+	end
+	humanoid.Died:Once(gone)
+	enemy.Destroying:Once(gone) -- also when it falls out of the world
+	enemy.Parent = workspace
+	enemy:AddTag("Enemy")
+end
+
+while true do
+	while #Players:GetPlayers() == 0 do
+		task.wait(1)
+	end
+	for wave = 1, LAST do
+		for left = BREAK, 1, -1 do
+			workspace:SetAttribute("Status", \`Wave {wave} in {left}\`) -- the HUD shows this
+			task.wait(1)
+		end
+		local alive = 3 + wave * 2
+		for _ = 1, alive do
+			spawnOne(wave, function()
+				alive -= 1
+			end)
+			task.wait(.5)
+		end
+		repeat
+			workspace:SetAttribute("Status", \`Wave {wave}: {alive} left\`)
+			task.wait(.25)
+		until alive <= 0
+	end
+	workspace:SetAttribute("Status", "You made it!")
+	task.wait(12)
+end
+\`\`\`
+Test: stand still and get hit, walk away in time, hide behind a wall, die during a wave, beat a whole wave.`,
+
+  house: `# A whole building, start to finish
+
+A cottage with a room inside, 130 parts. Copy how it is built, not the same house again: change the shape, the sizes, the colours and what is inside.
+\`\`\`json
+{"name": "Cottage", "parts": [
+ {"name": "Stone Base", "size": [21, 1.2, 17], "position": [0, 0.6, 0], "color": "#7d7a74", "material": "Cobblestone"},
+ {"name": "Floor", "size": [18.4, 0.2, 14.4], "position": [0, 1.25, 0], "color": "#8a6142", "material": "WoodPlanks"},
+ {"name": "Wall Left Of Door", "size": [4.8, 10, 0.8], "position": [-7.6, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Wall Middle", "size": [3.6, 10, 0.8], "position": [1, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Wall Right", "size": [2.8, 10, 0.8], "position": [8.6, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Wall Above Door", "size": [4.4, 2, 0.8], "position": [-3, 10.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Wall Under Window", "size": [4.4, 3, 0.8], "position": [5, 2.7, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Wall Above Window", "size": [4.4, 2.6, 0.8], "position": [5, 9.9, -7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Side Wall", "size": [0.8, 10, 5], "position": [9.6, 6.2, -4.7], "color": "#e6d9bf", "material": "Concrete", "mirror": "xz"},
+ {"name": "Side Under Window", "size": [0.8, 3, 4.4], "position": [9.6, 2.7, 0], "color": "#e6d9bf", "material": "Concrete", "mirror": "x"},
+ {"name": "Side Above Window", "size": [0.8, 2.6, 4.4], "position": [9.6, 9.9, 0], "color": "#e6d9bf", "material": "Concrete", "mirror": "x"},
+ {"name": "Back Wall", "size": [20, 10, 0.8], "position": [0, 6.2, 7.6], "color": "#e6d9bf", "material": "Concrete"},
+ {"name": "Gable", "shape": "wedge", "size": [0.8, 6.71, 8], "position": [9.6, 15.15, -4], "color": "#e6d9bf", "material": "Concrete", "mirror": "xz"},
+ {"name": "Corner Post", "size": [1.1, 10.1, 1.1], "position": [9.7, 6.2, -7.7], "color": "#5b3d28", "material": "Wood", "mirror": "xz"},
+ {"name": "Long Beam", "size": [20.6, 0.8, 1.1], "position": [0, 11.5, -7.7], "color": "#5b3d28", "material": "Wood", "mirror": "z"},
+ {"name": "Side Beam", "size": [1.1, 0.8, 14.5], "position": [9.7, 11.5, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x"},
+ {"name": "Back Timber", "size": [0.6, 9.8, 0.3], "position": [-6, 6.2, 8.1], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 3, "step": [6, 0, 0]}},
+ {"name": "Ceiling", "size": [18.4, 0.3, 14.4], "position": [0, 11.3, 0], "color": "#8a6142", "material": "WoodPlanks"},
+ {"name": "Roof", "size": [23, 0.5, 12.4], "position": [0, 14.85, -4.75], "rotation": [-40, 0, 0], "color": "#5e2f27", "material": "Wood", "mirror": "z"},
+ {"name": "Shingles Dark", "size": [23.2, 0.3, 1.8], "position": [0, 11.97, -8.7], "rotation": [-35, 0, 0], "color": "#8a4436", "material": "Wood", "mirror": "z", "repeat": {"count": 4, "step": [0, 1.992, 2.374]}},
+ {"name": "Shingles Light", "size": [23.1, 0.3, 1.8], "position": [0, 12.966, -7.513], "rotation": [-35, 0, 0], "color": "#9d5342", "material": "Wood", "mirror": "z", "repeat": {"count": 4, "step": [0, 1.992, 2.374]}},
+ {"name": "Edge Board", "size": [0.4, 1.1, 12.7], "position": [11.7, 14.8, -4.75], "rotation": [-40, 0, 0], "color": "#5b3d28", "material": "Wood", "mirror": "xz"},
+ {"name": "Ridge", "size": [23.9, 0.7, 1.1], "position": [0, 19.2, 0], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Attic Frame", "size": [1.1, 2.6, 2.6], "position": [9.6, 14.4, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x"},
+ {"name": "Attic Glass", "size": [1.3, 1.9, 1.9], "position": [9.6, 14.4, 0], "color": "#ffd38a", "material": "Neon", "transparency": 0.15, "mirror": "x"},
+ {"name": "Chimney", "size": [2.4, 20.3, 2.4], "position": [6, 11.35, 4.6], "color": "#7d5a4c", "material": "Brick"},
+ {"name": "Chimney Cap", "size": [3, 0.5, 3], "position": [6, 21.6, 4.6], "color": "#5f5c57", "material": "Slate"},
+ {"name": "Chimney Pot", "shape": "cylinder", "size": [1, 0.8, 0.8], "position": [5.5, 22.3, 4.6], "rotation": [0, 0, 90], "color": "#a4573f", "material": "Brick", "repeat": {"count": 2, "step": [1, 0, 0]}},
+ {"name": "Door Post", "size": [0.5, 8.2, 1.2], "position": [-5.2, 5.3, -7.6], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [4.4, 0, 0]}},
+ {"name": "Door Top", "size": [5.3, 0.6, 1.3], "position": [-3, 9.4, -7.6], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Door Leaf", "group": "Door", "size": [3.9, 7.8, 0.3], "position": [-3, 5.15, -7.6], "color": "#3f6f6a", "material": "WoodPlanks"},
+ {"name": "Door Band", "group": "Door", "size": [3.7, 0.4, 0.42], "position": [-3, 3, -7.6], "color": "#2b2e33", "material": "Metal", "can_collide": false, "repeat": {"count": 2, "step": [0, 4.4, 0]}},
+ {"name": "Door Knob", "group": "Door", "shape": "ball", "size": [0.4, 0.4, 0.4], "position": [-1.5, 5, -7.85], "color": "#d9a441", "material": "Metal", "can_collide": false},
+ {"name": "Window Side", "size": [0.35, 4.6, 1.1], "position": [2.8, 6.4, -7.6], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [4.4, 0, 0]}},
+ {"name": "Window Top", "size": [5.1, 0.4, 1.2], "position": [5, 8.75, -7.6], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Window Sill", "size": [5.3, 0.35, 1.6], "position": [5, 4.1, -7.75], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Window Glass", "size": [4.1, 4.3, 0.2], "position": [5, 6.4, -7.5], "color": "#ffdf9e", "material": "Glass", "transparency": 0.35, "reflectance": 0.08},
+ {"name": "Window Bar", "size": [0.2, 4.4, 0.34], "position": [5, 6.4, -7.5], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Window Cross", "size": [4.2, 0.2, 0.32], "position": [5, 6.7, -7.5], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Shutter", "size": [1.35, 4.5, 0.25], "position": [1.95, 6.4, -8.1], "color": "#3f6f6a", "material": "WoodPlanks", "repeat": {"count": 2, "step": [6.1, 0, 0]}},
+ {"name": "Side Window Frame", "size": [1.1, 0.4, 5], "position": [9.6, 4.15, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x", "repeat": {"count": 2, "step": [0, 4.5, 0]}},
+ {"name": "Side Window Post", "size": [1.1, 4.2, 0.35], "position": [9.6, 6.4, -2.2], "color": "#5b3d28", "material": "Wood", "mirror": "x", "repeat": {"count": 3, "step": [0, 0, 2.2]}},
+ {"name": "Side Glass", "size": [0.2, 4.3, 4.3], "position": [9.6, 6.4, 0], "color": "#ffdf9e", "material": "Glass", "transparency": 0.35, "reflectance": 0.08, "mirror": "x"},
+ {"name": "Flower Box", "size": [4.6, 0.8, 0.9], "position": [5, 3.45, -8.5], "color": "#6d4a31", "material": "Wood"},
+ {"name": "Leaves", "shape": "ball", "size": [1.1, 0.9, 0.9], "position": [3.2, 4.1, -8.6], "color": "#5b8a45", "material": "Grass", "can_collide": false, "repeat": {"count": 5, "step": [0.9, 0, 0]}},
+ {"name": "Flower", "shape": "ball", "size": [0.42, 0.42, 0.42], "position": [3.4, 4.6, -8.85], "color": "#e2685a", "material": "SmoothPlastic", "can_collide": false, "repeat": {"count": 5, "step": [0.8, 0, 0.04]}},
+ {"name": "Porch Floor", "size": [7.4, 0.9, 4], "position": [-3, 0.45, -10.4], "color": "#8a6142", "material": "WoodPlanks"},
+ {"name": "Porch Step", "size": [5, 0.45, 1.5], "position": [-3, 0.225, -13.1], "color": "#7d7a74", "material": "Cobblestone"},
+ {"name": "Porch Post", "size": [0.5, 8.2, 0.5], "position": [-6.3, 5, -12], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [6.6, 0, 0]}},
+ {"name": "Porch Rail", "size": [0.3, 0.3, 3.3], "position": [-6.3, 4, -10.2], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [6.6, 0, 0]}},
+ {"name": "Porch Beam", "size": [7.8, 0.5, 0.5], "position": [-3, 8.95, -12], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Porch Roof", "size": [8.4, 0.4, 5.3], "position": [-3, 9.75, -10.5], "rotation": [-19, 0, 0], "color": "#8a4436", "material": "Wood"},
+ {"name": "Porch Lantern", "size": [0.5, 0.7, 0.5], "position": [0.9, 7.2, -8.35], "color": "#ffcf7a", "material": "Neon", "can_collide": false, "light": {"color": "#ffcf7a", "brightness": 1.4, "range": 16}},
+ {"name": "Lantern Bracket", "size": [0.7, 0.15, 0.9], "position": [0.9, 7.6, -8.3], "color": "#2b2e33", "material": "Metal", "can_collide": false},
+ {"name": "Lamp Chain", "size": [0.1, 2, 0.1], "position": [0, 10.2, 0], "color": "#2b2e33", "material": "Metal", "can_collide": false},
+ {"name": "Lamp", "shape": "ball", "size": [1.1, 1.1, 1.1], "position": [0, 8.9, 0], "color": "#ffd9a0", "material": "Neon", "can_collide": false, "light": {"color": "#ffd9a0", "brightness": 1.3, "range": 20}},
+ {"name": "Rug", "size": [7, 0.08, 5], "position": [0, 1.38, -1], "color": "#a4473c", "material": "Fabric", "can_collide": false},
+ {"name": "Table Top", "size": [4.4, 0.3, 2.8], "position": [5.6, 4.2, -3.6], "color": "#a87345", "material": "Wood"},
+ {"name": "Table Leg", "size": [0.5, 2.75, 2.2], "position": [4.1, 2.7, -3.6], "color": "#6d4a31", "material": "Wood", "repeat": {"count": 2, "step": [3, 0, 0]}},
+ {"name": "Stool", "shape": "cylinder", "size": [2, 1.5, 1.5], "position": [4.6, 2.35, -1.2], "rotation": [0, 0, 90], "color": "#6d4a31", "material": "Wood", "repeat": {"count": 2, "step": [2.2, 0, 0.2]}},
+ {"name": "Bed Frame", "size": [4.6, 1.3, 7.4], "position": [-6.7, 1.95, 3.2], "color": "#5b3d28", "material": "Wood"},
+ {"name": "Mattress", "size": [4.2, 0.7, 7], "position": [-6.7, 2.85, 3.2], "color": "#ece7dc", "material": "Fabric"},
+ {"name": "Blanket", "size": [4.4, 0.75, 4.4], "position": [-6.7, 2.92, 2], "color": "#3f6f6a", "material": "Fabric"},
+ {"name": "Pillow", "size": [3, 0.5, 1.4], "position": [-6.7, 3.4, 5.7], "rotation": [-8, 0, 0], "color": "#f2eee4", "material": "Fabric"},
+ {"name": "Hearth", "size": [3.6, 0.4, 2.2], "position": [6, 1.5, 2.6], "color": "#5f5c57", "material": "Slate"},
+ {"name": "Fire Hole", "size": [1.7, 1.9, 0.3], "position": [6, 2.6, 3.38], "color": "#1f1b19", "material": "Slate"},
+ {"name": "Fire", "shape": "ball", "size": [1, 1.1, 0.7], "position": [6, 2.2, 3.2], "color": "#ff8a3c", "material": "Neon", "can_collide": false, "light": {"color": "#ff9a4c", "brightness": 1.6, "range": 14}},
+ {"name": "Bush", "shape": "ball", "size": [3, 2.4, 2.6], "position": [10.6, 0.9, -9.4], "color": "#4f7a3d", "material": "Grass", "can_collide": false, "repeat": {"count": 2, "step": [-2, -0.2, -0.4]}}
+]}
+\`\`\`
+What makes it look good
+- A stone base that sticks out, and plants where the wall meets the ground.
+- Walls made of pieces around real openings, so you can look and walk in.
+- Dark timber on the corners and trims on every edge.
+- A roof in overlapping rows that hangs over the walls, with a board along the top.
+- Warm light behind the windows, and a room somebody lives in.
+Look at it from the front, the back, above and inside.`,
+
   models: String.raw`# Building good models from parts
 
 Plan first, in your head:
@@ -139,6 +558,8 @@ If the person changed something in Blender by hand, look first and keep it.`,
 
   maps: String.raw`# Maps and places
 
+Read the skill style too: it has palettes, how to fill a scene and how to judge it.
+
 Order: plan, ground, big landmarks, paths, buildings, medium props, small props, light, then a walk through it.
 - Plan on paper: a spawn with a clear view of the goal, one landmark you can see from everywhere, 3 to 5 areas that each have their own colour, and a path that loops. Players walk 16 studs a second: 5 to 10 seconds between things to do is good.
 - Size: lobby 150 to 250 studs across, a round map 200 to 400, open world in pieces with StreamingEnabled.
@@ -218,6 +639,8 @@ A house that looks good
 - Lights warm (#ffd9a0) inside, range 14 to 20.
 
 Obby: platforms 6 to 10 wide at the start and smaller later, checkpoints every 5 to 8 jumps, a new idea in every stage, one colour theme for each stage. Kill parts are Neon red and handled by one script with CollectionService tags.
+
+For a house or any building with a room inside, read the skill house too: a whole cottage to learn from.
 
 Anchor everything that stands still. One Model for each thing, named, with its pivot at the bottom middle. Then check_model and screen_capture with target from the outside, and from inside with camera_position and look_at.`,
 
@@ -309,9 +732,40 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 ` + '```' + String.raw`
 
-Before you say it works: playtest it, read the Output of Server and Client, and try the wrong way too (no money, pressing twice, dying in the middle).`,
+` + `More than two systems? Then use one starter script and a folder of modules, each with setup and start:
+\`\`\`lua
+--!strict
+-- ServerScriptService.Main: loads every module in ServerScriptService.Services, then starts them
+local services = {}
+for _, module in (script.Parent :: any).Services:GetChildren() do
+	if module:IsA("ModuleScript") then
+		services[module.Name] = (require :: any)(module)
+	end
+end
+for name, service in services do -- setup first: nothing may use another service yet
+	if service.setup then
+		service.setup(services)
+	end
+end
+for name, service in services do
+	if service.start then
+		task.spawn(service.start)
+	end
+end
+\`\`\`
+
+Script quality
+- Make RemoteEvents in Edit with edit_instances, in ReplicatedStorage.Remotes, so both sides can count on them.
+- Names say what a thing does. Functions under about 40 lines. No number without a name in the middle of the code. No copied blocks: make a function.
+- Think of two players at once, a player who leaves in the middle, a character that respawns, and an event that fires twice.
+- Return early when something is missing, and warn() with a clear text when it's a mistake in the game itself.
+- After writing, read it once more as a strict reviewer: can a cheater use it, can it be nil, does it ever stop, does it clean up?
+
+` + String.raw`Before you say it works: playtest it, read the Output of Server and Client, and try the wrong way too (no money, pressing twice, dying in the middle).`,
 
   combat: String.raw`# Fighting: swords, guns, abilities
+
+Monsters that hunt you and waves are in the skill enemies, hit effects in the skill feel.
 
 It has to feel good and be fair.
 - Client: press the button, play the animation, sound and a small camera kick right away. Send "I attacked" with a direction only.
@@ -363,8 +817,117 @@ Look at it with screen_record from the side and from the front before you say it
 - HUD: only what matters now. Coins top left, main action bottom middle, nothing where the thumbstick and jump button are on phones (bottom left and right).
 - Show change: count numbers up, let the coin icon jump, red flash when money is missing.
 - Icons: real images with rbxassetid, not emoji in text.
-- The client draws, the server decides. Listen to value changes, don't ask every frame.
-Check it with screen_capture in a playtest, once wide and once in a phone shape.`,
+- ` + `The client draws, the server decides. Listen to value changes, don't ask every frame.
+
+A HUD to start from, with coins, health and a status line. It uses the module from the guide feel. Change the colours to fit the game:
+\`\`\`lua
+--!strict
+-- StarterPlayerScripts.Hud: coins, health and what is going on, for every screen size
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Juice = require(ReplicatedStorage:WaitForChild("Juice")) :: any -- from the guide feel
+
+local PANEL, LINE, TEXT, ACCENT, RED = Color3.fromHex("#1b1e27"), Color3.fromHex("#363c4c"), Color3.fromHex("#f4f1ea"), Color3.fromHex("#ffc94d"), Color3.fromHex("#e8514a")
+local player = Players.LocalPlayer
+local scales: { UIScale } = {}
+
+local function make(class: string, values: { [string]: any }, parent: Instance?): any
+	local thing = Instance.new(class) :: any
+	for key, value in values do
+		thing[key] = value
+	end
+	thing.Parent = parent
+	return thing
+end
+local function panel(values: { [string]: any }, parent: Instance): Frame
+	local frame = make("Frame", values, parent)
+	frame.BackgroundColor3, frame.BorderSizePixel = PANEL, 0
+	make("UICorner", { CornerRadius = UDim.new(0, 12) }, frame)
+	make("UIStroke", { Color = LINE, Thickness = 2 }, frame)
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromHex("#c9ccd6")) }, frame)
+	table.insert(scales, make("UIScale", {}, frame))
+	return frame
+end
+local function words(values: { [string]: any }, parent: Instance): TextLabel
+	local label = make("TextLabel", { BackgroundTransparency = 1, Font = Enum.Font.BuilderSansBold, TextColor3 = TEXT, TextSize = 20, Size = UDim2.fromScale(1, 1) }, parent)
+	for key, value in values do
+		label[key] = value
+	end
+	return label
+end
+
+local screen = make("ScreenGui", { Name = "Hud", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets }, player:WaitForChild("PlayerGui"))
+local coinBox = panel({ Position = UDim2.fromOffset(16, 16), Size = UDim2.fromOffset(150, 46) }, screen)
+local coin = make("Frame", { BackgroundColor3 = ACCENT, Position = UDim2.new(0, 12, .5, 0), AnchorPoint = Vector2.new(0, .5), Size = UDim2.fromOffset(24, 24) }, coinBox)
+make("UICorner", { CornerRadius = UDim.new(1, 0) }, coin)
+make("UIStroke", { Color = Color3.fromHex("#b9791f"), Thickness = 2 }, coin)
+local coins = words({ Position = UDim2.fromOffset(46, 0), Size = UDim2.new(1, -56, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 24 }, coinBox)
+
+local bar = panel({ AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -22), Size = UDim2.fromOffset(300, 26) }, screen)
+local fill = make("Frame", { BackgroundColor3 = RED, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, bar)
+make("UICorner", { CornerRadius = UDim.new(0, 12) }, fill)
+local health = words({ TextSize = 16, ZIndex = 2 }, bar)
+
+local status = panel({ AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 16), Size = UDim2.fromOffset(0, 42), AutomaticSize = Enum.AutomaticSize.X }, screen)
+make("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18) }, status)
+local statusText = words({ Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X }, status)
+
+local function fit()
+	for _, scale in scales do
+		scale.Scale = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 800, .7, 1.5)
+	end
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+fit()
+
+local function showStatus()
+	local text = workspace:GetAttribute("Status")
+	status.Visible = type(text) == "string" and text ~= ""
+	statusText.Text = if type(text) == "string" then text else ""
+end
+workspace:GetAttributeChangedSignal("Status"):Connect(showStatus)
+showStatus()
+
+task.spawn(function()
+	local value = player:WaitForChild("leaderstats"):WaitForChild("Coins") :: IntValue
+	local shown = value.Value
+	coins.Text = tostring(shown)
+	value.Changed:Connect(function()
+		local from, to = shown, value.Value
+		shown = to
+		Juice.pop(coin)
+		for i = 1, 8 do -- counts up
+			if shown ~= to then
+				return
+			end
+			coins.Text = tostring(math.round(from + (to - from) * i / 8))
+			task.wait(.03)
+		end
+	end)
+end)
+
+local function follow(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local before = humanoid.Health
+	local function show()
+		local now = humanoid.Health
+		health.Text = \`{math.ceil(now)} / {humanoid.MaxHealth}\`
+		TweenService:Create(fill, TweenInfo.new(.2), { Size = UDim2.fromScale(math.clamp(now / humanoid.MaxHealth, 0, 1), 1) }):Play()
+		if now < before - 1 then
+			Juice.shake(.35, .25)
+		end
+		before = now
+	end
+	humanoid.HealthChanged:Connect(show)
+	show()
+end
+player.CharacterAdded:Connect(follow)
+if player.Character then
+	follow(player.Character)
+end
+\`\`\`
+` + String.raw`Check it with screen_capture in a playtest, once wide and once in a phone shape.`,
 
   playtesting: String.raw`# Testing the game
 
