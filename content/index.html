@@ -382,7 +382,9 @@ textarea::placeholder{color:#7b7f86}
 .cap10{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;line-height:16px;color:#81858c}
 .menu .cap10{padding:7px 10px 6px}.cap10.strip{padding:12px 18px 0}
 .near{display:flex;align-items:center;gap:9px;padding:11px 18px;border-bottom:1px solid #2d2e33;font-size:13.5px;line-height:18px;color:#9ca0a7;animation:near .3s cubic-bezier(.2,.8,.2,1)}.near[hidden]{display:none}.near .i{flex:none;width:16px;height:16px;color:#e0b252}.near span{flex:1;min-width:0;color:#ededed}.near time{flex:none;font-variant-numeric:tabular-nums}
-.near.hot{border-color:#f0524a40;background:linear-gradient(#f0524a1c,#f0524a0d);border-radius:28px 28px 0 0}.near.hot .i{color:#f0524a}.near.plain .i{color:#cbcfd6}@keyframes near{from{opacity:0;transform:translateY(6px)}}
+.limit{position:relative;z-index:1;width:min(calc(var(--cw,744px) + 24px),100% - 24px);margin:0 auto 10px;padding:16px;border-radius:20px;background:#191b1f;box-shadow:inset 0 1px #ffffff14,inset 0 0 0 1px #ffffff14;animation:near .3s cubic-bezier(.2,.8,.2,1)}.limit[hidden]{display:none}.limit header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px;padding:0 4px}.limit b{font-size:16px;font-weight:600;color:#fff}.limit time{color:#a3a7af;font-variant-numeric:tabular-nums}
+.limit .duo{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:14px}.limit .btn{height:42px;text-align:center}.limit .btn:disabled{opacity:1;background:#ffffff0d;color:#868a91}.reply p.halted{color:#92969d}.limit.nudge{animation:nudge .36s}@keyframes nudge{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}.reply .got2{margin:0;color:#c5c9d0}.reply .got2+ul{margin:6px 0 0;padding-left:20px;color:#c5c9d0}.reply ul+.halted{margin-top:12px}
+.near.plain .i{color:#cbcfd6}@keyframes near{from{opacity:0;transform:translateY(6px)}}
 .oops ul{margin:8px 0 0;padding-left:18px;color:#c5c9d0}.oops b{font-weight:400;color:#fff}.oops b+p,.oops ul+p{margin-top:6px}.oops p.when{color:#9ca0a7;font-variant-numeric:tabular-nums}.oops p{overflow-wrap:anywhere}
 .fcount{font-variant-numeric:tabular-nums;padding:0 7px;border-radius:8px;background:#2d2e33;color:#dcdcdc}.fcount.max{background:#ececec;color:#111}
 .menu button:disabled{opacity:.4;cursor:default;background:none}
@@ -718,6 +720,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
     <div class="panel">
     <main class="main">
       <div class="scroll" id="scroll"><div class="col" id="col"></div></div>
+      <section class="limit" id="limitBox" role="status" aria-label="Usage limit" hidden></section>
       <form class="composer" id="composer">
         <div class="near" id="nearBox" role="status" hidden></div>
         <div class="cap10 strip" id="filesTop" hidden><span>Limit 10 files each message</span><span class="fcount"></span></div>
@@ -1872,9 +1875,8 @@ function words(text) { // the model's text: paragraphs, lists, bold and code
   }).join('');
 }
 
-function pausedCard(b, r) { // paused at a limit. Everything built so far stays, and Continue picks it up again
-  const stop = b.code === 'stop', wait = blocked(), again = r.blocks.some(x => x.k === 'tool' || x.k === 'say');
-  return `<div class="oops" role="status"><b>${stop ? 'Usage limit reached — Hard Stop activated.' : b.code === 'final' ? 'Paused right before your limit' : 'Paused'}</b><p>${esc(stop ? HARD : b.text)}</p>${b.list ? `<ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${wait ? `<p class="when">Your ${esc(worst().name.toLowerCase())} resets ${resets(Date.parse(usage.resets))}</p>` : ''}<div class="duo">${wait ? '<button class="btn lit" data-act="plans">Get more usage</button>' : again ? '<button class="btn lit" data-say="Continue where you left off.">Continue</button>' : '<button class="btn lit" data-again>Try again</button>'}</div></div>`;
+function pausedEnd(b) { // how a reply ends at a limit: what got done, then one line. The buttons are in the box above the message box
+  return `${b.list ? `<p class="got2">Done so far:</p><ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<p class="halted">${b.code === 'small' ? esc(b.text) : 'Stopped at your limit. Your work is saved.'}</p>`;
 }
 const TK = s => `<svg class="tk" viewBox="0 0 20 20" role="img" aria-label="${{ done: 'Done', doing: 'Doing now', waiting: 'Waiting' }[s]}"><circle class="o" cx="10" cy="10" r="8"/><path class="c" d="m6.4 10.300 2.500 2.500 4.800-5.300"/><g class="d"><circle cx="6.600" cy="10" r="1.150"/><circle cx="10" cy="10" r="1.150"/><circle cx="13.400" cy="10" r="1.150"/></g></svg>`;
 function drawTasks(box, r, live) { // the AI's own task list. It stays at the end while it works, and above the last words when it is done
@@ -1920,7 +1922,7 @@ function drawLive(box) {
       const open = going && b.d == null; el.classList.toggle('going', open);
       setText(el.querySelector('.lb'), open ? 'Thinking…' : 'Thought for'); setText(el.querySelector('.nt'), open ? '' : took((b.d || 0) / 1000)); setText(el.lastElementChild, b.text.trim()); fold(el, open);
     } else if (b.k === 'tool') paintTool(el, later(b, i) ? { ...b, state: 'redo' } : b, i, going);
-    else el.innerHTML = b.act === 'limit' ? pausedCard(b, r) : `<div class="oops"><p>${esc(b.text)}</p><div class="duo">${b.act === 'plans' ? '<button class="btn lit" data-act="plans">See the plans</button>' : b.act === 'model' ? '<button class="btn lit" data-models>Pick a model</button><button class="btn" data-again>Try again</button>' : '<button class="btn" data-again>Try again</button>'}</div></div>`;
+    else el.innerHTML = b.act === 'limit' ? pausedEnd(b) : `<div class="oops"><p>${esc(b.text)}</p><div class="duo">${b.act === 'plans' ? '<button class="btn lit" data-act="plans">See the plans</button>' : b.act === 'model' ? '<button class="btn lit" data-models>Pick a model</button><button class="btn" data-again>Try again</button>' : '<button class="btn" data-again>Try again</button>'}</div></div>`;
   });
   const status = live && !asking(r) && !(now?.k === 'think' && now.d == null);
   if (status && !box.live) { box.insertAdjacentHTML('beforeend', `<div class="think" role="status">${TRI}<span class="glow"></span><small aria-hidden="true"></small></div>`); box.live = box.lastElementChild; }
@@ -2199,7 +2201,7 @@ function openChat(id) {
 function syncInput() {
   const t = $('input'); t.style.height = '56px'; t.style.height = Math.min(200, Math.max(56, t.scrollHeight)) + 'px';
   const empty = !t.value.trim() && !files().length, stop = empty && busy(active) && !waiting(active), label = stop ? 'Stop' : 'Send';
-  $('send').disabled = empty && !stop; $('send').classList.toggle('stopping', stop); $('send').title = label; $('send').ariaLabel = label;
+  $('send').disabled = empty && !stop; $('send').classList.toggle('stopping', stop); $('send').title = label; $('send').ariaLabel = label; drawLimit();
 }
 function newChat() {
   let id = recents.find(k => chats[k].fresh); // reuse an untouched new chat
@@ -2417,15 +2419,13 @@ function setUsage(u) {
 }
 const NEAR = { // title and text for each stage
   finish: l => [`${usedOf(l)}% of your ${l.name.toLowerCase()} is used`, `Roshift finishes what it’s doing and starts nothing extra.`],
-  final: l => [`Hard stop is close: ${usedOf(l)}% used`, `New requests are paused until your ${l.name.toLowerCase()} resets.`],
-  stop: () => ['Usage limit reached — Hard Stop activated', HARD],
+  final: l => reached(l), stop: l => reached(l),
 };
-const HARD = 'You’ve reached your spending limit for this period. New AI operations have been paused to prevent additional charges. Your existing work has been preserved. Your usage will become available again when this limit resets.';
+const reached = l => [`${l.name} reached`, `Resets ${resets(Date.parse(usage.resets))}. Your work is saved.`];
 function showUsage() {
-  renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0, l = worst(); box.hidden = !s || s === 'ok' || extra && s === 'finish'; box.classList.toggle('hot', !extra && (s === 'final' || s === 'stop'));
+  renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0, l = worst(); box.hidden = !s || s === 'ok' || blocked() || extra && s === 'finish'; drawLimit();
   box.classList.toggle('plain', extra); const name = l.name.toLowerCase(), part = `${usedOf(l)}% of your ${name} is used`;
-  if (!box.hidden) box.innerHTML = extra ? `${icon('gauge')}<span>Your ${name} is used up. You’re on your bought usage now</span><time>${usd(usage.extra.left)} left</time>` : `${icon('octagon-pause')}<span>${s === 'stop' ? `Hard stop. Your ${name} is used up` : s === 'final' ? `Hard stop is close. ${part}` : `${part}. Finishing up`}</span><time>Resets ${resets(Date.parse(usage.resets || 0) || l.ends)}</time>`;
-  const last = $('col').querySelector('.reply:last-child'); if (last?.msg?.reply?.live && last.msg.reply.blocks.some(b => b.act === 'limit')) { last.parts.forEach(x => { x.sig = ''; }); drawLive(last); } // the Continue button shows up when there is room again
+  if (!box.hidden) box.innerHTML = extra ? `${icon('gauge')}<span>Your ${name} is used up. You’re on your bought usage now</span><time>${usd(usage.extra.left)} left</time>` : `${icon('octagon-pause')}<span>${part}. Finishing up</span><time>Resets ${resets(Date.parse(usage.resets || 0) || l.ends)}</time>`;
   if ($('settings').open && section === 'usage' && !$('spane').contains(document.activeElement?.closest('input,form'))) { const at = $('spane').scrollTop; showSection('usage'); $('spane').scrollTop = at; }
 }
 let usageAt = 0, usageAsk = null; function askUsage(soon) { // asks the server, at most every few seconds
@@ -2439,9 +2439,16 @@ setInterval(() => { // when a limit resets, the server says what is true now
   if (!session.in || document.hidden) return; if (limits.some(l => l.ends && l.ends <= nowThere()) ? Date.now() - usageAt > 4000 : Date.now() - usageAt > 60000) askUsage(true);
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) askUsage(); });
-function hardStop() { // you tried to send something while everything is paused
-  const [title, text] = NEAR[usage.stage](worst()); $('downT').textContent = title;
-  $('downBody').innerHTML = `<p>${esc(text)}</p><p>Your ${esc(worst().name.toLowerCase())} resets ${resets(Date.parse(usage.resets))}.</p><div class="ask"><button class="btn" data-hide="down">OK</button><button class="btn lit" data-act="plans">Get more usage</button></div>`; $('down').showModal();
+const pausedHere = () => { const r = lastMsg(active)?.reply; return r?.live && r.end && r.blocks.at(-1)?.act === 'limit' ? r : null; };
+function drawLimit() { // the box above the message box: which limit, when it resets, Continue and Buy usage
+  const box = $('limitBox'), wait = blocked(), r = pausedHere(); box.hidden = !wait && !r; if (box.hidden) return void (box.sig = box.innerHTML = '');
+  const small = !wait && r.blocks.at(-1).code === 'small' && !(usage?.extra.left > 0) && limits[0].ends && r.end + skew >= limits[0].ends - 18e6; // still the same 5 hours
+  const at = wait ? Date.parse(usage.resets) : small ? limits[0].ends : 0, go = r && r.blocks.some(x => x.k === 'tool' || x.k === 'say') ? 'data-say="Continue where you left off."' : 'data-retry';
+  const html = `<header><b>${wait ? `${esc(worst().name)} reached` : small ? 'Not enough usage left for this step' : 'You have usage again'}</b>${at ? `<time>Resets ${resets(at)}</time>` : ''}</header><div class="duo">${r ? `<button type="button" class="btn${wait ? '' : ' lit'}" ${go}${wait ? ` disabled title="Ready ${resets(at)}, or when you buy usage"` : ''}>Continue</button>` : ''}${wait || small ? `<button type="button" class="btn${wait ? ' lit' : ''}" data-act="buy">Buy usage</button>` : ''}</div>`;
+  if (box.sig !== html) box.innerHTML = box.sig = html;
+}
+function hardStop() { // you tried to send something at a limit. Your words stay in the message box
+  drawLimit(); const box = $('limitBox'); box.classList.remove('nudge'); void box.offsetWidth; box.classList.add('nudge');
 }
 const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 function renderBought() { // the circle in the input box: full means all of it is left. Set account.bought.used to what the AI has cost so far
@@ -2735,7 +2742,7 @@ $('spane').addEventListener('submit', e => {
   if (e.target.id !== 'buy') return;
   e.preventDefault(); const dollars = drawBuy(); if (dollars) buyMore(dollars);
 });
-const settingsLinks = { settings: 'account', plans: 'billing', usagepage: 'usage' };
+const settingsLinks = { settings: 'account', plans: 'billing', buy: 'billing', usagepage: 'usage' };
 const field = (label, about, control, tag = 'div') => `<${tag} class="set" data-label="${esc(label)}"><span>${label}${about ? `<small>${about}</small>` : ''}</span>${control}</${tag}>`;
 const toggle = (key, label, about = '') => field(label, about, `<input type="checkbox" role="switch" data-pref="${key}" ${key === 'enter' ? 'id="setEnter"' : ''} ${prefs[key] ? 'checked' : ''}>`, 'label');
 const segment = (key, label, about, options) => field(label, about, `<div class="seg" role="radiogroup" aria-label="${label}">${options.map(o => `<button type="button" role="radio" aria-checked="${prefs[key] === o}" data-seg="${key}" data-val="${o}">${o}</button>`).join('')}</div>`);
@@ -3087,7 +3094,7 @@ document.addEventListener('click', e => {
   else if ('ask' in d) answer(d.ask);
   else if ('link' in d) linkStudio();
   else if ('unplug' in d) server('disconnect').catch(() => {});
-  else if (d.act in settingsLinks) { setPop(null); $('down').close(); openSettings(settingsLinks[d.act]); }
+  else if (d.act in settingsLinks) { setPop(null); $('down').close(); openSettings(settingsLinks[d.act]); if (d.act === 'buy') $('buy')?.scrollIntoView({ block: 'center' }); }
   else if (d.act) { setPop(null); $(d.act).showModal(); }
   else if (d.section) showSection(d.section, d.find);
   else if (d.seg) { prefs[d.seg] = d.val; applyPrefs(); showSection(section); $('spane').querySelector(`[data-seg="${d.seg}"][data-val="${d.val}"]`).focus(); }
@@ -3102,6 +3109,7 @@ document.addEventListener('click', e => {
   else if ('models' in d) setPop('model');
   else if (d.allow) allowLive(b);
   else if ('again' in d) tryAgain(b);
+  else if ('retry' in d) tryAgain([...$('col').querySelectorAll('.reply')].at(-1));
   else if (d.pic) openPic(d.pic, b.firstChild.alt);
   else if ('fold' in d) { const open = b.getAttribute('aria-expanded') === 'true'; b.setAttribute('aria-expanded', !open); b.nextElementSibling.hidden = open; b.touched = true; if (b.show != null && !open) { const p = b.nextElementSibling.querySelector('pre'), l = p.querySelectorAll('.ln')[b.show]; p.scrollTop = l && b.show > 6 ? l.offsetTop - 40 : 0; b.show = null; } wake(); }
   else if (d.opt) quizPick(b);
