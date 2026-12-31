@@ -41,6 +41,7 @@ function folders() { // Blender's folder for your own things. It has one folder 
 const startup = folder => path.join(folder, 'scripts', 'startup', 'roshift_link.py');
 function put(file) { const now = fs.readFileSync(FROM); try { if (fs.readFileSync(file).equals(now)) return; } catch {} fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, now); }
 
+const remove = () => { for (const f of folders()) fs.rmSync(startup(f), { force: true }); }; // when Roshift is deleted
 module.exports = ({ port, hold, tell, send }) => {
   let conf = {}; try { conf = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); } catch {}
   if (typeof conf.key !== 'string' || conf.key.length < 40) conf = { key: crypto.randomBytes(32).toString('hex'), on: false };
@@ -104,6 +105,6 @@ module.exports = ({ port, hold, tell, send }) => {
     for (const f of folders()) try { fs.rmSync(startup(f), { force: true }); } catch {} tell(); return state();
   }
   const state = () => ({ blender: connected(), blenderVersion: connected() ? peer().info.version : '' });
-  return { hear, use, connect, disconnect, state, connected };
+  return { hear, use, connect, disconnect, state, connected, remove };
 };
 module.exports.find = find;

@@ -1,9 +1,10 @@
 # Every push to main builds the Mac and Windows apps, tries them on a real Mac and a real Windows computer, and publishes them.
 # Installed apps then update by themselves, and the website's download buttons give out the new version.
 name: Release
+# A branch that starts with try/ is built and tried the same way, but nothing is published.
 on:
   push:
-    branches: [main]
+    branches: [main, 'try/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Mac, os: macos-26-intel, args: --mac } # the app is for both kinds of Mac; GitHub's Apple chip Macs are often all busy
+          - { name: Mac, os: macos-26-intel, args: --mac } # builds the Apple chip app and the Intel app, and tries the Intel one here. The Apple chip one is tried at the end
           - { name: Windows, os: windows-latest, args: --win }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -27,15 +28,18 @@ jobs:
       - run: node test/knowledge.test.js && node test/brain.test.js
       - run: node build/pack.js 1.1.${{ github.run_number }}
       - run: npx electron-builder ${{ matrix.args }} --publish never
+      - if: matrix.name == 'Mac'
+        run: cd dist && mv Roshift-Mac-arm64.dmg Roshift-Mac.dmg && mv Roshift-Mac-x64.dmg Roshift-Mac-Intel.dmg && ls -la *.dmg
       - name: Install and try it (Mac)
         if: matrix.name == 'Mac'
         run: |
           # The same as the Terminal command people are given, run by zsh as on their Mac. Only the address differs.
-          URL="file://$PWD/dist/Roshift-Mac.dmg" zsh -c '(cd "$(mktemp -d)" && curl -fL# -o Roshift.dmg "$URL" && hdiutil attach Roshift.dmg -nobrowse -quiet -mountpoint "$PWD/disk" && ditto disk/Roshift.app /Applications/Roshift.app && hdiutil detach "$PWD/disk" -quiet && rm Roshift.dmg && open /Applications/Roshift.app)'
+          URL="file://$PWD/dist/Roshift-Mac-Intel.dmg" zsh -c '(cd "$(mktemp -d)" && curl -fL# -o Roshift.dmg "$URL" && hdiutil attach Roshift.dmg -nobrowse -quiet -mountpoint "$PWD/disk" && ditto disk/Roshift.app /Applications/Roshift.app && hdiutil detach "$PWD/disk" -quiet && rm Roshift.dmg && open /Applications/Roshift.app)'
           sleep 8; pgrep -f /Applications/Roshift.app/Contents/MacOS/Roshift
           pkill -f /Applications/Roshift.app; sleep 3
           codesign --verify --deep --strict --verbose=2 /Applications/Roshift.app
-          lipo -archs /Applications/Roshift.app/Contents/MacOS/Roshift | tee /dev/stderr | grep x86_64 | grep -q arm64
+          [ "$(lipo -archs /Applications/Roshift.app/Contents/MacOS/Roshift)" = x86_64 ]; du -sm /Applications/Roshift.app
+          hdiutil attach dist/Roshift-Mac.dmg -nobrowse -quiet -mountpoint /tmp/apple; codesign --verify --deep --strict --verbose=2 /tmp/apple/Roshift.app; [ "$(lipo -archs /tmp/apple/Roshift.app/Contents/MacOS/Roshift)" = arm64 ]; du -sm /tmp/apple/Roshift.app; hdiutil detach /tmp/apple -quiet
           node test/smoke.js /Applications/Roshift.app/Contents/MacOS/Roshift
       - name: Install and try it (Windows)
         if: matrix.name == 'Windows'
@@ -59,29 +63,36 @@ jobs:
           name: app-${{ matrix.name }}
           path: |
             dist/Roshift-Mac.dmg
+            dist/Roshift-Mac-Intel.dmg
             dist/Roshift-Windows.exe
             out/update.json
             out/roshift-content-*.gz
   release:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: v1.1.${{ github.run_number }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: app-*, path: got }
       - name: Publish
         run: |
           mkdir up
-          cp got/app-Mac/dist/Roshift-Mac.dmg got/app-Windows/dist/Roshift-Windows.exe up/
+          cp got/app-Mac/dist/Roshift-Mac*.dmg got/app-Windows/dist/Roshift-Windows.exe up/
           cp got/app-Mac/out/update.json got/app-Mac/out/roshift-content-*.gz up/
+          node build/apps.js up
           ls -la up
-          gh release create "$TAG" up/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Roshift ${TAG#v}" --notes "Download **Roshift-Mac.dmg** for Mac or **Roshift-Windows.exe** for Windows. If you already have Roshift, it updates by itself." --latest
-  apple-chip: # after publishing, so a long wait for an Apple chip Mac doesn't hold up a release
-    needs: release
-    runs-on: macos-latest
-    timeout-minutes: 15
+          gh release create "$TAG" up/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Roshift ${TAG#v}" --notes "**Roshift-Mac.dmg** is for a Mac with an Apple chip (M1 or newer), **Roshift-Mac-Intel.dmg** for a Mac with an Intel chip, **Roshift-Windows.exe** for Windows. If you already have Roshift, it updates by itself." --latest
+  apple-chip: # on its own, so a long wait for an Apple chip Mac doesn't hold up a release
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, macos-15, macos-14] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -8,4 +8,5 @@ exports.add = () => { // false: this computer has no known Roblox folder, or it 
   if (!ROBLOX) return { added: false };
   try { put(); return { added: true }; } catch { return { added: false }; }
 };
+exports.remove = () => { if (TO) fs.rmSync(TO, { force: true }); }; // when Roshift is deleted
 exports.refresh = () => { try { if (TO && fs.existsSync(TO) && !fs.readFileSync(TO).equals(fs.readFileSync(FROM))) { put(); return true; } } catch {} return false; }; // only if it was added before

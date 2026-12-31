@@ -38,7 +38,10 @@
       "target": [
         {
           "target": "dmg",
-          "arch": "universal"
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         }
       ],
       "category": "public.app-category.developer-tools",
@@ -49,10 +52,13 @@
       "darkModeSupport": true,
       "extendInfo": {
         "NSDocumentsFolderUsageDescription": "Roshift puts its plugin in Roblox Studio's plugins folder."
-      }
+      },
+      "electronLanguages": [
+        "en"
+      ]
     },
     "dmg": {
-      "artifactName": "Roshift-Mac.dmg",
+      "artifactName": "Roshift-Mac-${arch}.dmg",
       "title": "Roshift",
       "sign": false,
       "contents": [
@@ -76,7 +82,10 @@
           "arch": "x64"
         }
       ],
-      "icon": "build/icon-win.png"
+      "icon": "build/icon-win.png",
+      "electronLanguages": [
+        "en-US"
+      ]
     },
     "nsis": {
       "artifactName": "Roshift-Windows.exe",
@@ -89,6 +98,7 @@
     "linux": {
       "target": "dir",
       "icon": "build/icon-win.png"
-    }
+    },
+    "afterPack": "build/slim.js"
   }
 }

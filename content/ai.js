@@ -354,5 +354,5 @@ module.exports = function setup({ use, brain, check, tools, state, media, frames
       set(run, c.i, { state: 'bad', note: short(e.message, 200) }); return reply('Error: ' + e.message + await brain.after(run, c.name, c.args, null, e.message).catch(() => ''));
     }
   }
-  return { start, stop, answer, watch, stopAll: () => { for (const r of runs.values()) if (!r.end) stop(r.id); } };
+  return { start, stop, answer, watch, working: () => [...runs.values()].filter(r => !r.end).length, stopAll: () => { for (const r of runs.values()) if (!r.end) stop(r.id); } };
 };

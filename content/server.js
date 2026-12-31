@@ -265,6 +265,13 @@ const file = (res, name, type, more) => fs.readFile(path.join(__dirname, name), 
 const BLENDER = require('./blender.js')({ port: PORT, hold: HOLD, tell: () => tell(), send });
 const CONNECT = require('./connect.js')({ changed: () => tell(), blob, keep, studio: (name, args, seconds) => ask('Edit', name, args, seconds), download: link => process.env.ROSHIFT_FIGMA ? fetch(link).then(async r => Buffer.from(await r.arrayBuffer())) : download(link, 30 * MB) }); // that address is only changed by tests
 const app = process.parentPort; // there when the Roshift app started this
+app?.on('message', ({ data: m }) => {
+  if (m.working) app.postMessage({ working: AI.working() });
+  if (m.leave) { // Roshift is being deleted: what it put in Studio and Blender goes too, and with all: your sign-in, connected services and sounds
+    AI.stopAll(); for (const f of [() => require('./studio.js').remove(), () => BLENDER.remove(), () => m.leave.all && fs.rmSync(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), { recursive: true, force: true })]) try { f(); } catch (e) { console.error('Deleting: ' + e.message); }
+    app.postMessage({ left: true });
+  }
+});
 const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, what => { if (what) { paid = { at: Date.now(), what }; tell(); } app?.postMessage({ arrived: true }); });
 const server = http.createServer(async (req, res) => {
   let at; try { at = new URL(req.url, 'http://localhost').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }
