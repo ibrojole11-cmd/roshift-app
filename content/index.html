@@ -183,7 +183,7 @@ svg{display:block;flex:none}
 .wave{flex:1;min-width:0;height:36px;display:flex;align-items:center;gap:2px;cursor:pointer;touch-action:none;border-radius:6px}.wave i{flex:1;min-width:1px;max-width:4px;height:100%;border-radius:2px;background:#ffffff3d;transform:scaleY(var(--h,.08));transition:transform .45s cubic-bezier(.2,.8,.3,1),background .12s}.wave i.d{background:#fff}.wave{justify-content:space-between}.tune .len{flex:none;min-width:31px;text-align:right;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .tune.making .go{background:#ffffff14;cursor:default}.tune.making .wave{cursor:default}.tune.making .wave i{animation:hum 1.3s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-.17s)}@keyframes hum{from{transform:scaleY(.1)}to{transform:scaleY(.62)}}.tune.gone .go,.tune.gone .wave{opacity:.35;pointer-events:none}
 .oops{padding:14px 16px;border:1px solid #2d2e33;border-radius:16px;background:#17181d}.oops .duo{margin-top:12px;flex-wrap:wrap}.reply:has(~.sent) .oops .duo{display:none}a.btn{display:inline-grid;place-items:center;text-decoration:none}
-.mfoot .paid{font-size:12px;color:#868a91;margin-left:5px}
+
 #keyForm p{margin:0;font-size:14px;line-height:20px;color:#afb3ba}#keyForm a{color:#fff;text-underline-offset:3px}#keyForm label{display:block;margin:16px 0 7px;font-size:13.5px;color:#d2d6dd}
 #keyIn{width:100%;height:42px;padding:0 13px;border:1px solid #37383d;border-radius:11px;background:#0f1015;color:#fff;font:inherit;outline:0}#keyIn:focus{border-color:#868a91}#keyForm #keyWhy{margin-top:9px;color:#ff8a83}
 #keyForm .gbtn{margin:16px 0 10px;height:42px}#keyForm .gbtn:disabled{background:#28292e;color:#898d94;cursor:default}#keyForm .safe{font-size:13px;line-height:18px;color:#8b8f96}
@@ -608,7 +608,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 #boughtBox[hidden]{display:none}.coin{animation:coinin .45s cubic-bezier(.3,1.5,.5,1)}@keyframes coinin{from{opacity:0;transform:scale(.4)}}
 .coin{width:32px;padding:0!important;justify-content:center}.coin circle+circle{transition:stroke-dasharray .7s cubic-bezier(.2,.8,.2,1)}
 .menu.bcard{left:0;right:auto;width:264px;padding:14px 15px 9px;animation:cardup .16s ease-out}@keyframes cardup{from{opacity:0;transform:translateY(5px)}}
-.bcard .r1,.bcard .r2{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}.bcard .r1{font-size:13px;color:#f2f2f2}.bcard .r2{flex-wrap:wrap;gap:1px 12px;white-space:nowrap;margin-top:9px;font-size:12px;color:var(--muted)}.bcard .r2 b{font-weight:400;color:var(--text)}.bcard .meter{margin-top:10px}.bcard .meter i{transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.bcard .r1,.bcard .r2{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}.bcard .r1{font-size:13px;color:#f2f2f2}.bcard .r2{flex-wrap:wrap;gap:1px 12px;white-space:nowrap;margin-top:9px;font-size:12px;color:var(--muted)}.bcard .r2 b{font-weight:400;color:var(--text)}.bcard .meter{margin-top:10px}.bcard .meter i{transition:width .7s cubic-bezier(.2,.8,.2,1)}:is(#settings,.usage,.bcard) .got .meter i{background:linear-gradient(90deg,#22b866,#4be38f)}:is(#settings,.usage,.bcard) .got .meter{background:#35d07f2b}.ring.got circle+circle{stroke:#35d07f}
 .bcard .go3{display:flex;align-items:center;justify-content:space-between;width:calc(100% + 14px);height:32px;margin:11px -7px 0;padding:0 7px;border-radius:9px;font-size:12px;color:#cbcfd6}.bcard .go3:hover{background:#28292e;color:#fff}.menu.bcard .go3 .i{width:13px;height:13px;opacity:1;visibility:visible;color:inherit}
 @media (max-width:520px){#permName,#mEffort{display:none}.tool{padding:0 8px}.bar{padding:8px 8px 9px}.perm .chev{display:none}.perm{width:32px;justify-content:center}
   .dd{position:static}.menu{right:8px}.menu.perms,.menu.up{left:8px;right:auto}.menu.models{width:auto;left:8px}}
@@ -1862,7 +1862,6 @@ const toolWords = b => { const [doing, done, img] = liveTools[b.tool] || [b.tool
 const hasCode = b => ['multi_edit', 'execute_luau', 'run_blender'].includes(b.tool);
 const asking = r => !r.end && r.blocks.some(b => b.state === 'wait');
 const working = b => ['write', 'ready', 'wait', 'run'].includes(b.state);
-const price = n => n >= .01 ? '$' + n.toFixed(2) : 'under $0.01';
 
 const inline = s => esc(s).replace(/`([^`\n]+)`/g, '<code class="ic">$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 function words(text) { // the model's text: paragraphs, lists, bold and code
@@ -1943,7 +1942,7 @@ function drawLive(box) {
   if (!live && !box.shut) {
     box.shut = true; box.classList.add('shut'); const t = took((r.end - r.at) / 1000);
     if (r.stopped) box.insertAdjacentHTML('beforeend', `<p class="halted lvend">Stopped after ${t}</p>`);
-    box.insertAdjacentHTML('beforeend', `<div class="mfoot lvend">${replyText(box.msg) ? `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>` : ''}<time data-at="${r.end}" title="Took ${t}">${ago(r.end)}</time>${r.cost ? `<span class="paid" title="What this reply took from your limits">· ${price(r.cost)}</span>` : ''}</div>`);
+    box.insertAdjacentHTML('beforeend', `<div class="mfoot lvend">${replyText(box.msg) ? `<button class="ib" data-copy aria-label="Copy reply" title="Copy">${icon('copy')}</button>` : ''}<time data-at="${r.end}" title="Took ${t}">${ago(r.end)}</time></div>`);
     if (r.deal && account.known && nextUp()) box.insertAdjacentHTML('beforeend', dealCard());
   }
 }
@@ -2455,10 +2454,12 @@ const boost = () => ROLLS && nextRoll() > Date.now() ? sides[account.roll.side] 
 const usedOf = l => Math.min(100, Math.floor(l.used)), shownOf = l => l.used > 0 && l.used < 1 ? '<1' : usedOf(l);
 const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 1e-6) / 100).toFixed(2), nowThere = () => Date.now() + skew; // always the server's time
 const resets = at => { const d = new Date(at), far = at - nowThere(), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return far < 864e5 ? `at ${time}` : `${d.toLocaleDateString('en-US', far < 5184e5 ? { weekday: 'long' } : { month: 'short', day: 'numeric' })} at ${time}`; }; // "at 6:20 PM", in your own time zone
-const shown = () => usage?.which === 'month' && usage.stage !== 'ok' ? every : limits;
-const resetLine = l => l.id === 'five' && usedOf(limits[1]) >= 100 && !(usage?.extra.left > 0) ? `Back when your week resets` : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
-const limitBars = () => shown().map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
-const bigLimits = () => `<div class="card dlim">${shown().map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n"><b>${shownOf(l)}%</b>used</p><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div><p class="rs">${resetLine(l)}</p></div>`; }).join('')}</div>`; // the same as on the website
+const boughtOf = () => { const { total, used } = account.bought, x = usage?.extra; return !total ? 0 : x?.percent ?? Math.min(100, used / total * 100); }; // 0 when you just bought, 100 when it's all used
+const shown = () => usage?.which === 'month' && usage.stage !== 'ok' && !(usage.extra.left > 0) ? every : account.bought.total > 0 ? [...limits, { id: 'bought', name: 'Bought usage', used: boughtOf() }] : limits;
+const shade = l => l.id === 'bought' ? 'got' : high(usedOf(l)); // bought usage is always green
+const resetLine = l => l.id === 'bought' ? leftNow() > 0 ? `${usd(leftNow())} left` : 'All used' : l.id === 'five' && usedOf(limits[1]) >= 100 && !(usage?.extra.left > 0) ? `Back when your week resets` : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
+const limitBars = () => shown().map(l => { const n = usedOf(l); return `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
+const bigLimits = () => `<div class="card dlim">${shown().map(l => { const n = usedOf(l); return `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n"><b>${shownOf(l)}%</b>used</p><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div><p class="rs">${resetLine(l)}</p></div>`; }).join('')}</div>`; // the same as on the website
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
 const worst = () => every.find(l => l.id === usage?.which) || limits[0];
 const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
@@ -2502,19 +2503,19 @@ function hardStop() { // you tried to send something at a limit. Your words stay
   drawLimit(); const box = $('limitBox'); box.classList.remove('nudge'); void box.offsetWidth; box.classList.add('nudge');
 }
 const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-function renderBought() { // the circle in the input box: full means all of it is left. Set account.bought.used to what the AI has cost so far
-  const { total, used } = account.bought, left = Math.max(0, total - used), n = left ? Math.max(1, Math.round(left / total * 100)) : 0, c = 2 * Math.PI * 7, low = total ? high(100 - n) : '';
+function renderBought() { // the circle in the input box: it fills up as you use what you bought
+  const { total } = account.bought, left = leftNow(), l = { used: boughtOf() }, n = usedOf(l), c = 2 * Math.PI * 7;
   $('boughtBox').hidden = !total; // only there once something has been bought
-  $('bought').setAttribute('aria-label', total ? `Bought usage: ${n}% left, ${money(left)} of ${money(total)}` : 'Bought usage: none yet');
+  $('bought').setAttribute('aria-label', total ? `Bought usage: ${n}% used, ${usd(left)} left` : 'Bought usage: none yet');
   if (!$('bought').firstChild) $('bought').innerHTML = `<svg class="ring" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="7" stroke-dasharray="0 ${c}"/></svg>`;
-  $('bought').firstChild.setAttribute('class', 'ring ' + low); const arc = $('bought').querySelector('circle+circle'); arc.style.strokeDasharray = `${c * n / 100} ${c}`; arc.style.visibility = n ? '' : 'hidden';
-  $('bcard').innerHTML = `<div class="r1"><span>Bought usage</span><span>${n}%</span></div><div class="${low}"><div class="meter" role="progressbar" aria-label="Bought usage left" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>
-    <div class="r2">${total ? `<span>${money(used)} / ${money(total)} API cost</span><b>${money(left)} left</b>` : '<span>You haven’t bought any yet</span>'}</div><button type="button" class="go3" data-act="plans">Get more usage ${icon('arrow-right')}</button>`;
+  $('bought').firstChild.setAttribute('class', 'ring got'); const arc = $('bought').querySelector('circle+circle'); arc.style.strokeDasharray = `${c * n / 100} ${c}`; arc.style.visibility = n ? '' : 'hidden';
+  $('bcard').innerHTML = `<div class="r1"><span>Bought usage</span><span>${shownOf(l)}%</span></div><div class="got"><div class="meter" role="progressbar" aria-label="Bought usage" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>
+    <div class="r2">${total ? left > 0 ? `<b>${usd(left)} left</b>` : '<span>All used</span>' : '<span>You haven’t bought any yet</span>'}</div><button type="button" class="go3" data-act="plans">Get more usage ${icon('arrow-right')}</button>`;
   if ($('buyHave')) { $('buyHave').textContent = money(left); drawBuy(); }
 }
 function renderUsage() {
   renderBought();
-  const top = Math.max(...shown().map(usedOf)), c = 2 * Math.PI * 7;
+  const top = Math.max(...shown().filter(l => l.id !== 'bought').map(usedOf)), c = 2 * Math.PI * 7;
   $('av').innerHTML = face(); $('who').textContent = nameNow(); $('plan').textContent = account.known ? `· ${planName()}` : '';
   $('ring').setAttribute('aria-label', `Plan usage: ${top}% of your closest limit`); $('ring').title = shown().map(l => `${l.name}: ${shownOf(l)}%`).join('\n');
   $('ring').innerHTML = `<svg class="ring ${high(top)}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/>${top ? `<circle cx="9" cy="9" r="7" stroke-dasharray="${c * top / 100} ${c}"/>` : ''}</svg>`;
