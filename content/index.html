@@ -91,6 +91,7 @@ svg{display:block;flex:none}
 .lim{margin-top:11px}.lim+.lim{margin-top:17px}
 .lim div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;font-size:13px;white-space:nowrap}
 .lim .r{font-size:12px;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}.lim .r b{font-weight:400;color:var(--text);display:inline-block;min-width:32px;text-align:right}
+.lim.asleep{color:var(--muted)}.lim.asleep .r b{color:inherit}.dlim .asleep .n{height:50px;align-items:flex-end}.dlim .asleep .n b{font-size:34px;line-height:38px;letter-spacing:-.03em;color:var(--muted)}
 .x2{color:#cbcfd6;border-bottom:1px dotted;cursor:help}
 .meter{height:5px;margin-top:7px;border-radius:3px;background:#38393e;position:relative;overflow:hidden}
 .meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:linear-gradient(90deg,#a4a8af,#fff)}
@@ -2016,7 +2017,7 @@ function paintTool(el, b, i, going) {
   tail.innerHTML = TUNES[b.tool] && b.state === 'run' ? tune(b) : b.state === 'wait' && b.tool === 'connect_blender' ? hookCard(i)
     : b.state === 'wait' ? `<div class="permit live" role="group" aria-label="Approval"><b>${esc(b.ask.title)}</b>${b.ask.about ? `<p>${esc(b.ask.about)}</p>` : ''}<div class="duo"><button class="btn lit" data-allow="yes" data-i="${i}">Approve</button><button class="btn" data-allow="all" data-i="${i}" title="Don’t ask again in this reply">Approve all</button><button class="btn" data-allow="no" data-i="${i}">No</button></div></div>`
     : bad ? `<p class="why">Didn’t work: ${getIt(b.note || '')}</p>${/Settings, Connectors/.test(b.note || '') ? '<button class="btn open" data-act="connect">Open Connectors</button>' : ''}`
-    : b.meters ? `<div class="spent">${b.meters.map(([name, n, back]) => `<div class="${high(n)}"><p><b>${esc(name)}</b><span>${n}% used</span></p><div class="meter"><i style="width:${n}%"></i></div><small>${/^It/.test(back) ? esc(back) : 'Resets ' + esc(back)}</small></div>`).join('')}</div>`
+    : b.meters ? `<div class="spent">${b.meters.map(([name, n, back, off]) => `<div class="${high(n)}"><p><b>${esc(name)}</b><span>${off ? 'Paused' : `${n}% used`}</span></p><div class="meter"><i style="width:${n}%"></i></div><small>${/^It/.test(back) ? esc(back) : (off ? 'Back ' : 'Resets ') + esc(back)}</small></div>`).join('')}</div>`
     : (b.media || []).map(m => m.type === 'sound' ? tune(b, m) : `<button class="pic2" data-pic="${esc(m.url)}" aria-label="Open ${m.type === 'recording' ? 'recording' : m.type === 'animation' ? 'animation' : ['blender', 'figma'].includes(m.type) ? 'picture' : 'screenshot'}"><img src="${esc(m.url)}" alt="${m.type === 'animation' ? `The animation ${esc(b.what || '')} playing, from the corner and from the side` : m.type === 'figma' ? 'The design in Figma' : m.type === 'blender' ? 'The model in Blender' : `${m.type === 'recording' ? 'Recording' : 'Screenshot'} from Roblox Studio`}"></button>`).join('');
   tail.querySelectorAll('.tune:not(.making)').forEach(tuneUp);
   tail.querySelectorAll('img').forEach(x => { x.onerror = () => x.closest('button').remove(); x.onload = () => { const s = $('scroll'); if (going && s.scrollHeight - s.scrollTop - s.clientHeight < 400) s.scrollTop = s.scrollHeight; }; });
@@ -2483,10 +2484,12 @@ const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 
 const resets = at => { const d = new Date(at), far = at - nowThere(), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return far < 864e5 ? `at ${time}` : `${d.toLocaleDateString('en-US', far < 5184e5 ? { weekday: 'long' } : { month: 'short', day: 'numeric' })} at ${time}`; }; // "at 6:20 PM", in your own time zone
 const boughtOf = () => { const { total, used } = account.bought, x = usage?.extra; return !total ? 0 : x?.percent ?? Math.min(100, used / total * 100); }; // 0 when you just bought, 100 when it's all used
 const shown = () => usage?.which === 'month' && usage.stage !== 'ok' && !(usage.extra.left > 0) ? every : account.bought.total > 0 ? [...limits, { id: 'bought', name: 'Bought usage', used: boughtOf() }] : limits;
-const shade = l => l.id === 'bought' ? 'got' : high(usedOf(l)); // bought usage is always green
-const resetLine = l => l.id === 'bought' ? leftNow() > 0 ? `${usd(leftNow())} left` : 'All used' : l.id === 'five' && usedOf(limits[1]) >= 100 && !(usage?.extra.left > 0) ? `Back when your week resets` : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
-const limitBars = () => shown().map(l => { const n = usedOf(l); return `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
-const bigLimits = () => `<div class="card dlim">${shown().map(l => { const n = usedOf(l); return `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n"><b>${shownOf(l)}%</b>used</p><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div><p class="rs">${resetLine(l)}</p></div>`; }).join('')}</div>`; // the same as on the website
+const paused = l => l.id === 'five' && limits[1].used >= 98; // the week is used up, so the 5 hours don't work either, however much is left of them. The server refuses from 98%
+const saysUsed = l => paused(l) ? 'Paused' : `${shownOf(l)}% used`, barOf = l => { const n = paused(l) ? 0 : usedOf(l); return `<div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"${paused(l) ? ' aria-valuetext="Paused until your week resets"' : ''}><i style="width:${n}%"></i></div>`; };
+const shade = l => paused(l) ? 'asleep' : l.id === 'bought' ? 'got' : high(usedOf(l)); // bought usage is always green
+const resetLine = l => l.id === 'bought' ? leftNow() > 0 ? `${usd(leftNow())} left` : 'All used' : paused(l) ? limits[1].ends ? `Back ${resets(limits[1].ends)}` : 'Back when your week resets' : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
+const limitBars = () => shown().map(l => `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${paused(l) ? 'Paused' : shownOf(l) + '%'}</b></span></div>${barOf(l)}</div>`).join('');
+const bigLimits = () => `<div class="card dlim">${shown().map(l => `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n">${paused(l) ? '<b>Paused</b>' : `<b>${shownOf(l)}%</b>used`}</p>${barOf(l)}<p class="rs">${resetLine(l)}</p></div>`).join('')}</div>`; // the same as on the website
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
 const worst = () => every.find(l => l.id === usage?.which) || limits[0];
 const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
@@ -2544,7 +2547,7 @@ function renderUsage() {
   renderBought();
   const top = Math.max(...shown().filter(l => l.id !== 'bought').map(usedOf)), c = 2 * Math.PI * 7;
   $('av').innerHTML = face(); $('who').textContent = nameNow(); $('plan').textContent = account.known ? `· ${planName()}` : '';
-  $('ring').setAttribute('aria-label', `Plan usage: ${top}% of your closest limit`); $('ring').title = shown().map(l => `${l.name}: ${shownOf(l)}%`).join('\n');
+  $('ring').setAttribute('aria-label', `Plan usage: ${top}% of your closest limit`); $('ring').title = shown().map(l => `${l.name}: ${paused(l) ? 'paused' : shownOf(l) + '%'}`).join('\n');
   $('ring').innerHTML = `<svg class="ring ${high(top)}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/>${top ? `<circle cx="9" cy="9" r="7" stroke-dasharray="${c * top / 100} ${c}"/>` : ''}</svg>`;
   $('usage').innerHTML = `<header><span>Your plan · ${planName()}</span><button data-act="usagepage">See all ${icon('arrow-right')}</button></header>` +
     limitBars();
@@ -2555,7 +2558,7 @@ function renderAccount(view) {
   $('amenu').innerHTML = view === 'help'
     ? `<button class="back" data-act="menu">${icon('chevron-left')}Help</button>` + row('guide', 'book-open', 'How Roshift works') + row('keys', 'keyboard', 'Keyboard shortcuts')
     : `<p title="${esc(account.email)}">${esc(account.email)}</p>` + row('settings', 'gear', 'Settings')
-      + row('usage', 'gauge', 'Usage', `<small>${shownOf(limits[0])}% used</small>`)
+      + row('usage', 'gauge', 'Usage', `<small>${saysUsed(limits[paused(limits[0]) ? 1 : 0])}</small>`)
       + row('help', 'circle-help', 'Help', icon('chevron-right', 'i end')) + '<hr>'
       + row('plans', 'circle-arrow-up', 'Get more usage') + '<hr>' + row('logout', 'log-out', 'Log out');
 }
@@ -2569,7 +2572,7 @@ function planCard() {
   const p = myPlan();
   return `<div class="card now" data-label="Manage plan"><header><img class="mark white" src="${LOGO}" alt=""><div class="lead2"><span hidden>Manage plan downgrade cancel</span><b>${planName()}</b><small>${planLine()}</small></div>
     <div class="manage">${p ? '<span class="badge">Current plan</span>' : ''}${account.paid ? '<button type="button" class="btn" data-billing>Manage</button>' : ''}</div></header>
-    <dl>${shown().map(l => `<div><dt>${esc(l.name)}</dt><dd>${shownOf(l)}% used</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
+    <dl>${shown().map(l => `<div><dt>${esc(l.name)}</dt><dd>${saysUsed(l)}</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
 }
 const planRows = () => `<h3>Plans</h3><div class="plans" data-label="Change plan"><span class="lead2" hidden>Change plan upgrade downgrade</span>${plans.map(p => { const mine = p.id === account.plan, paid = mine && (account.paid || !account.known);
   return `<div class="plan is-${p.id}"><b>${p.name}</b><p class="about">${p.about}</p><p class="price"><b>$${p.price}</b><span>a month</span></p>${mine ? `<button type="button" class="btn mine" disabled>${paid ? 'Your plan' : 'Free for you'}</button>` : `<button type="button" class="btn" data-plan="${p.id}">${account.paid ? 'Switch to' : 'Get'} ${p.name}</button>`}<p class="puse">${icon('gauge')}${p.use}</p><ul>${p.has.map(x => `<li>${icon('check')}<span>${x}</span></li>`).join('')}</ul></div>`; }).join('')}</div>`;

@@ -177,7 +177,8 @@ const own = {
       return { used_percent: used, left_percent: 100 - used, resets: !ends ? 'It starts with the first message.' : `${new Date(ends).toLocaleString('en-US', min > 720 ? { weekday: 'long', ...zone } : zone)}, in ${min > 2880 ? Math.round(min / 1440) + ' days' : min > 90 ? Math.round(min / 60) + ' hours' : min + ' minutes'}` }; };
     const out = {}, names = { five_hours: ['five', '5-hour limit'], week: ['week', 'Weekly limit'], month: ['month', 'Safety limit'] }, want = [...which === 'week' ? [] : ['five_hours'], ...which === '5_hours' ? [] : ['week'], ...u.which === 'month' && u.stage !== 'ok' ? ['month'] : []]; // the month only when it is what stops you
     for (const k of want) { const l = line(names[k][0]); if (l) out[k] = l; }
-    return { plan: u.plan, ...out, extra_usage_left: `$${(u.extra?.left || 0).toFixed(2)}`, meters: Object.keys(out).map(k => [names[k][1], out[k].used_percent, out[k].resets]) };
+    const week = u.limits?.find(x => x.id === 'week'); if (out.five_hours && week?.percent >= 98) out.five_hours = { used_percent: 0, left_percent: 0, paused: 'The weekly limit is used up, so the 5-hour limit doesn’t work until the week resets.', resets: line('week').resets }; // the same as the server does
+    return { plan: u.plan, ...out, extra_usage_left: `$${(u.extra?.left || 0).toFixed(2)}`, meters: Object.keys(out).map(k => [names[k][1], out[k].used_percent, out[k].resets, ...out[k].paused ? [true] : []]) };
   },
   /* ElevenLabs and Figma. See connect.js */
   ...Object.fromEntries(['list_voices', 'make_voice', 'make_sound', 'make_music', 'sound_to_studio', 'read_figma', 'figma_to_studio'].map(n => [n, a => { if (n.endsWith('_studio')) { if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN); } return CONNECT.tools[n](a); }])),
