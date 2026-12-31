@@ -22,6 +22,7 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
     const data = await r.json().catch(() => null), why = words(data); if (r.ok) return data;
     const again = +r.headers.get('retry-after') || 0;
     throw Object.assign(plain(r.status === 429 ? `${NAMES[s]} says it’s too much at once${again ? `, wait ${again > 5400 ? Math.round(again / 3600) + ' hours' : again > 90 ? Math.round(again / 60) + ' minutes' : again + ' seconds'}` : ''}.${s === 'figma' ? ' Free Figma plans only allow a few reads.' : ''}`
+      : /paid (plan|subscri|user)|upgrade|free (plan|tier|user)/i.test(why) && !/quota|credits/i.test(why) ? `${NAMES[s]} needs a paid plan for this. It said: ${why}`
       : r.status === 402 || /quota|credits/i.test(why) ? `${NAMES[s]} has no credits left on this account.${why ? ` It said: ${why}` : ''}` : r.status === 401 || r.status === 403 ? `${NAMES[s]} didn’t allow this.${why ? ` It said: ${why}` : ''} The key may be wrong or miss a permission. Make a new one and connect again in Settings, Connectors.`
       : r.status >= 500 ? `${NAMES[s]} has a problem right now. Try again in a minute.` : `${NAMES[s]} said no: ${why || `error ${r.status}`}`), { code: r.status, why });
   }
@@ -37,10 +38,10 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
 
   /* ---- sounds. Kept as files, so they still play and can be uploaded tomorrow ---- */
   const soundFile = id => { const f = /^[\w-]{1,80}$/.test(id) && path.join(SOUNDS, id + '.mp3'); return f && fs.existsSync(f) ? f : null; };
-  function saveSound(name, data) {
+  function saveSound(name, data, kind, by) { // kind: voice, sound or music. by: who speaks
     const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sound'}-${crypto.randomBytes(4).toString('hex')}`;
     fs.mkdirSync(SOUNDS, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(SOUNDS, id + '.mp3'), data);
-    return { sound: id, bytes: data.length, media: [{ url: `/media/${id}.mp3`, type: 'sound', name }], next: 'The person can listen to it in the chat. sound_to_studio brings it into the game.' };
+    return { sound: id, bytes: data.length, media: [{ url: `/media/${id}.mp3`, type: 'sound', name, kind, ...(by && { by }) }], next: 'The person can listen to it in the chat. sound_to_studio brings it into the game.' };
   }
   let voices = null;
   async function findVoices({ search, gender, language } = {}) {
@@ -53,15 +54,19 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
     if (!use) throw plain(voice ? `There is no voice called ${voice} in this ElevenLabs account. list_voices shows the ones there are.` : 'There are no voices in this ElevenLabs account yet. Add one on elevenlabs.io.');
     const settings = Object.fromEntries(Object.entries({ stability, style, speed }).filter(([, v]) => v !== undefined));
     const data = await ask('elevenlabs', `/v1/text-to-speech/${use.voice_id}?output_format=mp3_44100_128`, { body: { text, model_id: model, ...(Object.keys(settings).length && { voice_settings: settings }) }, sound: true, seconds: 120 });
-    return { voice: use.name, ...saveSound(name || text.slice(0, 30), data) };
+    return { voice: use.name, ...saveSound(name || text.slice(0, 30), data, 'voice', use.name.split(' - ')[0]) };
   }
   async function makeSound({ prompt, name, seconds, loop, closeness }) {
     const data = await ask('elevenlabs', '/v1/sound-generation?output_format=mp3_44100_128', { body: { text: prompt, ...(seconds !== undefined && { duration_seconds: seconds }), ...(loop && { loop: true }), ...(closeness !== undefined && { prompt_influence: closeness }) }, sound: true, seconds: 120 });
-    return { ...(loop && { loops: true }), ...saveSound(name || prompt.slice(0, 30), data) };
+    return { ...(loop && { loops: true }), ...saveSound(name || prompt.slice(0, 30), data, 'sound') };
+  }
+  async function makeMusic({ prompt, name, seconds, singing }) { // ElevenLabs picks the model and the format that fit the account
+    const data = await ask('elevenlabs', '/v1/music', { body: { prompt, ...(seconds !== undefined && { music_length_ms: Math.round(seconds * 1000) }), force_instrumental: !singing }, sound: true, seconds: 420 });
+    return saveSound(name || prompt.slice(0, 30), data, 'music');
   }
   async function listVoices(args) { return { voices: (await findVoices(args)).slice(0, 40).map(v => ({ name: v.name, id: v.voice_id, ...(v.labels && Object.keys(v.labels).length && { about: Object.values(v.labels).filter(Boolean).join(', ') }), ...(v.description && { description: String(v.description).slice(0, 160) }) })) }; }
   async function upload(id, name) { // gives back the Roblox id. Each sound only goes up once
-    const file = soundFile(id); if (!file) throw plain(`There is no sound called ${id}. Make it first with make_sound or make_voice.`);
+    const file = soundFile(id); if (!file) throw plain(`There is no sound called ${id}. Make it first with make_sound, make_voice or make_music.`);
     const done = file.replace(/mp3$/, 'json'), me = keys.roblox?.user; try { const x = JSON.parse(fs.readFileSync(done, 'utf8')); if (x.asset && (!me || x.user === me)) return x.asset; } catch {}
     const form = new FormData(); form.append('request', JSON.stringify({ assetType: 'Audio', displayName: name.slice(0, 50), description: 'Made with Roshift', creationContext: { creator: { userId: String(me) } } }));
     form.append('fileContent', new Blob([fs.readFileSync(file)], { type: 'audio/mpeg' }), id + '.mp3');
@@ -193,5 +198,5 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
     return { ...made, layers: count, pictures: blobs.length, notes: [...notes, ...(missing.length ? [`${missing.length} pictures didn’t arrive from Figma.`] : []), ...Object.values(made.notes || {})] };
   }
   const soundAt = id => { const f = soundFile(id); return f && fs.readFileSync(f); };
-  return { has, connect, disconnect, soundAt, tools: { list_voices: listVoices, make_voice: makeVoice, make_sound: makeSound, sound_to_studio: toStudio, read_figma: readFrame, figma_to_studio: toUI } };
+  return { has, connect, disconnect, soundAt, tools: { list_voices: listVoices, make_voice: makeVoice, make_sound: makeSound, make_music: makeMusic, sound_to_studio: toStudio, read_figma: readFrame, figma_to_studio: toUI } };
 };

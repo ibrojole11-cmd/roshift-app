@@ -901,6 +901,13 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - Big moments are layers: a low thump, a sharp crack and a tail, played at the same time.
 - A family fits together: use the same words for all sounds of one game, like "soft wooden toy" or "dark metallic".
 
+## Music
+- make_music for the lobby, a fight, a shop or a win. One track for each mood, and all of them in the same style, so the game sounds like one game.
+- Write the style, the mood, the instruments, the speed and the key: "Cheerful cartoon lobby music, ukulele, soft marimba and light claps, 110 BPM, C major, steady all the way through". Never the name of an artist, a band or a song.
+- For music that repeats, ask for "steady, no intro, no fade out, ends like it starts", and set looped in sound_to_studio. A win or lose jingle is 3 to 8 seconds and has a clear end.
+- Only instruments under a game. Singing takes the attention away from it.
+- It costs more credits than a sound. Make one, let the person listen, and only then the next ones.
+
 ## Voices
 - list_voices first, and give each character one voice for the whole game.
 - Short lines, under 12 words. Write how people talk, with commas and ... for a breath. Numbers as words.

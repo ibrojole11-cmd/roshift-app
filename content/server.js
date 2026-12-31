@@ -180,7 +180,7 @@ const own = {
     return { plan: u.plan, ...out, extra_usage_left: `$${(u.extra?.left || 0).toFixed(2)}`, meters: Object.keys(out).map(k => [names[k][1], out[k].used_percent, out[k].resets]) };
   },
   /* ElevenLabs and Figma. See connect.js */
-  ...Object.fromEntries(['list_voices', 'make_voice', 'make_sound', 'sound_to_studio', 'read_figma', 'figma_to_studio'].map(n => [n, a => { if (n.endsWith('_studio')) { if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN); } return CONNECT.tools[n](a); }])),
+  ...Object.fromEntries(['list_voices', 'make_voice', 'make_sound', 'make_music', 'sound_to_studio', 'read_figma', 'figma_to_studio'].map(n => [n, a => { if (n.endsWith('_studio')) { if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN); } return CONNECT.tools[n](a); }])),
   skill: async ({ name }) => ({ name, guide: SKILLS[name] }),
   async subagent({ type, keywords = [], steps = [] }) {
     if (type === 'explore') {
