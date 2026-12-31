@@ -48,7 +48,8 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e), ...BLENDER.state(), account: ACCOUNT.turn(), usage }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e), ...BLENDER.state(), account: ACCOUNT.turn(), usage, paid }; };
+let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = p => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= 2; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
 
@@ -239,7 +240,7 @@ const file = (res, name, type, more) => fs.readFile(path.join(__dirname, name), 
 
 const BLENDER = require('./blender.js')({ port: PORT, hold: HOLD, tell: () => tell(), send });
 const app = process.parentPort; // there when the Roshift app started this
-const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, () => app?.postMessage({ arrived: true }));
+const ACCOUNT = require('./account.js')(PORT, () => { usage = null; if (!ACCOUNT.in()) AI.stopAll(); tell(); }, what => { if (what) { paid = { at: Date.now(), what }; tell(); } app?.postMessage({ arrived: true }); });
 const server = http.createServer(async (req, res) => {
   let at; try { at = new URL(req.url, 'http://localhost').pathname; } catch { return send(res, 400, { error: 'Bad address.' }); }
   if (!allowed(req)) return send(res, 403, { error: 'Not allowed from here.' });
@@ -255,6 +256,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/api/usage') { const u = await ACCOUNT.usage(); if (!u.error) { const { hours, models, ...now } = u; newest(now); } return send(res, 200, { ...u, at: Date.now() }); }
       if (at === '/api/account') return send(res, 200, await ACCOUNT.status());
       if (at === '/auth/done') return send(res, 302, '', 'text/plain', { Location: await ACCOUNT.finish(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Google
+      if (at === '/paid') return send(res, 302, '', 'text/plain', { Location: ACCOUNT.paid(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Stripe
       const run = /^\/api\/ai\/run\/([\w-]+)$/.exec(at); if (run) return AI.watch(run[1], res) || send(res, 404, { error: 'That reply is gone.' });
       const pic = /^\/media\/([\w-]+)\.png$/.exec(at); if (pic && media.has(pic[1])) return send(res, 200, media.get(pic[1]), 'image/png');
       return send(res, 404, { error: 'Nothing here.' });

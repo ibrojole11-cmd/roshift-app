@@ -95,7 +95,7 @@ svg{display:block;flex:none}
 .meter{height:5px;margin-top:7px;border-radius:3px;background:#38393e;position:relative;overflow:hidden}
 .meter i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:linear-gradient(90deg,#a4a8af,#fff)}
 .meter.tick::after{content:"";position:absolute;left:var(--base,50%);top:0;bottom:0;width:2px;margin-left:-1px;background:#1d1e23}
-.high .meter i{background:#f0524a}.ring.high circle+circle{stroke:#f0524a}
+.mid .meter i{background:#f5c542}.high .meter i{background:#ff5d5d}.ring.mid circle+circle{stroke:#f5c542}.ring.high circle+circle{stroke:#ff5d5d}
 .amenu{width:241px;padding:6px}
 .amenu p{font-size:13px;line-height:18px;padding:6px 10px 7px;color:#8b8f96;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .amenu button{display:flex;align-items:center;gap:11px;width:100%;height:35px;padding:0 10px;border-radius:9px;color:#ececec}
@@ -112,7 +112,7 @@ svg{display:block;flex:none}
 .gin .why{margin-top:14px;color:#ff8a8a;font-size:13.5px}.gin .why[hidden]{display:none}
 .halo{position:relative;display:block;margin-bottom:6px}.halo::before{content:"";position:absolute;inset:-13px -13px 1px;border-radius:50%;border:2.5px solid #ffffff1c;border-top-color:#fff;animation:halo 1s linear infinite}@keyframes halo{to{transform:rotate(1turn)}}.halo+h1{margin-top:22px}.gin [data-login2]{margin-top:24px}
 .okring{position:relative;width:72px;height:72px;margin-bottom:18px;border-radius:50%;background:var(--silver);color:#111;font-size:28px;font-weight:700;display:grid;place-items:center;animation:okpop .55s cubic-bezier(.2,1.3,.4,1) both,okding .9s .3s cubic-bezier(.1,.7,.3,1) both!important}.okring img{width:100%;height:100%;border-radius:50%;object-fit:cover}.okring i{position:absolute;right:-5px;bottom:-5px;width:28px;height:28px;border-radius:50%;background:#fff;color:#111;box-shadow:0 0 0 4px #16171c;display:grid;place-items:center;animation:okpop .45s .28s cubic-bezier(.2,1.5,.4,1) both}.okring i .i{width:16px;height:16px;stroke-width:3}@keyframes okpop{from{transform:scale(.4);opacity:0}}@keyframes okding{from{box-shadow:0 0 0 0 #ffffff80}to{box-shadow:0 0 0 26px #fff0}}
-.upd{background:#fff!important;color:#111!important;border-color:#fff!important}.upd .i{color:#111!important}.upd b{margin-left:auto}.upd[hidden]{display:none}
+.topup.upd{height:46px;padding:0 8px 0 14px;background:#fff;color:#111}.topup.upd .i{color:#111}.topup.upd:hover{background:#e9ebee}.upd b{height:30px;display:grid;place-items:center;padding:0 14px;border-radius:15px;background:#111;color:#fff;font-size:13px;font-weight:600}.topup.upd[hidden]{display:none}
 /* the Mac and Windows app: the page is the title bar */
 .desk .side-head,.desk .top,.desk #gate::before,.desk.mac .main::before{-webkit-app-region:drag}.desk #gate::before{content:"";position:fixed;inset:0 0 auto;height:43px}.desk.mac .main::before{content:"";position:absolute;inset:0 0 auto;height:22px}.desk :is(button,a,input,dialog,.find){-webkit-app-region:no-drag}
 .desk .lights i{visibility:hidden}.desk.win .lights{display:none}.desk.win .name{margin-left:0}.desk.full .lights{display:none}.desk.full .name{margin-left:0}
@@ -255,14 +255,13 @@ svg{display:block;flex:none}
 .deck{flex:none;display:flex;flex-direction:column;padding-bottom:2px}.deck .plugc{position:relative;z-index:1;box-shadow:var(--edge),0 6px 12px -4px #000a;transition:border-color .3s,box-shadow .3s}
 .rollb[hidden]{display:none}.deck .rollb{box-sizing:border-box;height:52px;margin-top:-43px;margin-bottom:0;transform:scale(.93);transform-origin:50% 100%;background:#28292e;border-color:#424348;transition:margin-top .38s cubic-bezier(.3,1.25,.4,1),transform .38s cubic-bezier(.3,1.25,.4,1),background .15s,border-color .15s}
 .deck.open .rollb{margin-top:6px;transform:none}.deck.open .rollb:not(:hover){background:linear-gradient(180deg,#212227,#1b1c21);border-color:#2e2f34}.deck.open .plugc{box-shadow:var(--edge)}.deck .rollb>*{opacity:0;transition:opacity .2s}.deck.open .rollb>*{opacity:1}.deck:not(.open) .rollb::after{display:none}
-.plugc{flex:none;margin:8px 12px 2px;padding:12px;border-radius:18px;background:#17181c;display:grid;grid-template-columns:38px minmax(0,1fr);gap:0 12px;align-items:center}
-.plugc>span:first-child{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#2d2e33}.plugc .f{width:20px;height:20px}
-.plugc b{display:block;font-weight:620;color:#f2f2f2;line-height:17px}.plugc small{display:block;text-wrap:balance;font-size:12px;line-height:15px;color:var(--muted)}
-.plugc .duo{grid-column:1/-1;margin-top:11px}.duo{display:flex;gap:6px;flex:none}.plugc .duo .btn:first-child{flex:1;text-align:center}
+.plugc{flex:none;display:flex;align-items:center;gap:10px;margin:8px 12px 2px;height:54px;padding:0 9px 0 8px;border-radius:18px;background:#17181c}.plugc>div{flex:1;min-width:0}
+.plugc>span:first-child{flex:none;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#2d2e33}.plugc .f{width:20px;height:20px}
+.plugc b{display:block;white-space:nowrap;font-weight:620;color:#f2f2f2;line-height:17px}.plugc small{display:block;text-wrap:balance;font-size:12px;line-height:15px;color:var(--muted)}
+.duo{display:flex;gap:6px;flex:none}.plugc .btn.lit,.plugc .btn[aria-disabled]{flex:none;width:75px;height:32px;padding:0;border-radius:16px;font-size:13.5px;text-align:center}.plugc .btn[aria-disabled]{background:#28292e!important}
 .btn.ico{width:34px;padding:0;display:grid;place-items:center}.btn.ico .i{width:15px;height:15px}
 .btn[aria-disabled=true]{display:flex;align-items:center;justify-content:center;gap:8px;background:#28292e!important;color:#c5c9d0!important;cursor:default}.btn .spin{width:13px;height:13px}
 .plugc .live{display:flex;align-items:center;gap:6px}.live::before{content:"";width:6px;height:6px;border-radius:50%;background:#3ecf83}
-.plugc.on{grid-template-columns:38px minmax(0,1fr) auto;padding:9px 11px 9px 9px}
 
 .ti{width:14px;height:14px;stroke-width:1.6}
 /* conversation */
@@ -313,7 +312,7 @@ hr{border:0;border-top:1px solid #1c1d22;margin:18px 0 16px;width:100%}
 .hero .mark{position:relative;display:block;width:92px;height:92px}.hero .mark img{display:block;width:100%;height:100%}
 .hero h1{margin-top:26px;font-size:clamp(26px,4vw,34px);line-height:1.12;font-weight:700;font-stretch:112%;letter-spacing:-.03em;color:#fff;text-wrap:balance}
 /* New Year: the logo with a party hat, the year beside it and fireworks behind. Shows until the end of January 2027 */
-.sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 70px);mask:linear-gradient(transparent,#000 70px)}.hero,.composer{position:relative;z-index:1}
+.sky{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 70px);mask:linear-gradient(transparent,#000 70px)}.sky.quiet{opacity:.9;-webkit-mask:linear-gradient(90deg,#000 6%,#0009 24%,#0009 76%,#000 94%),linear-gradient(transparent,#000 70px);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,#000 6%,#0009 24%,#0009 76%,#000 94%) intersect,linear-gradient(transparent,#000 70px)}.hero,.composer{position:relative;z-index:1}
 .ny{display:flex;align-items:center;gap:clamp(18px,3vw,30px);text-align:left}.ny .mark{width:clamp(92px,11vw,124px);height:clamp(92px,11vw,124px);flex:none;margin-top:34px}
 .hat{position:absolute;overflow:visible;width:62%;left:14%;bottom:76%;transform:rotate(-13deg);transform-origin:50% 100%;filter:drop-shadow(0 6px 8px #0008)}
 .ny b{display:block;margin-left:-.05em;font-size:clamp(72px,10.5vw,124px);line-height:.86;font-weight:800;font-stretch:118%;letter-spacing:-.055em;color:#fff;font-variant-numeric:tabular-nums}
@@ -484,19 +483,16 @@ dialog::backdrop{background:#000b}dialog img{display:block;width:min(560px,86vw)
 .now{padding:24px}
 .now header{display:flex;align-items:center;gap:17px}.now .mark{width:32px;height:32px;box-sizing:content-box;padding:13px;border-radius:17px;background:linear-gradient(#2b2d33,#17181c);box-shadow:inset 0 1px #ffffff2e,inset 0 0 0 1px #ffffff14}.white{filter:brightness(0) invert(1)}.now .mark.white{filter:none}
 .now header .lead2{flex:1;min-width:0}.now header b{display:block;font-size:26px;line-height:1.15;font-weight:680;font-stretch:114%;letter-spacing:-.028em;color:#fff}.now small{display:block;margin-top:4px;color:var(--muted)}
-.now dl{display:grid;grid-template-columns:repeat(3,1fr);margin:22px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.now dl{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin:22px 0 0;padding-top:18px;border-top:1px solid var(--line)}
 .now dt{color:var(--muted)}.now dd{margin:2px 0 0;font-size:18px;font-weight:650;color:#fff}.perk{margin-top:16px;color:#fff}
 .manage{flex:none;display:flex;align-items:center;gap:10px}
-.tops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.topc{display:flex;flex-direction:column;padding:24px}.topc .lead2{font-size:20px;font-weight:680;font-stretch:114%;letter-spacing:-.028em;line-height:1.1;color:#fff}
-.tamt{display:inline-grid;grid-template-columns:auto auto;align-self:flex-start;margin:30px 0 22px;font-size:66px;line-height:1;font-weight:700;font-stretch:112%;letter-spacing:-.045em;cursor:text;border-radius:14px}.tamt::after{content:attr(data-v);grid-area:1/2;visibility:hidden;padding-right:.12em}.tamt span{margin-right:.04em}
+.topc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.86fr);gap:36px;align-items:end;padding:26px 24px 24px}
+.tamt{display:inline-grid;grid-template-columns:auto auto;margin:0 0 26px;font-size:66px;line-height:1;font-weight:700;font-stretch:112%;letter-spacing:-.045em;cursor:text;border-radius:14px}.tamt::after{content:attr(data-v);grid-area:1/2;visibility:hidden;padding-right:.12em}.tamt span{margin-right:.04em}
 .tamt input{grid-area:1/2;width:0;min-width:100%;padding:0;border:0;outline:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;line-height:1;caret-color:var(--accent)}.tamt input::placeholder{color:#5b5f68;opacity:1}.tamt:focus-within{outline:3px solid var(--accent);outline-offset:7px}.tamt.bad{color:#8d9199}
 .amts{display:grid;grid-template-columns:repeat(4,1fr) 1.45fr;gap:7px}.amts label{position:relative;cursor:pointer}.amts input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .amts span{display:grid;place-items:center;height:46px;border-radius:14px;background:#ffffff12;font-weight:620;transition:background .15s,color .15s}.amts label:hover span{background:#ffffff24}.amts :checked+span{background:var(--silver)!important;color:var(--ink)}.amts :focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
-.thave{margin-top:auto;padding-top:20px}.thave p{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);color:var(--muted)}.thave b{color:#fff;font-weight:650;font-variant-numeric:tabular-nums}
-.topc .tnote{color:var(--muted);font-size:14px;line-height:1.4}.topc :is(.cta,.btn){width:100%;height:46px;margin-top:10px;border-radius:14px;font-size:15.5px;font-weight:600;text-align:center}
-.saw{width:100%;height:auto;margin:20px 0 20px;overflow:visible}.saw .ln{fill:none;stroke:#f1f2f4;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.saw .lo{stroke:#8d9199;stroke-width:1.5;stroke-dasharray:6 4}.saw circle{fill:#fff;stroke:var(--panel);stroke-width:2}.saw text{fill:#f1f2f4;font-size:18px;font-weight:620}.saw .at{fill:var(--muted)}
-.topc .tsay{margin-bottom:9px;color:#dfe1e5}.topc.auto .btn{margin-top:auto}.topc.auto .tnote{margin-bottom:18px}
+.thave p{display:flex;justify-content:space-between;color:var(--muted)}.thave p+p{margin-top:9px}.thave b{color:#fff;font-weight:650;font-variant-numeric:tabular-nums}
+.topc .tnote{display:block;margin-top:11px;font-size:13px;line-height:1.4;text-align:center}.topc .cta{width:100%;height:46px;margin-top:17px;border-radius:14px;font-size:15.5px;font-weight:600;text-align:center}
 .plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .plan{position:relative;display:flex;flex-direction:column;padding:24px 20px 26px;border-radius:26px;background:var(--panel);isolation:isolate}
 .plan>b{font-size:27px;font-weight:680;font-stretch:114%;letter-spacing:-.03em;line-height:1.05}.plan .about{margin-top:6px;font-size:14px;color:var(--muted)}
@@ -513,9 +509,9 @@ dialog::backdrop{background:#000b}dialog img{display:block;width:min(560px,86vw)
 .tagline{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.need{display:flex;align-items:center;gap:7px;flex:none;font-size:14px;color:var(--muted)}.need .i{width:15px;height:15px}
 .logo2{width:44px;height:44px;flex:none;border-radius:14px;background:linear-gradient(#2b2d33,#17181c);box-shadow:inset 0 1px #ffffff2e,inset 0 0 0 1px #ffffff14;display:grid;place-items:center}.logo2 .f{width:21px;height:21px;color:#fff}.logo2 .i{width:20px;height:20px;color:#fff}.logo2 .white,#notice .logo2 img{width:23px;height:23px;display:block}
 /* usage */
-.dlim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.dlim .lim{position:relative;margin:0;padding:22px 22px 24px}.dlim .lim+.lim::before{content:"";position:absolute;left:0;top:22px;bottom:22px;width:1px;background:var(--line)}
+.dlim{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.dlim .lim{position:relative;margin:0;padding:22px 22px 24px}.dlim .lim+.lim::before{content:"";position:absolute;left:0;top:22px;bottom:22px;width:1px;background:var(--line)}
 .dlim .lim .lead2{display:block;font-size:16px;font-weight:650}.dlim .n{display:flex;align-items:baseline;gap:7px;margin:14px 0 16px;color:var(--muted)}.dlim .n b{font-size:50px;line-height:1;font-weight:700;font-stretch:112%;letter-spacing:-.045em;color:#fff}.dlim .rs{margin-top:12px;font-size:14px;color:var(--muted)}
-#settings .meter{height:11px;margin-top:0;border-radius:6px;background:#ffffff1c}#settings .meter i{border-radius:6px;background:var(--silver)}#settings .high .meter i{background:#ff5d5d}
+#settings .meter{height:11px;margin-top:0;border-radius:6px;background:#ffffff1c}#settings .meter i{border-radius:6px;background:var(--silver)}#settings .mid .meter i{background:#f5c542}#settings .high .meter i{background:#ff5d5d}
 .two2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;margin-top:12px;align-items:start}
 .two2 .card{padding:22px}.two2 h3{margin:0;font-size:18px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}.two2 h3 small{font-size:14px;font-weight:450;font-stretch:100%;letter-spacing:0;color:var(--muted)}.two2 .val{margin-top:10px}
 .mrow{display:flex;align-items:center;gap:11px;margin-top:16px;font-weight:560;white-space:nowrap}.mrow .f{width:17px;height:17px;flex:none}.mrow>span:last-child{margin-left:auto;font-weight:450;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -539,10 +535,10 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 .gcard{border:0;border-radius:30px;background:var(--panel);box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff14,0 50px 120px -20px #000;font-size:15.5px;line-height:1.45}.gcard .gin h1{font-size:25px;line-height:1.12}.gcard .gin.auth h1{font-size:30px;line-height:1.08}.gcard .gin p{margin-top:9px;color:var(--muted)}
 .gcard .gbtn{height:48px;border-radius:14px;background:#fff;color:#0c0d0f;font-size:16px;font-weight:600}.gcard .gbtn:hover{background:#dfe1e5}.gcard .agree{font-size:14px;line-height:1.45}.gcard .later{height:42px;border-radius:14px;font-size:15px;font-weight:560}
 .pop{border:0;border-radius:22px;background:#1b1d22;box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff14,0 24px 60px -10px #000c}
-.usage{padding:16px 20px 21px}.usage header{font-size:14px}.usage header button{height:30px;padding:0 10px;margin-right:-10px;border-radius:10px;font-weight:600}.usage header button:hover{background:#ffffff17}.usage .lim div:first-child{font-size:14.5px;font-weight:560}.usage .lim .r{font-size:13px;font-weight:450}.usage .lim .r b{font-weight:600}.usage .meter{height:8px;border-radius:5px;background:#ffffff1c}.usage .meter i{border-radius:5px;background:var(--silver)}.usage .high .meter i{background:#ff5d5d}
+.usage{padding:16px 20px 21px}.usage header{font-size:14px}.usage header button{height:30px;padding:0 10px;margin-right:-10px;border-radius:10px;font-weight:600}.usage header button:hover{background:#ffffff17}.usage .lim div:first-child{font-size:14.5px;font-weight:560}.usage .lim .r{font-size:13px;font-weight:450}.usage .lim .r b{font-weight:600}.usage .meter{height:8px;border-radius:5px;background:#ffffff1c}.usage .meter i{border-radius:5px;background:var(--silver)}.usage .mid .meter i{background:#f5c542}.usage .high .meter i{background:#ff5d5d}
 .amenu{padding:8px}.amenu p{padding:7px 12px 8px;font-size:13.5px;color:var(--muted)}.amenu button{height:40px;padding:0 12px;border-radius:14px;font-size:15px;font-weight:560}.amenu button:is(:hover,:focus-visible){background:#ffffff17}.amenu small{font-size:13px;font-weight:450;color:var(--muted)}.amenu hr{border-color:#ffffff1c}.amenu .back{font-size:14px;color:var(--muted)}
 .toast{border:0;border-radius:16px;min-height:46px;padding:8px 8px 8px 18px;background:#22242a;box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff14,0 20px 50px -8px #000;font-size:14.5px;font-weight:520;line-height:1.35}
-@media (max-width:900px){.plans,.tops{grid-template-columns:minmax(0,1fr)}.plan{padding:26px 24px 28px}}
+@media (max-width:900px){.plans,.topc{grid-template-columns:minmax(0,1fr)}.topc{gap:24px}.plan{padding:26px 24px 28px}}
 @media (max-width:640px){
   #settings{width:calc(100vw - 16px);height:calc(100dvh - 20px);border-radius:26px}
   #settings[open]{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr)}
@@ -550,9 +546,9 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
   .snav{grid-row:auto;padding:0 16px 12px;max-height:46dvh}.sfind{margin-bottom:10px}.spane{grid-column:1;grid-row:auto;padding:0 16px 28px}
   .slist:not(.hits){display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}.slist:not(.hits) button{width:auto;flex:none;margin:0}.slist:not(.hits) hr{display:none}
   .spane>h3:first-child{margin:0 -16px;padding:12px 16px 16px;font-size:26px}.agree+.ask{grid-template-columns:1fr 1.65fr}
-  .two2,.dlim{grid-template-columns:minmax(0,1fr)}.dlim .lim+.lim::before{left:22px;right:22px;top:0;bottom:auto;width:auto;height:1px}.styles{grid-template-columns:1fr 1fr}
+  .two2{grid-template-columns:minmax(0,1fr)}.dlim{grid-auto-flow:row}.dlim .lim+.lim::before{left:22px;right:22px;top:0;bottom:auto;width:auto;height:1px}.styles{grid-template-columns:1fr 1fr}
   .me2{padding:20px;gap:18px}.me2 .btns{flex-wrap:wrap}.pic .big{width:72px;height:72px}.need{flex-basis:100%;padding-left:60px;margin-top:-10px}.pay .need{padding:0;margin:0;flex-basis:auto}
-  .now{padding:20px}.now header{flex-wrap:wrap}.now .manage{flex-basis:100%}.now dl{grid-template-columns:repeat(3,auto);gap:12px}
+  .now{padding:20px}.now header{flex-wrap:wrap}.now .manage{flex-basis:100%}.now dl{gap:12px}
   .spane .set{flex-wrap:wrap}.spane .set input[type=text],.pickr,.pickr select{width:100%}.spane .set:has(.pickr,input[type=text],.seg)>span:first-child{flex-basis:100%}.spane .set .seg{width:100%}.spane .set .seg button{flex:1;padding:0 6px;text-align:center}
   .sheet>header{padding:28px 54px 0}.sheet h2{font-size:25px}.sheet .body2{padding:18px 22px 22px}
 }
@@ -871,13 +867,13 @@ const modes = [
   { id: 'approve', name: 'Approve for me', about: 'Only ask me about risky actions', icon: 'shield-check' },
   { id: 'full', name: 'Full access', about: 'Never ask, run everything', icon: 'shield-alert', red: true },
 ];
-const FROM = { 'shift-ultra': 'plus', 'claude-opus-5-6': 'plus', 'claude-sonnet-5-6': 'plus', 'gpt-6.3-astra': 'plus', 'claude-fable-5-2': 'max' }; // the first plan that has it. The server checks this too
+const FROM = { 'shift-ultra': 'plus', 'claude-opus-5-6': 'plus', 'gpt-6.3-astra': 'plus', 'claude-fable-5-2': 'max' }; // the first plan that has it. The server checks this too
 const efforts = ['Low', 'Medium', 'High', 'Extra high']; // each step costs one more dollar sign. Extra high comes with Plus and Max
 const account = { name: 'You', email: '', photo: '', plan: 'none', known: false, paid: false, bought: { total: 0, used: 0 } }; // filled in by server.js with your real account, see askAccount()
 const plans = [ // cheapest first. The same as on the website
-  { id: 'lite', name: 'Lite', price: 7, use: 'Standard usage', about: 'For getting your first game going', has: ['Four fast models', 'GPT-6.2 Sol, for a limited time', 'Roblox Studio, Blender, Figma and ElevenLabs', 'Scripts, 3D models, animation and UI'] },
-  { id: 'plus', name: 'Plus', price: 20, use: '2× usage', about: 'For building every week', has: ['Opus 5.6 and Sonnet 5.6', 'Shift-Ultra, balanced for Roblox', 'Priority AI, front of the line', 'Extra high reasoning'] },
-  { id: 'max', name: 'Max', price: 40, use: '4× usage', about: 'For going all in', has: ['Fable 5.2, only on Max', 'Maximum reasoning', 'Priority AI, front of the line', 'Everything else in Plus'] },
+  { id: 'lite', name: 'Lite', price: 10, use: 'Standard usage', about: 'For getting your first game going', has: ['Sonnet 5.6 and GPT-6.2 Sol', 'Haiku 5.5, GPT-6 Luna and GPT-6.1 Terra', 'Shift-Pulsar, our fast model', 'Roblox Studio, Blender, Figma and ElevenLabs'] },
+  { id: 'plus', name: 'Plus', price: 20, use: '2× usage', about: 'For building every week', has: ['Every frontier OpenAI and Anthropic model, except Fable 5.2', 'Shift-Ultra, balanced for Roblox', 'Priority AI, front of the line', 'Extra high reasoning'] },
+  { id: 'max', name: 'Max', price: 40, use: '4× usage', about: 'For going all in', has: ['Fable 5.2, only on Max', 'Twice the usage of Plus', 'Priority AI, front of the line', 'Everything else in Plus'] },
 ];
 const myPlan = () => plans.find(p => p.id === account.plan), planName = () => myPlan()?.name || 'No plan'; // the plan you have, if any
 const studio = { name: 'Roblox Studio', about: 'Where Roshift builds and playtests your game', logo: 'studio-logo' };
@@ -925,8 +921,8 @@ const sides = [ // add: 0.2 means 20% more usage. chance: percent, steps of 0.1 
 const limits = [ // filled in by setUsage() with what the server counted. used: percent. spent, most and left: dollars. ends: when it resets
   { id: 'five', name: '5-hour limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
   { id: 'week', name: 'Weekly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
-  { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
 ];
+const monthly = { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 }, every = [...limits, monthly]; // the server's safety cap, four weeks of the weekly limit. Only shown when it is the one that stops you
 let usage = null, usageWrong = '', skew = 0; // usage: the server's last answer. skew: how far this computer's clock is off
 let active = 'truck', model = 'claude-opus-5-6', effort = 'High', adaptive = true; // adaptive: on until you pick an effort yourself
 const MAX_FILES = 10; // images and videos together, per message
@@ -984,11 +980,11 @@ function heroBox() {
   return partying() ? `<div class="hero year"><div class="ny">${mark}<span><b>2027</b><span>Happy New Year</span></span></div>${ask}</div>` : `<div class="hero">${mark}${ask}</div>`;
 }
 let sky; // the canvas while the fireworks are on
-function fireworks() { // green and red, only behind an empty new chat, and they rest while the window is hidden
-  const on = partying() && $('col').querySelector('.hero');
-  if (!on) { sky?.remove(); sky = null; return; }
-  if (sky) return;
-  const cv = sky = Object.assign(document.createElement('canvas'), { className: 'sky' }); cv.setAttribute('aria-hidden', 'true'); $('scroll').before(cv);
+function fireworks() { // green and red. Behind a chat they are dimmer and fewer, so the words stay easy to read. They rest while the window is hidden
+  const quiet = !$('col').querySelector('.hero');
+  if (!partying()) { sky?.remove(); sky = null; return; }
+  if (sky) return void sky.classList.toggle('quiet', quiet);
+  const cv = sky = Object.assign(document.createElement('canvas'), { className: 'sky' }); cv.setAttribute('aria-hidden', 'true'); cv.classList.toggle('quiet', quiet); $('scroll').before(cv);
   const g = cv.getContext('2d'), RED = ['255,59,59', '255,142,132'], GREEN = ['38,214,116', '150,245,190'];
   let w = 0, h = 0, shells = [], sparks = [], glows = [], turn = 0, next = 0, last = 0;
   const fit = () => { const r = Math.min(2, devicePixelRatio || 1); w = cv.clientWidth; h = cv.clientHeight; cv.width = w * r; cv.height = h * r; g.setTransform(r, 0, 0, r, 0, 0); g.lineCap = 'round'; };
@@ -997,7 +993,7 @@ function fireworks() { // green and red, only behind an empty new chat, and they
       const a = (i + off) / n * Math.PI * 2, v = size * far * (.95 + Math.random() * .1); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, ink: ink[tone], age: 0, life: 1.5 + Math.random() * .35, old: [] });
     }
   };
-  const spots = [[.2, .3], [.8, .24], [.5, .15], [.12, .56], [.88, .52], [.34, .17], [.68, .13]], spot = () => { const [a, b] = spots[turn % spots.length]; return [w * (a + (Math.random() - .5) * .06), h * (b + (Math.random() - .5) * .05)]; };
+  const spots = [[.2, .3], [.8, .24], [.5, .15], [.12, .56], [.88, .52], [.34, .17], [.68, .13]], sides = [[.09, .3], [.91, .22], [.4, .14], [.07, .62], [.93, .55], [.62, .34]], spot = () => { const all = cv.classList.contains('quiet') ? sides : spots, [a, b] = all[turn % all.length]; return [w * (a + (Math.random() - .5) * .06), h * (b + (Math.random() - .5) * .05)]; };
   const size = () => Math.min(w, h * 1.4) * .26 + 60, ink = () => turn % 2 ? GREEN : RED;
   const move = s => { for (const p of sparks) { p.old.push(p.x, p.y); if (p.old.length > 16) p.old.splice(0, 2); const d = Math.exp(-2.1 * s); p.vx *= d; p.vy = p.vy * d + 46 * s; p.x += p.vx * s; p.y += p.vy * s; p.age += s; } sparks = sparks.filter(p => p.age < p.life); for (const o of glows) o.age += s; glows = glows.filter(o => o.age < 1.1); };
   const draw = () => {
@@ -1014,7 +1010,7 @@ function fireworks() { // green and red, only behind an empty new chat, and they
     if (last === -1) { sparks = []; shells = []; glows = []; last = 0; }
     if (w !== cv.clientWidth || h !== cv.clientHeight) fit();
     const s = Math.min(.04, (now - (last || now)) / 1000); last = now;
-    if ((next -= s) <= 0) { const [x, y] = spot(); shells.push({ x, y: h, to: y, from: h, t: 0, ink: ink() }); turn++; next = .42 + Math.random() * .42; }
+    if ((next -= s) <= 0) { const [x, y] = spot(); shells.push({ x, y: h, to: y, from: h, t: 0, ink: ink() }); turn++; next = (.42 + Math.random() * .42) * (cv.classList.contains('quiet') ? 1.5 : 1); }
     for (const r of shells) { r.t += s / .85; r.y = r.from + (r.to - r.from) * (1 - (1 - Math.min(1, r.t)) ** 2.4); if (r.t >= 1) burst(r.x, r.y, r.ink, size()); }
     shells = shells.filter(r => r.t < 1); move(s); draw();
   };
@@ -2400,20 +2396,22 @@ function renderFiles() {
   syncInput();
 }
 const nameNow = () => account.nick || account.name, face = () => { const pic = account.pic || account.photo, letter = esc([...nameNow()][0].toUpperCase()); return pic ? `<img src="${esc(pic)}" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith('${letter.replace(/['\\]/g, '')}')">` : letter; };
-const high = v => v >= 90 ? 'high' : '';
+const high = v => v >= 90 ? 'high' : v >= 70 ? 'mid' : ''; // white, then yellow, then red
 const nextRoll = () => account.roll ? account.roll.at + ROLL_DAYS * 864e5 : 0;
 const boost = () => ROLLS && nextRoll() > Date.now() ? sides[account.roll.side] : null;
 const usedOf = l => Math.min(100, Math.floor(l.used)), shownOf = l => l.used > 0 && l.used < 1 ? '<1' : usedOf(l);
 const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 1e-6) / 100).toFixed(2), nowThere = () => Date.now() + skew; // always the server's time
 const resets = at => { const d = new Date(at), far = at - nowThere(), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return far < 864e5 ? `at ${time}` : `${d.toLocaleDateString('en-US', far < 5184e5 ? { weekday: 'long' } : { month: 'short', day: 'numeric' })} at ${time}`; }; // "at 6:20 PM", in your own time zone
-const limitBars = () => limits.map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading')} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
-const bigLimits = () => `<div class="card dlim">${limits.map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n"><b>${shownOf(l)}%</b>used</p><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div><p class="rs">${l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading')}</p></div>`; }).join('')}</div>`; // the same as on the website
+const shown = () => usage?.which === 'month' && usage.stage !== 'ok' ? every : limits;
+const resetLine = l => l.id === 'five' && usedOf(limits[1]) >= 100 && !(usage?.extra.left > 0) ? `Back when your week resets` : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
+const limitBars = () => shown().map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${shownOf(l)}%</b></span></div><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div></div>`; }).join('');
+const bigLimits = () => `<div class="card dlim">${shown().map(l => { const n = usedOf(l); return `<div class="lim ${high(n)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n"><b>${shownOf(l)}%</b>used</p><div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><i style="width:${n}%"></i></div><p class="rs">${resetLine(l)}</p></div>`; }).join('')}</div>`; // the same as on the website
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
-const worst = () => limits.find(l => l.id === usage?.which) || limits[0];
+const worst = () => every.find(l => l.id === usage?.which) || limits[0];
 const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
 function setUsage(u) {
   const was = usage?.stage; usage = u; usageWrong = ''; skew = Date.parse(u.now) - (u.at || Date.now());
-  for (const l of limits) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
+  for (const l of every) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
   Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage();
   if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit = [title, text]; if (document.hidden) notify('nLimit'); } // with Roshift open, the line above the input box says it
 }
@@ -2436,7 +2434,7 @@ let usageAt = 0, usageAsk = null; function askUsage(soon) { // asks the server, 
   }).catch(() => {});
 }
 setInterval(() => { // when a limit resets, the server says what is true now
-  if (!session.in || document.hidden) return; if (limits.some(l => l.ends && l.ends <= nowThere()) ? Date.now() - usageAt > 4000 : Date.now() - usageAt > 60000) askUsage(true);
+  if (!session.in || document.hidden) return; if (every.some(l => l.ends && l.ends <= nowThere()) ? Date.now() - usageAt > 4000 : Date.now() - usageAt > 60000) askUsage(true);
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) askUsage(); });
 const pausedHere = () => { const r = lastMsg(active)?.reply; return r?.live && r.end && r.blocks.at(-1)?.act === 'limit' ? r : null; };
@@ -2452,7 +2450,7 @@ function hardStop() { // you tried to send something at a limit. Your words stay
 }
 const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 function renderBought() { // the circle in the input box: full means all of it is left. Set account.bought.used to what the AI has cost so far
-  const { total, used } = account.bought, left = Math.max(0, total - used), n = left ? Math.max(1, Math.round(left / total * 100)) : 0, c = 2 * Math.PI * 7, low = total && n <= 10 ? 'high' : '';
+  const { total, used } = account.bought, left = Math.max(0, total - used), n = left ? Math.max(1, Math.round(left / total * 100)) : 0, c = 2 * Math.PI * 7, low = total ? high(100 - n) : '';
   $('boughtBox').hidden = !total; // only there once something has been bought
   $('bought').setAttribute('aria-label', total ? `Bought usage: ${n}% left, ${money(left)} of ${money(total)}` : 'Bought usage: none yet');
   if (!$('bought').firstChild) $('bought').innerHTML = `<svg class="ring" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/><circle cx="9" cy="9" r="7" stroke-dasharray="0 ${c}"/></svg>`;
@@ -2463,9 +2461,9 @@ function renderBought() { // the circle in the input box: full means all of it i
 }
 function renderUsage() {
   renderBought();
-  const top = Math.max(...limits.map(usedOf)), c = 2 * Math.PI * 7;
+  const top = Math.max(...shown().map(usedOf)), c = 2 * Math.PI * 7;
   $('av').innerHTML = face(); $('who').textContent = nameNow(); $('plan').textContent = account.known ? `· ${planName()}` : '';
-  $('ring').setAttribute('aria-label', `Plan usage: ${top}% of your closest limit`); $('ring').title = `${top}% used`;
+  $('ring').setAttribute('aria-label', `Plan usage: ${top}% of your closest limit`); $('ring').title = shown().map(l => `${l.name}: ${shownOf(l)}%`).join('\n');
   $('ring').innerHTML = `<svg class="ring ${high(top)}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/>${top ? `<circle cx="9" cy="9" r="7" stroke-dasharray="${c * top / 100} ${c}"/>` : ''}</svg>`;
   $('usage').innerHTML = `<header><span>Your plan · ${planName()}</span><button data-act="usagepage">See all ${icon('arrow-right')}</button></header>` +
     limitBars();
@@ -2490,7 +2488,7 @@ function planCard() {
   const p = myPlan();
   return `<div class="card now" data-label="Manage plan"><header><img class="mark white" src="${LOGO}" alt=""><div class="lead2"><span hidden>Manage plan downgrade cancel</span><b>${planName()}</b><small>${planLine()}</small></div>
     <div class="manage">${p ? '<span class="badge">Current plan</span>' : ''}${account.paid ? '<button type="button" class="btn" data-billing>Manage</button>' : ''}</div></header>
-    <dl>${limits.map(l => `<div><dt>${esc(l.name)}</dt><dd>${shownOf(l)}% used</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
+    <dl>${shown().map(l => `<div><dt>${esc(l.name)}</dt><dd>${shownOf(l)}% used</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your usage drains 25% slower</p>' : ''}</div>`;
 }
 const planRows = () => `<h3>Plans</h3><div class="plans" data-label="Change plan"><span class="lead2" hidden>Change plan upgrade downgrade</span>${plans.map(p => { const mine = p.id === account.plan, paid = mine && (account.paid || !account.known);
   return `<div class="plan is-${p.id}"><b>${p.name}</b><p class="about">${p.about}</p><p class="price"><b>$${p.price}</b><span>a month</span></p>${mine ? `<button type="button" class="btn mine" disabled>${paid ? 'Your plan' : 'Free for you'}</button>` : `<button type="button" class="btn" data-plan="${p.id}">${account.paid ? 'Switch to' : 'Get'} ${p.name}</button>`}<p class="puse">${icon('gauge')}${p.use}</p><ul>${p.has.map(x => `<li>${icon('check')}<span>${x}</span></li>`).join('')}</ul></div>`; }).join('')}</div>`;
@@ -2500,7 +2498,7 @@ const tick = text => `<label class="agree"><input type="checkbox" id="agreeBox">
 const outside = () => { const w = window.desktop ? null : window.open('about:blank', '_blank'); if (w) w.opener = null; return url => { if (window.desktop) return url && window.desktop.open(url); if (!w) return url && location.assign(url); if (url) w.location = url; else w.close(); }; }; // a plain browser only allows a new tab straight after a click
 async function toStripe(what, data, b) {
   const go = outside(), was = b.innerHTML; if (b.getAttribute('aria-disabled')) return go(''); b.setAttribute('aria-disabled', 'true'); b.innerHTML = '<span class="spin"></span>Opening';
-  try { const x = await server('account/' + what, data); if (!x.ok) { go(''); toast(x.error); if (what === 'buy') $('down').close(); return; } go(x.url); $('down').close(); if (what === 'buy') { toast('Finish paying in your browser.'); watchPayment(); } else watchPayment(true); }
+  try { const x = await server('account/' + what, data); if (!x.ok) { go(''); toast(x.error); if (what === 'buy') $('down').close(); return; } go(x.url); $('down').close(); if (what === 'buy') { toast('Finish paying in your browser. You come back here after.'); } watchPayment(); }
   catch { go(''); toast(NO_SERVER); } finally { b.removeAttribute('aria-disabled'); if (b.isConnected) b.innerHTML = was; }
 }
 function askToPay(title, line, text, data) {
@@ -2718,22 +2716,16 @@ function drawBuy(e) {
   const value = +box.value, ok = value >= topUps.min && value <= topUps.max;
   box.parentElement.dataset.v = box.value || '0'; box.parentElement.classList.toggle('bad', !ok);
   $('buyGo').disabled = !ok; $('buyGo').textContent = ok ? `Add $${value} of usage` : 'Pick an amount';
-  $('buyNote').textContent = ok ? 'You pay once. It’s used only after you reach a plan limit.' : `Type an amount from $${topUps.min} to $${topUps.max}.`;
+  $('buyNote').textContent = ok ? 'Used only after you reach a plan limit.' : `Type an amount from $${topUps.min} to $${topUps.max}.`;
   $('buyThen').textContent = money(leftNow() + (ok ? value : 0));
   return ok && value;
 }
-const topCards = () => { // the same two cards as on the website
-  const saw = 'M0 88 L118 126 V26 L282 126 V26 L446 126 V26 L460 30';
-  return `<h3>Top ups</h3><p class="sub">Extra usage for when you reach a limit. Works on any plan.</p><div class="tops">
-    <form class="card topc" id="buy" data-label="Get more usage" novalidate><span class="lead2">Buy once</span>
+const topCards = () => `<h3>Extra usage</h3><p class="sub">For when you reach a limit. Works on any plan, and you only pay once.</p>
+    <form class="card topc" id="buy" data-label="Get more usage" novalidate><div><span class="lead2" hidden>Buy extra usage top up</span>
       <label class="tamt" data-v="${topUps.start}"><span>$</span><input id="buyAmt" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${topUps.start}" placeholder="0" aria-label="Amount in dollars" aria-describedby="buyNote"></label>
-      <div class="amts" role="radiogroup" aria-label="Amount">${[...topUps.amounts, 'Custom'].map(a => `<label><input type="radio" name="amt" value="${a}" ${a === topUps.start ? 'checked' : ''}><span>${a === 'Custom' ? a : '$' + a}</span></label>`).join('')}</div>
-      <div class="thave"><p>You have<b id="buyHave">${money(leftNow())}</b></p><p>After this top up<b id="buyThen">${money(leftNow() + topUps.start)}</b></p></div>
-      <p class="tnote" id="buyNote" role="status">You pay once. It’s used only after you reach a plan limit.</p><button class="cta" id="buyGo">Add $${topUps.start} of usage</button></form>
-    <div class="card topc auto" data-label="Auto top up"><span class="lead2">Auto top up</span>
-      <svg class="saw" viewBox="0 0 460 150" aria-hidden="true"><defs><linearGradient id="sawFill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#f1f2f4" stop-opacity=".2"/><stop offset="1" stop-color="#f1f2f4" stop-opacity="0"/></linearGradient></defs><path d="${saw} V150 H0 Z" fill="url(#sawFill)"/><path class="lo" d="M0 126 H460"/><path class="ln" d="${saw}"/>${[118, 282, 446].map(x => `<circle cx="${x}" cy="26" r="5"/>`).join('')}<text class="at" x="0" y="147">Running low</text><text x="118" y="12" text-anchor="middle">Topped up</text><text x="282" y="12" text-anchor="middle">Topped up</text></svg>
-      <p class="tsay">When your bought usage runs low, more gets added for you, so a build never stops halfway.</p><p class="tnote">Automatic payments aren’t switched on yet, so nothing is charged.</p><button type="button" class="btn" disabled>Coming soon</button></div></div>`;
-};
+      <div class="amts" role="radiogroup" aria-label="Amount">${[...topUps.amounts, 'Custom'].map(a => `<label><input type="radio" name="amt" value="${a}" ${a === topUps.start ? 'checked' : ''}><span>${a === 'Custom' ? a : '$' + a}</span></label>`).join('')}</div></div>
+      <div class="thave"><p>You have<b id="buyHave">${money(leftNow())}</b></p><p>After this<b id="buyThen">${money(leftNow() + topUps.start)}</b></p>
+      <button class="cta" id="buyGo">Add $${topUps.start} of usage</button><p class="tnote" id="buyNote" role="status">Used only after you reach a plan limit.</p></div></form>`;
 $('spane').addEventListener('input', e => {
   if (e.target.id === 'buyAmt') e.target.value = e.target.value.replace(/[^0-9]/g, '').replace(/^0+/, '');
   if (e.target.closest('#buy')) drawBuy(e);
@@ -2921,7 +2913,8 @@ function renderPlugin() { // the card in the sidebar, and the same row in Settin
   const on = session.plugin === 'on', card = $('plugCard'), focused = card.contains(document.activeElement);
   card.classList.toggle('on', on);
   card.innerHTML = `<span>${icon('studio-logo', 'f')}</span>` + (on ? `<div><b>Roblox Studio</b><small class="live" title="${esc(rbxLink.place)}">${rbxLink.old ? 'Reopen Studio to update' : 'Connected'}</small></div>${again()}`
-    : `<div><b>${session.had ? 'Roblox Studio' : 'Get plugin'}</b><small>${session.had ? 'Connect to start building' : 'Click this button to get the plugin'}</small></div><div class="duo">${studioButtons('Get plugin')}</div>`);
+    : session.had ? `<div><b>Roblox Studio</b><small role="status">${linking ? 'Connecting…' : 'Not connected'}</small></div>${linking ? '<button class="btn" aria-disabled="true" aria-label="Connecting"><span class="spin"></span></button>' : '<button class="btn lit" data-link>Connect</button>'}`
+      : '<div><b>Studio plugin</b><small>Not added yet</small></div><button class="btn lit" data-plugin="go" aria-label="Get plugin">Get</button>');
   if (focused) card.querySelector('button').focus();
   if ($('settings').open && section === 'connectors') showSection('connectors');
 }
@@ -2939,7 +2932,7 @@ function setStudio(now, quiet) {
 function listen() { // stays open, so the page knows the moment Studio connects or closes
   if (!location.protocol.startsWith('http')) return;
   const line = new EventSource('/api/events'); let first = true;
-  line.onmessage = e => { const s = JSON.parse(e.data); if (s.usage) setUsage(s.usage); const blender = !!s.blender, moved = blender !== rbxLink.blender, old = !!s.oldPlugin !== rbxLink.old; rbxLink.blender = blender; if (blender) blenderLink.why = ''; rbxLink.old = !!s.oldPlugin; setStudio({ server: true, on: s.studio, place: s.place }, first); if (old && !first) renderPlugin(); if (moved) { showBlend(); if (!first) toast(blender ? 'Blender connected.' : 'Blender disconnected.'); } first = false; if (s.account !== heard) { heard = s.account; askAccount(); } };
+  line.onmessage = e => { const s = JSON.parse(e.data); if (s.usage) setUsage(s.usage); const blender = !!s.blender, moved = blender !== rbxLink.blender, old = !!s.oldPlugin !== rbxLink.old; rbxLink.blender = blender; if (blender) blenderLink.why = ''; rbxLink.old = !!s.oldPlugin; setStudio({ server: true, on: s.studio, place: s.place }, first); if (old && !first) renderPlugin(); if (moved) { showBlend(); if (!first) toast(blender ? 'Blender connected.' : 'Blender disconnected.'); } backFromPaying(s.paid, first); first = false; if (s.account !== heard) { heard = s.account; askAccount(); } };
   line.onerror = () => { rbxLink.blender = false; showBlend(); setStudio({ server: false, on: false, place: '' }); }; // it tries again by itself
 }
 function linkStudio() { // connect again without the setup steps
@@ -2982,18 +2975,26 @@ let leaving = false; async function askAccount() { // who is logged in, their pl
   Object.assign(account, x.known ? x : { id: x.id, name: x.name, email: x.email, photo: x.photo }); if (JSON.stringify(account) !== old) { save(); fitModel(); putDeal(); renderUsage(); if ($('settings').open && ['account', 'billing', 'usage'].includes(section) && !$('spane').contains(document.activeElement?.closest('input,form'))) showSection(section); }
   if (fresh) { session.in = true; saveSession(); welcome(); } askUsage(true); return x;
 }
-function wipeAccount() { Object.assign(account, { id: '', name: 'You', email: '', photo: '', nick: '', pic: '', plan: 'none', known: false, paid: false, late: false, cancels: false, launch: false, renews: '', bought: { total: 0, used: 0 } }); usage = null; usageHistory = []; for (const l of limits) Object.assign(l, { used: 0, spent: 0, most: 0, left: 0, ends: 0 }); save(); showUsage(); }
+function wipeAccount() { Object.assign(account, { id: '', name: 'You', email: '', photo: '', nick: '', pic: '', plan: 'none', known: false, paid: false, late: false, cancels: false, launch: false, renews: '', bought: { total: 0, used: 0 } }); usage = null; usageHistory = []; for (const l of every) Object.assign(l, { used: 0, spent: 0, most: 0, left: 0, ends: 0 }); save(); showUsage(); }
 function welcome() { // the tick, then the app
   showCard(`<div class="gin auth"><span class="okring" aria-hidden="true">${face()}<i>${icon('check')}</i></span><h1 id="gateT">You’re in, ${esc(nameNow().split(' ')[0])}</h1><p role="status">${account.known ? `${myPlan() ? planName() + ' plan' : 'No plan yet'}` : esc(account.email)}</p></div>`); $('gcard').focus();
   wait(1500, () => { if (session.plugin) enterApp(); else showPlugin(); });
 }
-let payTimer; function watchPayment(quiet) { // looks for the change while you are on Stripe's page
-  clearInterval(payTimer); const had = [account.plan, account.paid, account.cancels, account.renews].join(), money0 = account.bought.total, end = Date.now() + 9e5;
+let payTimer, payHad; function watchPayment() { // looks for the change while you are on Stripe's page
+  payHad = { plan: [account.plan, account.paid, account.cancels, account.renews].join(), money: account.bought.total }; payLook(4000, 9e5);
+}
+function payLook(every, long) {
+  clearInterval(payTimer); const end = Date.now() + long; let busy = false;
   payTimer = setInterval(async () => {
-    if (Date.now() > end || !session.in) return clearInterval(payTimer); const x = await askAccount(); if (!x?.known) return;
-    if (account.bought.total > money0) { clearInterval(payTimer); toast(`${money(account.bought.total - money0)} of extra usage added.`); }
-    else if ([account.plan, account.paid, account.cancels, account.renews].join() !== had) { clearInterval(payTimer); toast(!account.paid ? 'Your plan was changed.' : account.cancels ? `${planName()} ends ${day(new Date(account.renews))}.` : `You’re on ${planName()}. Have fun building.`); }
-  }, 4000);
+    if (Date.now() > end || !session.in) return clearInterval(payTimer); if (busy) return; busy = true; const mine = payTimer, x = await askAccount(); busy = false; if (!x?.known || !payHad || mine !== payTimer) return;
+    const more = account.bought.total - payHad.money, moved = [account.plan, account.paid, account.cancels, account.renews].join() !== payHad.plan; if (more <= 0 && !moved) return;
+    clearInterval(payTimer); payHad = null; askUsage(true); toast(more > 0 ? `${money(more)} of extra usage added.` : !account.paid ? 'Your plan was changed.' : account.cancels ? `${planName()} ends ${day(new Date(account.renews))}.` : `You’re on ${planName()}. Have fun building.`);
+  }, every);
+}
+let backAt = 0; function backFromPaying(p, first) { // the browser sent you back here from Stripe
+  if (!p || p.at === backAt) return; backAt = p.at; if (first) return;
+  if (p.what === 'no') { clearInterval(payTimer); payHad = null; return toast('Nothing was charged.'); }
+  if (!payHad) return void askAccount(); if (p.what !== 'back') toast('Payment received. Updating your account…'); payLook(1500, 6e4);
 }
 let lookedAt = 0; addEventListener('focus', () => { if (session.in && Date.now() - lookedAt > 20000) { lookedAt = Date.now(); askAccount(); } }); // back from the browser
 async function signOut() { leaving = true; clearInterval(payTimer); session.in = false; saveSession(); wipeAccount(); showSignIn(); $('gcard').focus(); try { await server('account/logout'); } catch {} leaving = false; }

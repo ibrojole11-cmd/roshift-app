@@ -7,7 +7,7 @@ const HOME = process.env.ROSHIFT_HOME || path.join(os.homedir(), '.roshift'), FI
 const STRIPE = process.env.ROSHIFT_DB ? /^https?:\/\// : /^https:\/\/(checkout|billing)\.stripe\.com\//;
 const b64 = n => crypto.randomBytes(n).toString('base64url'), plain = (text, more) => Object.assign(Error(text), { plain: true, ...more });
 
-module.exports = (port, changed, arrived) => { // changed: somebody logged in or out. arrived: a login just finished in the browser
+module.exports = (port, changed, arrived) => { // changed: somebody logged in or out. arrived: the browser just came back, from logging in or from paying
   let me = null, asked = null, going = null, turn = 0; // me: the saved login. asked: a login waiting in the browser
   try { const x = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (x.refresh_token && x.user?.id) me = x; } catch {}
   function keep(next) {
@@ -33,9 +33,10 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     })();
   }
   const mine = async () => ({ Authorization: `Bearer ${await token()}` });
+  const trips = []; // the random words of payments that were opened. Stripe's page comes back with one, so no other website can pretend
   const pay = async body => {
-    const { code, data } = await ask('/functions/v1/billing', { ...body, app: true }, await mine());
-    if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); return { url: data.url };
+    const word = b64(18), { code, data } = await ask('/functions/v1/billing', { ...body, app: true, back: `${port}.${word}` }, await mine());
+    if (code !== 200 || !STRIPE.test(data?.url || '')) throw plain(data?.error || 'The payment page can’t be reached right now. Nothing was charged.'); trips.push(word); if (trips.length > 20) trips.shift(); return { url: data.url };
   };
   const door = async (options = {}) => { try { return await fetch(DB + '/functions/v1/ai', { ...options, headers: { apikey: KEY, 'Content-Type': 'application/json', ...await mine() } }); } catch (e) { if (e.plain && e.out) throw plain(e.message, { act: 'login' }); throw e; } };
   return {
@@ -53,6 +54,10 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
       const a = asked, word = q.get('state') || '', code = q.get('code') || '';
       if (!a || Date.now() - a.at > 6e5 || word.length !== a.word.length || !crypto.timingSafeEqual(Buffer.from(word), Buffer.from(a.word)) || !code) return `${SITE}/?signed=no`;
       asked = null; try { const { code: got, data } = await ask('/auth/v1/token?grant_type=pkce', { auth_code: code, code_verifier: a.secret }); if (got !== 200 || !data?.user?.id) return `${SITE}/?signed=no`; set(session(data)); arrived?.(); return `${SITE}/?signed=yes`; } catch { return `${SITE}/?signed=no`; }
+    },
+    paid(q) { // back from Stripe: a plan, an amount, "no" for nothing bought, or "back" from changing a card or plan
+      const what = /^(lite|plus|max|no|back|\d{1,3})$/.exec(q.get('paid') || '')?.[0] || 'back', i = trips.indexOf(q.get('word') || ''); if (i >= 0) { trips.splice(i, 1); arrived?.(what); }
+      return `${SITE}/?paid=${what}&app=1`;
     },
     async logout() { const was = me; set(null); if (was) await ask('/auth/v1/logout?scope=local', {}, { Authorization: `Bearer ${was.access_token}` }).catch(() => {}); return {}; },
     async status() { // who is logged in, their plan and what they bought
