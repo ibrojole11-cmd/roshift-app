@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('desktop', {
   open: url => ipcRenderer.send('open', String(url)), // in your browser
   restart: () => ipcRenderer.send('restart'), // with the update
   app: { // updates, and deleting Roshift. Each one answers with how things are now: { version, auto, ready, found, part, busy, can }
-    now: () => ipcRenderer.invoke('app', 'now'), auto: on => ipcRenderer.invoke('app', 'auto', !!on), check: () => ipcRenderer.invoke('app', 'check'), update: () => ipcRenderer.invoke('app', 'update'), remove: all => ipcRenderer.invoke('app', 'remove', !!all),
+    now: () => ipcRenderer.invoke('app', 'now'), auto: on => ipcRenderer.invoke('app', 'auto', !!on), check: () => ipcRenderer.invoke('app', 'check'), update: () => ipcRenderer.invoke('app', 'update'), remove: () => ipcRenderer.invoke('app', 'remove'),
     on: then => ipcRenderer.on('app', (e, x) => then({ ...x })),
   },
   pay: { // Stripe's page, inside the window

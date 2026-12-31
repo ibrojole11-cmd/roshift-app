@@ -267,8 +267,8 @@ const CONNECT = require('./connect.js')({ changed: () => tell(), blob, keep, stu
 const app = process.parentPort; // there when the Roshift app started this
 app?.on('message', ({ data: m }) => {
   if (m.working) app.postMessage({ working: AI.working() });
-  if (m.leave) { // Roshift is being deleted: what it put in Studio and Blender goes too, and with all: your sign-in, connected services and sounds
-    AI.stopAll(); for (const f of [() => require('./studio.js').remove(), () => BLENDER.remove(), () => m.leave.all && fs.rmSync(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), { recursive: true, force: true })]) try { f(); } catch (e) { console.error('Deleting: ' + e.message); }
+  if (m.leave) { // Roshift is being deleted: what it put in Studio and Blender goes too. Your sign-in, chats and settings stay
+    AI.stopAll(); for (const f of [() => require('./studio.js').remove(), () => BLENDER.remove()]) try { f(); } catch (e) { console.error('Deleting: ' + e.message); }
     app.postMessage({ left: true });
   }
 });

@@ -93,7 +93,7 @@ ipcMain.handle('app', async (e, what, x) => {
   if (what === 'auto') { conf = { ...conf, auto: !!x }; try { fs.writeFileSync(settings, JSON.stringify(conf)); } catch (e) { log('settings: ' + e.message); } if (x && !ready) look(); }
   if (what === 'check') { const y = await look(true); return { ...now(), error: !!y.error }; }
   if (what === 'update') { if (!ready) { if (looking) await looking; const y = ready ? {} : await look(true, true); if (y.error) return { ...now(), error: true }; } use(); }
-  if (what === 'remove') { let go; try { go = await install.remove(!!x); } catch (e) { log('delete: ' + e.message); if (install.can()) shell.showItemInFolder(install.here); return { ...now(), error: true }; } ending = leaving = true; await ask({ leave: { all: !!x } }, 'left', 8000); go(); setTimeout(() => app.quit(), 300); }
+  if (what === 'remove') { let go; try { go = await install.remove(); } catch (e) { log('delete: ' + e.message); if (install.can()) shell.showItemInFolder(install.here); return { ...now(), error: true }; } ending = leaving = true; await ask({ leave: true }, 'left', 8000); page?.webContents.session.flushStorageData(); go(); setTimeout(() => app.quit(), 300); }
   return now();
 });
 function menu() {

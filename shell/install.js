@@ -5,7 +5,6 @@ const run = (cmd, ...a) => new Promise((ok, no) => execFile(cmd, a, { timeout: 3
 const read = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }, away = d => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 const WAIT = 'i=0; while kill -0 "$1" 2>/dev/null; do i=$((i+1)); [ $i -gt 300 ] && exit 1; sleep 0.1; done; '; // until this app has closed, 30 seconds at most
 exports.SWAP = WAIT + 'old="$3.old"; rm -rf "$old"; mv "$3" "$old" || { [ "$4" = 1 ] && open "$3"; exit 1; }; if mv "$2" "$3"; then rm -rf "$old"; else rm -rf "$3"; mv "$old" "$3"; fi; [ "$4" = 1 ] && open "$3"'; // process, new app, this app, open it again. If anything goes wrong the old app goes back
-exports.CLEAN = WAIT + 'shift; sleep 1; rm -rf "$@"'; // process, then everything to delete
 const later = (script, ...a) => spawn('/bin/sh', ['-c', script, 'roshift', String(process.pid), ...a], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref();
 exports.make = ({ app, trash, data, get, log = () => {} }) => {
   const mac = process.platform === 'darwin', win = process.platform === 'win32', home = path.join(data, 'app'), note = path.join(home, 'ready.json');
@@ -38,10 +37,10 @@ exports.make = ({ app, trash, data, get, log = () => {} }) => {
     if (mac) later(exports.SWAP, r.at, here, reopen ? '1' : '0'); else spawn(r.at, ['--updated', '/S', ...(reopen ? ['--force-run'] : [])], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref();
     return true;
   }
-  async function remove(all) { // the app itself. all: your chats, settings and sign-in on this computer too
+  async function remove() { // only the app. Your chats, settings and sign-in stay on this computer, so installing again brings you back to where you were
     if (!can()) throw Error('This copy can’t remove itself');
-    if (mac) { await trash(here); if (all) { const lib = path.join(os.homedir(), 'Library'); return () => later(exports.CLEAN, data, path.join(lib, 'Caches', 'com.roshift.app'), path.join(lib, 'HTTPStorages', 'com.roshift.app'), path.join(lib, 'Saved Application State', 'com.roshift.app.savedState'), path.join(lib, 'Preferences', 'com.roshift.app.plist')); } return () => {}; }
-    return () => spawn(gone, ['/S', ...(all ? ['--delete-app-data'] : [])], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref();
+    if (mac) await trash(here); try { away(home); } catch {} // a waiting update isn't needed any more
+    return () => { if (win) spawn(gone, ['/S'], { detached: true, stdio: 'ignore', cwd: os.tmpdir() }).unref(); };
   }
   const tidy = (version, newer) => { try { const r = read(note); if (!busy && fs.existsSync(home) && !(r && newer(r.version, version))) away(home); } catch {} }; // what is left after an update
   return { kind, can, bring, staged, swap, remove, tidy, here };
