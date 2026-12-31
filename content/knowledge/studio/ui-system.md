@@ -2,7 +2,7 @@
 title: How interface objects work
 about: ScreenGui, layout, scaling for phones, insets, display order, and UI in the world
 tags: main title menu settings loading popup hud ui gui interface screen screengui frame textbutton textlabel imagebutton udim2 scale offset layout uilistlayout uigridlayout uipadding uiscale constraint aspect phone tablet mobile safe area inset topbar notch displayorder zindex billboardgui surfacegui proximityprompt responsive cross platform console gamepad
-needs: places
+needs: ui-looks
 guide: ui
 sources: ui/on-screen-containers.md, ui/position-and-size.md, ui/list-flex-layouts.md, ui/size-modifiers.md, ui/in-experience-containers.md
 checked: 2026-12-31
