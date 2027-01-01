@@ -1659,4 +1659,5 @@ Save with DataStoreService on the server only. Load in PlayerAdded, save in Play
 - BindToClose: save everybody at the same time with task.spawn and wait until all are done, under 25 seconds.
 - Purchases: ProcessReceipt must save before it says PurchaseGranted, and must not give the same receipt twice.
 In Studio, turn on Enable Studio Access to API Services in the game's settings to test it.`,
+  vfx: require('./vfx/guide.js'),
 };

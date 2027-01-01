@@ -263,7 +263,7 @@ function Util.unpack(value: any, now: any): any
 		if type(value) == "table" and type(value[1]) == "table" then -- a list of { where, number }
 			local points = {}
 			for _, p in value do
-				table.insert(points, NumberSequenceKeypoint.new(p[1], p[2]))
+				table.insert(points, NumberSequenceKeypoint.new(p[1], p[2], p[3] or 0))
 			end
 			return NumberSequence.new(points)
 		end

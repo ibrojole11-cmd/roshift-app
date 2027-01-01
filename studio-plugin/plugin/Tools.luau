@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 local Link = require(script.Parent.Link)
 local Motion = require(script.Parent.Motion)
 local Util = require(script.Parent.Util)
+local Vfx = require(script.Parent.Vfx)
 
 type Args = { [string]: any }
 local Tools = {}
@@ -27,7 +28,7 @@ Tools.plugin = nil :: Plugin?
 local tool: { [string]: (Args, string) -> any } = {}
 
 -- These change the place, so each one becomes a single undo step
-local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true }
+local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true, import_vfx = true }
 
 -- Every step is named after the answer it belongs to, like "Roshift mk3f9a 12 edit_instances". So only Roshift's own steps are undone, and never yours by accident
 local stepped = 0
@@ -681,10 +682,14 @@ function tool.screen_capture(args)
 	end
 	return { png = Util.base64(shot:GetBuffer()), width = shot.Resolution.X, height = shot.Resolution.Y, data_model = Util.dataModel(), note = note }
 end
-function tool.screen_record(args, call) -- plugins can't read Roblox's own video files, so this sends the frames and the server joins them
+local function record(args: Args, call: string, go: (() -> ())?): Args -- plugins can't read Roblox's own video files, so this sends the frames and the server joins them. go: what has to start when the camera is ready
 	local fps, seconds = math.clamp(args.fps or 5, 1, 10), math.clamp(args.seconds or 4, .5, 15)
-	local back, shots, started = aim(args), {}, os.clock()
+	local back, shots = aim(args), {}
+	local started = os.clock()
 	local ok, why = pcall(function()
+		if go then
+			go()
+		end
 		for i = 0, math.floor(fps * seconds) - 1 do
 			local late = started + i / fps - os.clock()
 			if late > 0 then
@@ -711,6 +716,9 @@ function tool.screen_record(args, call) -- plugins can't read Roblox's own video
 		error("No frames could be recorded.", 0)
 	end
 	return { frames = sent, seconds = os.clock() - started }
+end
+function tool.screen_record(args, call)
+	return record(args, call)
 end
 
 ---------------------------------------------------------------- playing the game
@@ -1465,7 +1473,7 @@ function tool.upload_image(args)
 	return { images = out }
 end
 
-local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here: why it can't be uploaded, if that is already known
+local function meshOf(item: Args): any -- the shape that the server holds, as something Studio can change
 	local mesh = AssetService:CreateEditableMesh()
 	if not mesh then
 		error("Studio is out of memory for meshes. Restart Studio and try again.", 0)
@@ -1530,6 +1538,16 @@ local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here:
 			(mesh :: any):SetVertexBoneWeights(ids[i], much)
 		end)
 	end
+	return mesh
+end
+function tool.upload_mesh(args) -- only uploads it. import_vfx builds with the address
+	local ok, uri = pcall(function()
+		return Tools.publish(meshOf(args), Enum.AssetType.Mesh, args.name)
+	end)
+	return if ok then { uri = uri } else { error = Util.why(uri) }
+end
+local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here: why it can't be uploaded, if that is already known
+	local mesh = meshOf(item)
 	local ok, uri = false, here :: any
 	if not here then
 		ok, uri = pcall(Tools.publish, mesh, Enum.AssetType.Mesh, item.name)
@@ -1925,6 +1943,10 @@ function tool.import_kit(args)
 	end
 	return { made = if #made > 40 then { table.unpack(made, 1, 40) } else made, count = #made, unchanged = same, kept = if #kept > 0 then kept else nil }
 end
+
+Vfx.add(tool, { folder = folder, kit = tool.import_kit, aim = aim, record = record, plugin = function()
+	return Tools.plugin
+end })
 
 local FIT = [[
 -- Keeps the design the right size on every screen. It was made for WIDTHxHEIGHT

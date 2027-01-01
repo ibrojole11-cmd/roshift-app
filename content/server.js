@@ -49,7 +49,7 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 6), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 7), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
@@ -115,6 +115,7 @@ function picture(data, name) { const img = pictures.fit(pictures.decode(data)); 
 /* ---- tools that need more than one step, or don't need Studio at all ---- */
 const tasks = require('./tasks.js');
 const own = {
+  vfx_gen: a => VFX.run(a),
   update_tasks: a => tasks.answer(tasks.update('', a), true),
   get_studio_state: async () => connected() ? { connected: true, ...await ask('Edit', 'get_studio_state', {}), playing: !!peer('Server') || !!peer('Client'), data_models: ['Edit', 'Server', 'Client'].filter(peer) } : { connected: false, playing: false, data_models: [] },
   async start_stop_play({ action }) {
@@ -258,6 +259,7 @@ const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’
 const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.own);
 const PLAY = require('./playtest.js')({ use, ask, peer, repair, tool: n => byName.get(n), check, keep, frames: FRAMES, movie: pictures.movie });
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
+const VFX = require('./vfx.js')({ ask, peer, connected, current: () => newPlugin(peer('Edit'), 7), keep: (...a) => keep(...a), blob: m => blob(m), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN });
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
 const span = (a, b) => b == null ? `at least ${a}` : a == null ? `at most ${b}` : a === b ? a : `${a} to ${b}`;
