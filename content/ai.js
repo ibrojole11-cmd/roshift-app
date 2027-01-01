@@ -337,7 +337,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
       for (const t of d.tool_calls || []) {
         got.started = true; closeThink(); now = null; const at = t.index ?? calls.length; let k = calls.find(x => x.at === at);
         if (!k) calls.push(k = { at, id: '', name: '', text: '', drawn: 0 });
-        if (t.id) k.id = t.id; if (t.function?.name) k.name ||= t.function.name; k.text += t.function?.arguments || '';
+        if (t.id) k.id = t.id; if (t.function?.name) k.name ||= /^vfx[-_ ]?gen$/i.test(t.function.name) ? 'vfx_gen' : t.function.name; k.text += t.function?.arguments || '';
         if (!k.name) continue;
         k.i ??= add(run, { k: 'tool', tool: k.name, what: '', state: 'write' });
         if (Date.now() - k.drawn > 90) { k.drawn = Date.now(); const code = writing(k); if (code) set(run, k.i, { code, ...called(k.text) }); }

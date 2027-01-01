@@ -279,8 +279,10 @@ function check(schema, value, at = '') { // is this what the tool can take? Says
     for (const k in value) { if (!Object.hasOwn(schema.properties, k)) throw Error(`${at ? at + '.' : ''}${k} isn’t something this tool takes.`); check(schema.properties[k], value[k], (at ? at + '.' : '') + k); }
   }
 }
+const known = name => /^vfx[-_ ]?gen$/i.test(name) ? 'vfx_gen' : name; // the effect maker, however the AI writes its name
 function use(name, args, from) { return from ? answering.run(from, () => run(name, args)) : run(name, args); } // from: the answer of the AI it belongs to
 async function run(name, args = {}) { // runs one tool, whoever asks for it
+  name = known(name);
   const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`);
   if (args && typeof args === 'object' && !Array.isArray(args)) args = tidy(t.input_schema, args); check(t.input_schema, args);
   if (own[name]) return own[name](args);
@@ -301,7 +303,7 @@ async function run(name, args = {}) { // runs one tool, whoever asks for it
 const light = ({ hours, models, projects, efforts, tasks, ...now }) => now; // only the numbers of this moment, without the history
 let usage = null; const newest = u => { usage = { ...u, at: Date.now() }; tell(); }; // the newest usage, as the server counted it
 const MEMORY = require('./memory.js')(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'));
-const AI = require('./ai.js')({ use, memory: MEMORY, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
+const AI = require('./ai.js')({ use, memory: MEMORY, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(known(name)); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
 
 /* ---- the import test in the dashboard. Adds a small sample house and an animation, clearly named as samples ---- */
 const box = (name, size, position, color, material, more) => ({ name, size, position, color, material, ...more });

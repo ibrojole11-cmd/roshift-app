@@ -1644,7 +1644,7 @@ Most players are on phones.
 - Anchor what doesn't move. Few unanchored parts.
 - Events instead of loops. No loop over all parts every frame: one loop with tags, at 4 to 10 times a second.
 - Reuse bullets, coins and effects instead of making new ones all the time.
-- Effects on the client only. Few lights with shadows. ParticleEmitter Rate under 50.
+- Effects on the client only. Few lights with shadows. ParticleEmitter Rate under 50. Real effects like explosions, magic, lightning and auras come from vfx_gen: read the guide vfx.
 - RemoteEvents: send little, not every frame. UnreliableRemoteEvent for positions and effects.
 - Remove connections when their thing goes away. Memory that keeps going up means something is never cleaned.`,
 
