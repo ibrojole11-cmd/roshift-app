@@ -13,7 +13,7 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
   const has = () => Object.fromEntries(Object.keys(NAMES).map(s => [s, !!keys[s]]));
 
   /* ---- talking to a service ---- */
-  async function ask(s, at, { body, key = keys[s]?.key, sound, seconds = 60 } = {}) {
+  async function ask(s, at, { body, key = keys[s]?.key, sound, seconds = 60, tries = 0 } = {}) {
     if (!key) throw plain(`${NAMES[s]} ${s === 'roblox' ? 'aren’t' : 'isn’t'} connected yet. Open Settings, Connectors and press Connect next to ${NAMES[s]}.`);
     const form = body instanceof FormData; let r;
     try { r = await fetch(AT[s] + at, { method: body ? 'POST' : 'GET', headers: { [HEADER[s]]: key, ...(body && !form && { 'Content-Type': 'application/json' }) }, body: form ? body : body && JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(seconds * 1000) }); }
@@ -21,6 +21,7 @@ module.exports = function setup({ changed, download, blob, keep, studio }) { // 
     if (r.ok && sound) { const data = Buffer.from(await r.arrayBuffer()); if (data.length < 200) throw plain(`${NAMES[s]} sent back an empty sound. Try again.`); return data; }
     const data = await r.json().catch(() => null), why = words(data); if (r.ok) return data;
     const again = +r.headers.get('retry-after') || 0;
+    if (r.status === 429 && s === 'elevenlabs' && tries < 3 && again <= 8) { await wait((again || 1.5 * (tries + 1)) * 1000); return ask(s, at, { body, key, sound, seconds, tries: tries + 1 }); } // small plans only make a few at once
     throw Object.assign(plain(r.status === 429 ? `${NAMES[s]} says it’s too much at once${again ? `, wait ${again > 5400 ? Math.round(again / 3600) + ' hours' : again > 90 ? Math.round(again / 60) + ' minutes' : again + ' seconds'}` : ''}.${s === 'figma' ? ' Free Figma plans only allow a few reads.' : ''}`
       : /paid (plan|subscri|user)|upgrade|free (plan|tier|user)/i.test(why) && !/quota|credits/i.test(why) ? `${NAMES[s]} needs a paid plan for this. It said: ${why}`
       : r.status === 402 || /quota|credits/i.test(why) ? `${NAMES[s]} has no credits left on this account.${why ? ` It said: ${why}` : ''}` : r.status === 401 || r.status === 403 ? `${NAMES[s]} didn’t allow this.${why ? ` It said: ${why}` : ''} The key may be wrong or miss a permission. Make a new one and connect again in Settings, Connectors.`

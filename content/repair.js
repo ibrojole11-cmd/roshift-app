@@ -2,6 +2,7 @@
 // This works out what was meant, using the tool's own description of its input. It never guesses at code: if a text can't be read for sure, it stays wrong and the model is asked again.
 const same = k => String(k).toLowerCase().replace(/[^a-z0-9]/g, '');
 const NAMES = { // what other programs call the same thing
+  label: ['name', 'title', 'option', 'value', 'text', 'choice', 'header'], about: ['description', 'detail', 'details', 'explanation', 'hint'], question: ['prompt', 'text', 'title', 'ask'], many: ['multiSelect', 'multi', 'multiple', 'allow_multiple'],
   old_string: ['old_str', 'old_text', 'old_code', 'old', 'search', 'find', 'original', 'before'], new_string: ['new_str', 'new_text', 'new_code', 'new', 'replace', 'replacement', 'replace_with', 'content', 'code', 'text', 'source', 'after', 'updated'],
   path: ['file_path', 'script_path', 'instance_path', 'full_path', 'file', 'filename', 'instance', 'target', 'location'], edits: ['edit', 'changes', 'replacements', 'modifications'], changes: ['change', 'edits', 'instances', 'operations', 'actions'], actions: ['action', 'inputs', 'events', 'keys', 'steps'],
   code: ['script', 'source', 'luau', 'lua', 'python', 'command'], class_name: ['class', 'type', 'instance_type', 'script_type'], properties: ['props'], action: ['type', 'op', 'operation', 'kind'], query: ['search', 'text', 'pattern', 'keyword', 'q', 'name'],
@@ -90,6 +91,7 @@ function fix(schema, args, notes = []) {
       if (typeof v === 'string') { const x = read(v); if (x && typeof x === 'object') v = x; }
       if (Array.isArray(v) && v.length === 1 && plainObject(v[0])) v = v[0];
       if (typeof v === 'string' && v.trim() && s.properties?.text && s.required?.length === 1 && s.required[0] === 'text') v = { text: v }; // a task sent as just its words
+      if (typeof v === 'string' && v.trim() && s.properties?.label) v = { label: v }; // a choice sent as just its words
       if (!plainObject(v)) return v;
       return s.properties ? object(s, v) : Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).map(([k, x]) => [k, loosen(k, x)]));
     }
@@ -127,12 +129,12 @@ function fix(schema, args, notes = []) {
 }
 function example(s, key, sent = []) { // sent: what the model filled in itself, so it sees how those should look too
   // the smallest thing that would be right, to show the model
-  if (s.type === 'array') return s.minItems === 3 && s.items.type === 'number' ? [0, 0, 0] : [example(s.items || {}, key)];
+  if (s.type === 'array') return s.minItems === 3 && s.items.type === 'number' ? [0, 0, 0] : Array.from({ length: Math.max(1, s.minItems || 1) }, () => example(s.items || {}, key));
   if (s.type === 'object') { const need = [...new Set([...(s.required || []), ...sent.filter(k => s.properties?.[k])])]; if (s.properties?.old_string) need.unshift('old_string'); return Object.fromEntries(need.map(k => [k, example(s.properties[k], k)])); }
   return s.enum ? s.enum[0] : s.type === 'number' ? 1 : s.type === 'boolean' ? true : key === 'path' ? 'game.ServerScriptService.Main' : '…';
 }
 function toolName(name, all) { // functions.multi_edit, multiEdit and Multi-Edit all mean multi_edit
-  if (all.includes(name)) return name; const n = same(String(name).split(/[.:/]/).pop()); return all.find(x => same(x) === n) || name;
+  if (all.includes(name)) return name; const n = same(String(name).split(/[.:/]/).pop()); return all.find(x => same(x) === n) || (/^ask(the)?(user|person|player)?(a|input)?(questions?)?$/.test(n) && all.includes('ask_question') ? 'ask_question' : name);
 }
 function written(text, all) { // tools asked for in the words instead of the proper way -> [{ name, args }], and the words without them
   const calls = []; const words = text.replace(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>|<function=([\w.-]+)>([\s\S]*?)<\/function>/g, (whole, body, name, params) => {

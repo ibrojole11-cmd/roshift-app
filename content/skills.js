@@ -1126,6 +1126,7 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - Length: clicks and coins 0.5 seconds, hits 0.5 to 1, doors 1 to 2, explosions 2 to 3, ambience 10 to 20 with loop.
 - Often repeated sounds (steps, hits, shots) need 3 different ones. Pick one at random and change PlaybackSpeed between 0.92 and 1.08, so it never sounds like a machine.
 - Big moments are layers: a low thump, a sharp crack and a tail, played at the same time.
+- Making several? Send all the make_ calls in one message, each with a short clear name like "Coin Pickup". They are made side by side and shown in one card.
 - A family fits together: use the same words for all sounds of one game, like "soft wooden toy" or "dark metallic".
 
 ## Music
@@ -1133,7 +1134,7 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - Write the style, the mood, the instruments, the speed and the key: "Cheerful cartoon lobby music, ukulele, soft marimba and light claps, 110 BPM, C major, steady all the way through". Never the name of an artist, a band or a song.
 - For music that repeats, ask for "steady, no intro, no fade out, ends like it starts", and set looped in sound_to_studio. A win or lose jingle is 3 to 8 seconds and has a clear end.
 - Only instruments under a game. Singing takes the attention away from it.
-- It costs more credits than a sound. Make one, let the person listen, and only then the next ones.
+- It costs more credits than a sound. Not sure about the style? Ask with ask_question first. Make one, and only then the next ones.
 
 ## Voices
 - list_voices first, and give each character one voice for the whole game.

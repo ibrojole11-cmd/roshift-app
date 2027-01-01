@@ -210,6 +210,7 @@ const own = {
     const from = answering.getStore(); if (replies) { if (!from?.marks) throw Error('replies only works in a chat. Use steps.'); if (connected() && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN); }
     return ask('Edit', 'undo_redo', { ...args, ...(replies && { replies, mark: from.mark, marks: [from.mark, ...from.marks] }) }, 120);
   },
+  ask_question: async () => { throw Error('This only works inside a chat in Roshift.'); }, // the person answers it there, see ai.js
   look_closer: async () => { throw Error('This only works inside a chat that has a photo or video in it.'); }, // the page does it, see ai.js
   search_memory: async args => MEMORY.search(args, '', state()), remember: async args => MEMORY.remember(args, '', state()),
   async texture_blender({ look = true, ...args }) {
