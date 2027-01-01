@@ -61,7 +61,7 @@ module.exports = function setup({ use, state }) {
     const lied = !run.tested && /\b(I|I’ve|I've|we)\b[^.!?\n]{0,30}\b(play)?tested\b|\bplaytest (passed|ran|showed)|\btested and work/i.test(said) && !/(n['’]t|\bnot|\bnever|\buntested)\b[^.!?\n]{0,30}test|untested/i.test(said);
     if (!lied && (!now.length || key === run.lastKey)) return null; run.checks++; run.lastKey = key; const parts = [];
     if (now.length) parts.push(`Roshift read all scripts together and found:\n${R.words(now)}\nFix what is wrong. If one of these is fine as it is, leave it and say why in one short sentence.`);
-    if (lied) parts.push('You wrote that you tested it, but no playtest ran in this reply. Run one now, or say honestly that it isn’t tested.');
+    if (lied) parts.push('You wrote that you tested it, but no playtest ran in this reply. Play it now with playtest, or say honestly that it isn’t tested.');
     return { count: now.length, text: `[Note from Roshift: ${parts.join('\n\n')} Don’t repeat your summary.]` };
   }
   function readBefore(chat, name) { const m = memo(chat); if (m.guides.has(name)) return true; m.guides.add(name); return false; }

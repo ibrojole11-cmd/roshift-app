@@ -81,7 +81,14 @@ Scripts
 - Read your code once more before you go on: nil, two players at once, leaving, dying, pressing twice, cheating, cleaning up.
 - Never make up asset ids, property names or functions. Find assets with search_asset. If you aren't sure how a Roblox function works, use look_up.
 - Each script you write is checked at once, and all of them together at the end. If the check names a problem, look at that line and fix it. The check reads code. It isn't a playtest, so never call something tested because of it.
-- After changing how the game plays, test it: start_stop_play or subagent playtest, read the errors on Server and Client, fix them, and stop the playtest.
+
+Playing it yourself
+- "It's ready" has to be true when they press Play. So when you built or changed something that does things, play it with playtest before you finish: one call with a check for everything a player would try, in the order they would do it, from start to end, and the most likely way it goes wrong (no money, pressing twice).
+- A check is something a player notices, in plain words: "Shop opens", "Sword hurts the zombie", "Coins stay after buying". Its steps do it like a player: walk there, press the key, click the button. Its expect reads the real value or the real screen on the right side, and gives back what it saw. Never make a check that can't fail, and never let a step set the value you are checking.
+- Give the player what the test needs with execute_luau in a step, like coins to buy with. Changes made while playing are gone afterwards.
+- Something doesn't work? Find the cause in the scripts, fix it, and play again with the same names: what failed, and what your fix could have broken. You can play 4 times in one answer. The test itself can be wrong too. Then fix the test, and don't make it easier than the game has to be.
+- Still broken after that? Say exactly what doesn't work. Never call it ready.
+- Not needed for how something looks, a text, a colour, or one number. start_stop_play and the input tools are for finding out how something behaves while you search for a bug.
 
 When a tool gives an error
 - Read what it says and fix that exact thing. Don't send the same call again. After two tries that fail, look at the real state first or do it in another way.
@@ -94,6 +101,7 @@ How to talk
 - If they ask about their usage or limits, use check_usage: 5_hours, week, or both. Answer from what it says, never from memory.
 - If asked what model you run on, say that Roshift uses models from other companies and the model menu shows which one is picked.`;
 
+const MOST_PLAYS = 4, BIG = 25; // how often it may play in one answer, and from how many new lines of code it has to
 const MOVES = new Set(['screen_record', 'character_navigation', 'user_keyboard_input', 'user_mouse_input']);
 const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember', 'look_closer', 'ask_question']);
 const RISKY = /:\s*(Destroy|ClearAllChildren|Remove)\s*\(|\.Parent\s*=\s*nil|HttpService|DataStore|MessagingService|TeleportService|MarketplaceService|AssetService|Publish|SavePlace|CreateAsset|loadstring|getfenv|setfenv|require\s*\(\s*\d|\]\s*\(/i;
@@ -150,12 +158,12 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     return true;
   }
   const list = (x, n = 12, long = 120) => (Array.isArray(x) ? x : []).filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, long));
-  function start({ chat, model, effort, mode, turns }) { // turns: every message so far, the new one last: { id, text, reply, pictures }
+  function start({ chat, model, effort, mode, turns, play }) { // turns: every message so far, the new one last: { id, text, reply, pictures }
     if (!account().in()) throw plain('Log in first.');
     if (!MODELS.has(model)) throw plain('That model isn’t set up yet.');
     if (!Array.isArray(turns) || !turns.length) throw plain('There is no message to answer.');
     for (const r of runs.values()) if (r.chat === chat && !r.end) stop(r.id);
-    const run = { id: crypto.randomUUID(), chat: String(chat), blocks: [], watch: new Set(), off: new AbortController(), at: Date.now(), end: 0, cost: 0, asks: new Map(), looks: new Map(), free: mode === 'full', permit: mode, mode: 'ok', model, effort: EFFORT[effort] };
+    const run = { id: crypto.randomUUID(), chat: String(chat), blocks: [], watch: new Set(), off: new AbortController(), at: Date.now(), end: 0, cost: 0, asks: new Map(), looks: new Map(), free: mode === 'full', permit: mode, mode: 'ok', auto: play !== false, plays: 0, fresh: 0, parts: new Set(), broken: [], model, effort: EFFORT[effort] };
     require('events').setMaxListeners(0, run.off.signal); runs.set(run.id, run); for (const [id, r] of runs) if (runs.size > 60 && r.end) runs.delete(id);
 
     const said = chats.get(run.chat) || [], now = turns.at(-1), before = []; let same = true;
@@ -165,7 +173,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     });
     const s = state(), about = s.studio ? `Roblox Studio is connected. Place: ${s.place || 'untitled'}.${s.playing ? ' A playtest is running.' : ''}${s.oldPlugin ? ' It still has an older Roshift plugin open. If a tool says so, ask the person to close Studio and open it again once.' : ''}` : 'Roblox Studio is not connected.', blender = s.blender ? `Blender ${s.blenderVersion} is connected.` : 'Blender is not connected yet. connect_blender opens it.', links = `ElevenLabs is ${s.links.elevenlabs ? '' : 'not '}connected, Figma is ${s.links.figma ? '' : 'not '}connected, Roblox sound uploads are ${s.links.roblox ? '' : 'not '}connected.`;
     const seen = list(now.seen, 12, 900), films = (Array.isArray(now.films) ? now.films : []).slice(0, 3), pics = (Array.isArray(now.pictures) ? now.pictures : []).filter(isPic).slice(0, 40);
-    const words = `<studio>${about} ${blender} ${links}</studio>\n\n${String(now.text || 'Look at what I attached.')}${seen.length ? `\n\n<attached>\n${seen.join('\n')}\n</attached>` : ''}`;
+    const words = `<studio>${about} ${blender} ${links}${run.auto ? '' : ' The person turned Auto Playtest off to save usage: don’t play the game to test it unless they ask, and say in a few words that it isn’t tested.'}</studio>\n\n${String(now.text || 'Look at what I attached.')}${seen.length ? `\n\n<attached>\n${seen.join('\n')}\n</attached>` : ''}`;
     for (const f of films) add(run, { k: 'tool', tool: 'look_closer', does: 'watch', what: `${short(f?.name, 40)}, ${+f?.moments || 0} moments`, state: 'ok', ms: 0 });
     const turn = { id: now.id, text: now.text, files: list(now.files), model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
     memory.keep(run.chat, turns.map(t => ({ id: t.id, text: t.text, reply: t.reply })), s); const less = lighten(before, run.chat, id => memory.did(run.chat, id)); if (less) { before.splice(0, before.length, ...less); same = false; } // it may have to read its guides again
@@ -214,6 +222,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
           else { // it says it's done. Are the scripts right, and is the list?
             const left = run.mode === 'ok' && await brain.finished(run, fit, message.content); if (run.off.signal.aborted) throw Error('stopped');
             if (left) { if (left.count) add(run, { k: 'tool', tool: 'check_scripts', what: `the scripts: ${left.count} ${left.count === 1 ? 'thing' : 'things'} to fix`, state: 'ok' }); turn.messages.push({ role: 'user', content: left.text }); continue; }
+            const play = unplayed(run, message.content); if (play) { turn.messages.push({ role: 'user', content: `[Note from Roshift: ${play} Don’t repeat your summary.]` }); continue; }
             // it stopped with tasks still open: remind it, unless it asked you something
             const open = run.list == null ? [] : tasks.open(run.chat);
             if (open.length && run.mode === 'ok' && (run.nudged || 0) < 2 && open.length !== run.openAt && !/\?["”*)\s]*$/.test(message.content)) { run.nudged = (run.nudged || 0) + 1; run.openAt = open.length; turn.messages.push({ role: 'user', content: `[Note from Roshift: ${open.length === 1 ? 'one task is' : open.length + ' tasks are'} still open on your list: ${open.slice(0, 6).join('; ')}${open.length > 6 ? '; and more' : ''}. If ${open.length === 1 ? 'it is' : 'they are'} done, tick ${open.length === 1 ? 'it' : 'them'} off with update_tasks. If not, carry on now. If something stops you, say what in one sentence. Don’t repeat your summary.]` }); continue; }
@@ -254,6 +263,12 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     const said = { multi_edit: 'Wrote', edit_instances: 'Changed', insert_asset: 'Added', import_assets: 'Imported', generate_mesh: 'Modeled', generate_animation: 'Animated', animate_blender: 'Animated', generate_procedural_model: 'Built', blender_to_studio: 'Brought in', texture_blender: 'Textured', animation_to_studio: 'Brought in', bake_blender: 'Baked textures for', rig_blender: 'Rigged', animate_rig: 'Animated', animate_fps: 'Animated', rig_to_studio: 'Brought in' }, out = [];
     for (const b of run.blocks) if (b.k === 'tool' && b.state === 'ok' && said[b.tool] && b.what) { const t = `${b.does === 'create' ? 'Added' : b.does === 'delete' ? 'Deleted' : said[b.tool]} ${b.what}`; if (!out.includes(t)) out.push(t); }
     return out.length > 6 ? [...out.slice(0, 5), `And ${out.length - 5} more`] : out;
+  }
+  function unplayed(run, said) { // it says it's done, but did anybody play it? Gives back what to do, or nothing
+    const s = state(); if (!run.auto || run.mode !== 'ok' || run.noPlay || !s.studio || s.playing && !run.played || run.plays >= MOST_PLAYS || (run.sent || 0) > 1 || /\?["”*)\s]*$/.test(said)) return '';
+    const again = run.broken.length && run.broken.slice(0, 5).join('; '), big = run.fresh >= BIG || run.parts.size > 1; if (again ? !run.fresh && run.sent : !big || run.sent) return ''; run.sent = (run.sent || 0) + 1;
+    return again ? run.fresh ? `you changed something after this didn’t work in the playtest: ${again}. Play it again now with playtest and the same names, so you know that it works.` : `this didn’t work in the playtest: ${again}. Fix it and play again with the same names. If you can’t fix it, tell the person exactly what doesn’t work.`
+      : 'you changed how the game plays, but it hasn’t been checked with playtest yet. Call it now, with a check for everything a player would try. If this can’t be tested by playing, say in one sentence that it isn’t tested.';
   }
   function mend(run, turn, paused) { // the model needs an answer to every tool it asked for, also after Stop
     const has = new Set(turn.messages.filter(m => m.role === 'tool').map(m => m.tool_call_id));
@@ -390,7 +405,8 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     if (c.name === 'start_stop_play') return { does: a.action, what: 'the playtest' };
     if (c.name === 'undo_redo') return { does: a.action || 'undo', what: a.replies > 1 ? `the last ${a.replies} answers` : a.replies ? 'the last answer' : a.steps > 1 ? `${a.steps} steps` : 'the last change' }; if (c.name === 'search_memory') return { what: short(a.query || (a.chat ? 'an earlier chat' : 'your chats'), 50) }; if (c.name === 'remember') return { what: short(a.add || a.forget, 60), does: a.add ? 'save' : 'forget' };
     if (c.name === 'texture_blender') { const l = a.items || []; return { what: short(l.slice(0, 3).map(x => x?.material).filter(Boolean).join(', ') + (l.length > 3 ? ` and ${l.length - 3} more` : '')) }; } if (c.name === 'texture_to_studio') return { what: short(a.name || a.material, 40) };
-    if (c.name === 'subagent') return { does: a.type, what: a.type === 'playtest' ? 'the game' : 'your place' };
+    if (c.name === 'subagent') return { does: 'explore', what: 'your place' };
+    if (c.name === 'playtest') return { what: short(a.title || 'the game', 60), play: (Array.isArray(a.checks) ? a.checks : []).map(x => [short(x?.name, 80), 'waiting', '']) };
     if (c.name === 'insert_asset') return { what: String(a.name || a.asset_id || '') };
     if (c.name === 'import_assets' || c.name === 'upload_image') { const list = a.items || a.images || []; return { what: `${list.length} ${list.length === 1 ? 'file' : 'files'}` }; }
     if (c.name === 'user_keyboard_input') return { what: short((a.actions || []).map(x => x?.key || x?.text).filter(Boolean).join(', ')) };
@@ -406,17 +422,17 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     if (name === 'edit_instances') return (a.changes || []).some(c => c?.action === 'delete');
     if (name === 'insert_asset') return !!a.allow_scripts;
     if (name === 'import_assets') return (a.items || []).some(i => i?.file); // goes up to your Roblox account
-    if (name === 'subagent') return (a.steps || []).some(s => risky(s?.tool, s?.args || {}));
+    if (name === 'playtest') return (a.checks || []).some(c => RISKY.test(c?.expect || '') || (c?.steps || []).some(s => risky(s?.tool, s?.args || {})));
     if (name === 'generate_animation') return !!a.publish; if (name === 'animation_to_studio') return a.publish !== false; if (/^(make_voice|make_sound|make_music|sound_to_studio|figma_to_studio)$/.test(name)) return true; // your credits, or your Roblox account
     if (name === 'connect_blender') return !state().blender; // opens a program on your computer
     return ['upload_image', 'generate_mesh', 'generate_material', 'blender_to_studio', 'texture_to_studio', 'rig_to_studio', 'export_blender'].includes(name) || name === 'undo_redo' && !!a.also_theirs;
   }
   const TITLES = { multi_edit: b => [b.old ? `Can I edit ${b.what || 'this script'}?` : `Can I add ${b.what || 'a script'}?`, b.where ? `It’s in ${b.where}.` : ''], execute_luau: () => ['Can I run this code in Studio?', 'Open it to see what it does.'], edit_instances: b => [b.does === 'delete' ? `Can I delete ${b.what}?` : `Can I change ${b.what || 'these objects'}?`, 'You can undo this in Studio.'],
-    insert_asset: (b, a) => ['Can I add an asset from the Creator Store?', a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : `Asset ${b.what}`], upload_image: () => ['Can I upload pictures to Roblox?', 'They will be saved to your Roblox account.'], import_assets: b => [`Can I import ${b.what}?`, 'Some of it may be uploaded to your Roblox account.'], start_stop_play: b => [b.does === 'stop' ? 'Can I stop the playtest?' : 'Can I start a playtest?', ''], undo_redo: (b, a) => [`Can I ${b.does} ${b.what}?`, a.also_theirs ? 'That can also take back something you did yourself.' : 'Only what Roshift changed.'], subagent: b => [b.does === 'playtest' ? 'Can I playtest the game?' : 'Can I look through your place?', ''] };
+    insert_asset: (b, a) => ['Can I add an asset from the Creator Store?', a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : `Asset ${b.what}`], upload_image: () => ['Can I upload pictures to Roblox?', 'They will be saved to your Roblox account.'], import_assets: b => [`Can I import ${b.what}?`, 'Some of it may be uploaded to your Roblox account.'], start_stop_play: b => [b.does === 'stop' ? 'Can I stop the playtest?' : 'Can I start a playtest?', ''], undo_redo: (b, a) => [`Can I ${b.does} ${b.what}?`, a.also_theirs ? 'That can also take back something you did yourself.' : 'Only what Roshift changed.'], playtest: (b, a) => ['Can I playtest the game?', risky('playtest', a) ? 'Its test code can change saved data.' : 'Nothing it does while playing stays in your place.'] };
   TITLES.connect_blender = () => ['Connect to Blender?', '']; TITLES.run_blender = b => [`Can I build ${b.what || 'this'} in Blender?`, 'It only changes the model in Blender.']; TITLES.texture_blender = b => [`Can I put textures on ${b.what || 'the model'}?`, 'It only changes the model in Blender.']; for (const [name, title] of [['bake_blender', b => `Can I bake the textures of ${b.what}?`], ['rig_blender', b => `Can I give ${b.what} bones?`], ['animate_rig', b => `Can I animate ${b.what}?`], ['animate_fps', b => `Can I animate ${b.what}?`]]) TITLES[name] = b => [title(b), 'It only changes the model in Blender.']; TITLES.check_blender = () => ['Can I repair the mesh?', 'It only changes the model in Blender.']; TITLES.export_blender = b => [`Can I save ${b.what} as files?`, 'They go into Downloads, in the folder Roshift.']; TITLES.rig_to_studio = b => [`Can I bring ${b.what} into Studio?`, 'Its shapes and textures may be saved to your Roblox account.']; TITLES.texture_to_studio = b => [`Can I bring the texture ${b.what} into Studio?`, 'Its pictures are uploaded to your Roblox account.']; TITLES.blender_to_studio = b => [`Can I bring ${b.what || 'the model'} into Studio?`, 'Its shapes may be saved to your Roblox account.']; TITLES.make_voice = (b, a) => ['Can I make this voice line?', `It uses about ${String(a.text || '').length} credits of your ElevenLabs account.`]; TITLES.make_sound = b => [`Can I make the sound ${b.what}?`, 'It uses credits of your ElevenLabs account.']; TITLES.make_music = (b, a) => [`Can I make the music ${b.what}?`, `${a.seconds ? `It is ${a.seconds >= 90 ? +(a.seconds / 60).toFixed(1) + ' minutes' : a.seconds + ' seconds'} long and uses` : 'It uses'} credits of your ElevenLabs account.`]; TITLES.sound_to_studio = b => [`Can I bring ${b.what} into Studio?`, 'It is uploaded to your Roblox account.']; TITLES.figma_to_studio = b => [`Can I turn ${b.what} into game UI?`, 'Its pictures are uploaded to your Roblox account.']; TITLES.animate_blender = b => [`Can I animate ${b.what || 'this'} in Blender?`, 'It gets a scene of its own there.']; TITLES.animation_to_studio = (b, a) => [`Can I bring ${b.what} into Studio?`, a.publish === false ? 'It plays there right away.' : 'It is uploaded to your Roblox account and plays there right away.']; TITLES.generate_procedural_model = b => [`Can I build ${b.what || 'this model'}?`, 'You can undo this in Studio.'];
   async function allow(run, c) {
     if (run.off.signal.aborted) return 'no';
-    if (!c.args || c.wrong || run.free || READS.has(c.name) && !(c.name === 'check_blender' && c.args.fix) || c.name === 'connect_blender' && state().blender || c.name === 'subagent' && c.args.type === 'explore' || run.permit === 'approve' && !risky(c.name, c.args)) return 'yes';
+    if (!c.args || c.wrong || run.free || READS.has(c.name) && !(c.name === 'check_blender' && c.args.fix) || c.name === 'connect_blender' && state().blender || c.name === 'subagent' || run.permit === 'approve' && !risky(c.name, c.args)) return 'yes';
     const b = run.blocks[c.i], [title, about] = TITLES[c.name]?.(b, c.args) || [`Can I use ${c.name.replace(/_/g, ' ')}?`, b.what || ''];
     return put(run, c, title, about);
   }
@@ -445,21 +461,28 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
   async function act(run, c, ok) { // runs one tool and writes the answer for the model
     const reply = content => ({ role: 'tool', tool_call_id: c.id, content }), t = Date.now();
     if (run.off.signal.aborted) return reply('Stopped before it ran.');
-    if (ok !== 'yes') { set(run, c.i, { state: 'no' }); if (c.name === 'connect_blender') return reply('The person wants to use Roblox instead of Blender. Build it from parts with generate_procedural_model, and make it just as good. Don’t ask for Blender again.'); return reply('The person said no to this. Don’t try it another way. Ask what they want instead.'); }
+    if (ok !== 'yes') { set(run, c.i, { state: 'no' }); if (c.name === 'playtest') { run.noPlay = true; return reply('The person doesn’t want a playtest now. Go on without it, don’t ask again, and say in a few words that it isn’t tested.'); } if (c.name === 'connect_blender') return reply('The person wants to use Roblox instead of Blender. Build it from parts with generate_procedural_model, and make it just as good. Don’t ask for Blender again.'); return reply('The person said no to this. Don’t try it another way. Ask what they want instead.'); }
     if (!c.args) { set(run, c.i, { state: 'redo' }); return reply('Error: the arguments weren’t complete JSON. Send it again, in smaller pieces if it was long.'); }
     if (c.wrong) { set(run, c.i, { state: 'redo' }); return reply('Error: ' + c.wrong); }
     if (c.name === 'skill' && brain.readBefore(run.chat, c.args.name)) { set(run, c.i, { state: 'ok', ms: 0 }); return reply('You already read this guide in this chat. It is further up. Go on with the work.'); }
-    if (c.name !== 'ask_question') set(run, c.i, { state: 'run' }); if (c.name === 'subagent' && c.args.type === 'playtest') run.tested = true; if (c.name === 'start_stop_play') { run.played = c.args.action !== 'stop'; run.tested ||= run.played; }
+    if (c.name !== 'ask_question') set(run, c.i, { state: 'run' }); const mine = run.played; if (c.name === 'playtest') { if (run.plays >= MOST_PLAYS) { const e = `You played ${MOST_PLAYS} times in this answer, which is the most. Finish now and say honestly what works and what doesn’t.`; set(run, c.i, { state: 'redo' }); return reply('Error: ' + e); } run.played = true; } if (c.name === 'start_stop_play') { run.played = c.args.action !== 'stop'; run.tested ||= run.played; }
     try {
       const off = new Promise((_, no) => run.off.signal.addEventListener('abort', () => no(Error('Stopped')), { once: true }));
-      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : c.name === 'look_closer' ? look(run, c) : c.name === 'ask_question' ? question(run, c) : c.name === 'search_memory' ? memory.search(c.args, run.chat, state()) : c.name === 'remember' ? memory.remember(c.args, run.chat, state()) : use(c.name, c.args, { mark: run.mark, marks: memory.marks(run.chat) }), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
+      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : c.name === 'look_closer' ? look(run, c) : c.name === 'ask_question' ? question(run, c) : c.name === 'search_memory' ? memory.search(c.args, run.chat, state()) : c.name === 'remember' ? memory.remember(c.args, run.chat, state()) : use(c.name, c.args, { mark: run.mark, marks: memory.marks(run.chat), ...(c.name === 'playtest' && { mine, off: run.off.signal, live: x => run.end || set(run, c.i, x) }) }), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
       const named = c.name === 'run_blender' ? rest.model : c.name === 'blender_to_studio' && /(?:\["([^"]+)"\]|\.([^.[\]]+))$/.exec(rest.path || '')?.slice(1).find(Boolean);
       set(run, c.i, { ...(named && { what: short(named, 40) }), ...(c.name === 'look_closer' && { what: short(rest.file, 40) + (rest.kind !== 'video' ? '' : rest.frames > 1 ? `, ${mark(rest.from)} to ${mark(rest.to)}` : ` at ${mark(rest.from)}`) }), state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type, ...(p.kind && { name: p.name, kind: p.kind, by: p.by }) })) }), ...(meters && { meters }) });
+      if (c.name === 'multi_edit') { run.fresh += (c.args.edits || []).reduce((n, e) => n + String(e?.new_string || '').split('\n').filter(l => l.trim()).length, 0) || 1; run.parts.add(c.args.path); }
+      if (c.name === 'playtest') { // only what was really played counts
+        run.played = false; run.tested = true; run.plays++; run.fresh = 0; run.parts.clear(); const now = new Map(rest.checks.map(x => [x.name.toLowerCase(), x]));
+        run.broken = [...run.broken.filter(n => !now.has(n.toLowerCase())), ...rest.checks.filter(x => !x.works).map(x => x.name)]; const left = MOST_PLAYS - run.plays;
+        rest.next = run.broken.length ? `Not working: ${run.broken.join('; ')}. ${left ? `Find the cause, fix it, then play again with the same names. You can play ${left} more ${left === 1 ? 'time' : 'times'} in this answer.` : 'You can’t play again in this answer. Tell the person exactly what doesn’t work.'}` : 'Everything you checked works. Look at the picture too: does the screen look right?';
+      }
       let text = JSON.stringify(rest, (k, v) => k === 'media' ? undefined : v) + (c.notes?.length ? `\n(Note: ${c.notes.join('. ')}.)` : ''); if (text.length > MOST_RESULT) text = text.slice(0, MOST_RESULT) + `… (cut, ${text.length - MOST_RESULT} more letters. Ask for a smaller part.)`;
       text += await brain.after(run, c.name, c.args, rest).catch(() => '');
       const images = (r?.[frames] || pics.map(p => media.get(p.url.slice(7, -4)))).filter(b => b && b.length < 4.5e6);
       const shown = r?.[SHOTS] || images.map(b => 'data:image/png;base64,' + b.toString('base64')); return reply(shown.length ? [{ type: 'text', text }, ...shown.map(url => ({ type: 'image_url', image_url: { url } }))] : text);
     } catch (e) {
+      if (c.name === 'playtest' && !run.off.signal.aborted) { run.played = mine && state().playing; if (/^The p(erson is playing|laytest was stopped)/.test(e.message)) run.noPlay = true; }
       if (run.off.signal.aborted) { set(run, c.i, { state: 'off' }); return reply('Stopped before it finished.'); }
       set(run, c.i, { state: 'bad', note: short(e.message, 200) }); return reply('Error: ' + e.message + await brain.after(run, c.name, c.args, null, e.message).catch(() => ''));
     }

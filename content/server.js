@@ -236,21 +236,11 @@ const own = {
   /* ElevenLabs and Figma. See connect.js */
   ...Object.fromEntries(['list_voices', 'make_voice', 'make_sound', 'make_music', 'sound_to_studio', 'read_figma', 'figma_to_studio'].map(n => [n, a => { if (n.endsWith('_studio')) { if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN); } return CONNECT.tools[n](a); }])),
   skill: async ({ name }) => ({ name, guide: SKILLS[name] }),
-  async subagent({ type, keywords = [], steps = [] }) {
-    if (type === 'explore') {
-      const tree = await use('search_game_tree', { max_depth: 2, limit: 300 }), scripts = await use('search_game_tree', { class_name: 'LuaSourceContainer', limit: 300 });
-      const matches = {}; for (const w of keywords.slice(0, 8)) matches[w] = (await use('script_grep', { query: w, ignore_case: true })).matches;
-      return { state: await use('get_studio_state', {}), instances: tree.instances, total_instances: tree.total, scripts: scripts.instances, matches };
-    }
-    const log = [], media = [], before = !!peer('Server');
-    if (!before) await use('start_stop_play', { action: 'play' });
-    const since = Date.now() / 1000 - 1; let errors = [];
-    try {
-      for (const s of steps) try { const t = byName.get(s.tool), r = await use(s.tool, t ? repair.fix(t.input_schema, s.args || {}, []) : {}); if (r.media) media.push(...r.media); log.push({ tool: s.tool, ok: true, result: r }); } catch (e) { log.push({ tool: s.tool, ok: false, error: e.message }); }
-      try { const shot = await use('screen_capture', {}); media.push(...shot.media); } catch (e) { log.push({ tool: 'screen_capture', ok: false, error: e.message }); }
-      for (const dm of ['Server', 'Client']) errors.push(...Object.values((await use('get_console_output', { data_model: dm, level: 'error', since })).messages));
-    } finally { if (!before) await use('start_stop_play', { action: 'stop' }).catch(e => log.push({ tool: 'start_stop_play', ok: false, error: e.message })); }
-    return { passed: !errors.length && log.every(l => l.ok), steps: log, errors, media };
+  playtest: args => PLAY(args, answering.getStore() || {}),
+  async subagent({ keywords = [] }) {
+    const tree = await use('search_game_tree', { max_depth: 2, limit: 300 }), scripts = await use('search_game_tree', { class_name: 'LuaSourceContainer', limit: 300 });
+    const matches = {}; for (const w of keywords.slice(0, 8)) matches[w] = (await use('script_grep', { query: w, ignore_case: true })).matches;
+    return { state: await use('get_studio_state', {}), instances: tree.instances, total_instances: tree.total, scripts: scripts.instances, matches };
   },
 };
 const uploaded = new Map(); // pictures that are already on Roblox, for this place. Sending a model again doesn't upload them again
@@ -266,6 +256,7 @@ const filmed = ({ film, sheet, ...r }, picture) => ({ ...r, picture, ...(film?.l
 const NEXT = { character: 'It stands, walks and runs by itself when its Humanoid moves. On the server, local hit = require(ReplicatedStorage.Rigs.RigPlayer).act(model, "attack", "Hit") plays a move for everybody and gives the seconds until it hits.', viewmodel: 'In a LocalScript: clone the arms and the weapon into workspace.CurrentCamera, RigPlayer.new(clone, RigPlayer.clips(name)) for each, set Instant = true, and every RenderStep Step(dt) and put PrimaryPart.CFrame of both on the camera. The skill rigs has it in full.', prop: 'In a LocalScript: local rig = require(ReplicatedStorage.Rigs.RigPlayer).new(model) rig:Start() rig:Play("open", { hold = true }).' };
 const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’t do this yet. Ask the person to save their work, close Blender, and connect it again.';
 const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.own);
+const PLAY = require('./playtest.js')({ use, ask, peer, repair, tool: n => byName.get(n), check, keep, frames: FRAMES, movie: pictures.movie });
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 

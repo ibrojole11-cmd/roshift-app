@@ -1596,10 +1596,28 @@ Build the other windows the same way: one LocalScript each, UIKit.window, a layo
 
   playtesting: String.raw`# Testing the game
 
-Start with start_stop_play play and wait for both Server and Client. Move with character_navigation, press keys with user_keyboard_input, click with user_mouse_input. Hold a key by using down, wait, up in one call. Take a screen_capture after each important step, and use screen_record only for motion and timing. Send screen_record in the same turn as the input so both happen together.
-Read errors from Server and Client. Check values with execute_luau in the right data_model, not only by looking.
-Test what the person asked for from start to end like a player would, then the ways it can break: twice, too fast, without money, dying in the middle, leaving and coming back.
-Changes made during a playtest are gone after it. Stop first, then fix in Edit. Always stop at the end.`,
+The playtest tool plays the game in one call and shows the person every check with a tick or a cross. Write the checks like a player's first minutes, in order, because they all happen in one round of playing:
+- name: what a player notices. steps: what they do. expect: Luau that reads the result and gives back true, or false and the value it saw.
+- Server for coins, health, items and wins. Client for screens: read Visible, Text or Enabled in Players.LocalPlayer.PlayerGui.
+
+A coin: steps [{ tool: "character_navigation", args: { target: "game.Workspace.Coins.Coin" } }], expect on the Server:
+local n = game.Players:GetPlayers()[1].leaderstats.Coins.Value
+return n == 1, "Coins is " .. n
+
+The shop opens: steps [{ tool: "character_navigation", args: { target: "game.Workspace.Shop.Keeper" } }, { tool: "user_keyboard_input", args: { actions: [{ type: "press", key: "E", seconds: 0.6 }] } }], expect on the Client:
+local window = game.Players.LocalPlayer.PlayerGui.Shop.Window
+return window.Visible, "the window stays closed"
+
+Buying, with money the step gives: steps [{ tool: "execute_luau", args: { code: "game.Players:GetPlayers()[1].leaderstats.Coins.Value = 100" } }, { tool: "user_mouse_input", args: { actions: [{ type: "click", target: "game.Players.LocalPlayer.PlayerGui.Shop.Window.Sword.Buy" }] } }], expect on the Server:
+local p = game.Players:GetPlayers()[1]
+return p.leaderstats.Coins.Value == 50 and p.Backpack:FindFirstChild("Sword") ~= nil, "Coins is " .. p.leaderstats.Coins.Value
+
+- Give a check more time with within when something takes a while, like a wave that starts after 10 seconds.
+- Check the wrong way too: buying without money changes nothing, pressing twice buys once.
+- Look at values the scripts really use. A check that is always true is worse than none.
+- Hold a key by using down, wait, up in one call.
+
+To find out how something behaves while you search for a bug, play by hand: start_stop_play play, the input tools, screen_capture after each important step, and screen_record in the same turn as the input for motion and timing. Read the errors of Server and Client. Stop first, then fix in Edit, because changes made during a playtest are gone after it.`,
 
   debugging: String.raw`# Finding a bug
 
