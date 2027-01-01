@@ -57,4 +57,6 @@ function shape(s) {
   const low = [0, 1, 2].map(i => Math.min(...v.map(p => p[i]))), high = [0, 1, 2].map(i => Math.max(...v.map(p => p[i]))), mid = low.map((x, i) => (x + high[i]) / 2), r = x => +x.toFixed(4);
   return { v: v.map(p => p.map((x, i) => r(x - mid[i]))), f: F, n: n.map(p => p.map(r)), fn: FN, uv: uv.map(p => p.map(r)), fuv: FUV, size: low.map((x, i) => r(Math.max(.002, high[i] - x))), middle: mid.map(r) };
 }
-module.exports = { shape, MAKES: Object.keys(MAKE) };
+// what each shape takes, so a setting that doesn't exist is told instead of left out
+const TAKES = { spin: ['outline', 'sides', 'around', 'wave', 'smooth', 'repeat'], ribbon: ['path', 'width', 'turns', 'radius', 'height', 'arc', 'curve', 'repeat', 'face'], rock: ['rough', 'flat', 'detail', 'cuts'], spike: ['sides', 'lean', 'rough', 'blunt', 'steps'], cracks: ['count', 'detail', 'thick', 'size', 'lift'], bolt: ['forks', 'detail', 'thick', 'rough', 'height', 'sides'], sheet: ['round'], custom: ['points', 'triangles', 'spots', 'soft'] };
+module.exports = { shape, TAKES, MAKES: Object.keys(MAKE) };

@@ -1,0 +1,38 @@
+// Only for vfx.test.js. Test files don't go into the app, so the AI never sees this design.
+// What an AI could write when somebody asks for "a cinematic blue lightning ground impact". Only for testing: this is not part of the app.
+module.exports = {
+  idea: 'The air charges up, a thick bolt slams down, the ground cracks and glows, rocks fly, electricity crawls around, dust stays behind.',
+  colors: { main: '#2f8bff', light: '#8fd0ff', core: '#f2fbff', deep: '#1238b8', accent: '#7a5cff' },
+  pictures: {
+    bolt: { size: [256, 1024], draw: [{ brush: 'lightning', from: [0, 1], to: [0, -1], forks: 7, reach: .45, rough: .13, thick: .035, glow: .06 }, { brush: 'fade', side: 'sides', from: 0, to: .25 }] },
+    thin_bolt: { size: [128, 512], draw: [{ brush: 'lightning', from: [0, 1], to: [0, -1], forks: 4, reach: .4, rough: .16, thick: .025, glow: .04 }, { brush: 'fade', side: 'sides', from: 0, to: .2 }] },
+    arcs: { size: [1024, 1024], frames: 16, draw: [{ brush: 'lightning', random: true, count: 4, length: [.5, .9], forks: 4, rough: .2, thick: .018, glow: .04, flicker: .3 }, { brush: 'glow', size: .25, power: .4 }] },
+    flash: { size: [512, 512], draw: [{ brush: 'glow', size: .42, sharp: 1.4, power: 1.2 }, { brush: 'rays', count: 26, length: [.35, .95], width: .03, power: 1 }] },
+    wave: { size: [512, 512], draw: [{ brush: 'ring', radius: .86, width: .03, rough: .5, torn: 1, power: 1.1 }] },
+    cracks: { size: [1024, 1024], draw: [{ brush: 'cracks', count: 9, detail: 1.4, thick: 1, glow: .035, seed: 21 }, { brush: 'glow', size: .3, power: .6 }] },
+    spark: { size: [64, 256], draw: [{ brush: 'streak', length: 1.8, width: .12 }] },
+    dot: { size: [64, 64], draw: [{ brush: 'glow', size: .5, sharp: 1.2 }] },
+    dust: { size: [1024, 1024], frames: 16, draw: [{ brush: 'puffs', soft: true, count: 22, color: '#8e9cb5', shadow: '#1c2433' }] },
+  },
+  shapes: { rock: { make: 'rock', rough: .5, detail: 2, cuts: 6 }, slab: { make: 'spike', sides: 6, lean: .35, rough: .4, blunt: .35 }, dome: { make: 'spin', outline: [[1, 0], [.97, .25], [.86, .5], [.68, .72], [.42, .9], [0, 1]], sides: 32, smooth: true } },
+  layers: [
+    { name: 'charge glow', stage: 'anticipation', type: 'particles', picture: 'dot', start: 0, length: .45, from: { shape: 'Sphere', size: [14, 8, 14], edge: true, inward: true }, at: [0, 2, 0], props: { Rate: 70, Lifetime: [.25, .4], Speed: [14, 20], Size: [[0, .1], [.5, .45], [1, .05]], Transparency: [[0, 1], [.3, .1], [1, 0.4]] } },
+    { name: 'warning arcs', stage: 'anticipation', type: 'particles', picture: 'arcs', start: .1, burst: 2, again: { every: .12, times: 3 }, at: [0, 1, 0], props: { Lifetime: [.12, .18], Size: [[0, 3], [1, 5]], Transparency: [[0, .2], [.7, .3], [1, 1]], Brightness: 2 } },
+    { name: 'leader', stage: 'anticipation', type: 'beam', picture: 'thin_bolt', start: .3, length: .16, at: [1.5, 46, 0], to: [0, 0, 0], flicker: .6, props: { Width0: 4, Width1: 3 }, motion: { Opacity: [[0, 0], [.3, .6], [1, 0]] } },
+    { name: 'main bolt', stage: 'main', type: 'beam', picture: 'bolt', start: .48, length: .42, at: [3, 52, -2], to: [0, 0, 0], flicker: .35, props: { Width0: 15, Width1: 11, Brightness: 7 }, motion: { Opacity: [[0, 1], [.25, 1], [.4, .35], [.5, 1], [1, 0, 'in']], Width: [[0, .5], [.12, 1.3], [1, .55]] } },
+    { name: 'second bolt', stage: 'main', type: 'beam', picture: 'thin_bolt', start: .56, length: .3, at: [-8, 50, 5], to: [0, 0, 0], flicker: .5, props: { Width0: 8, Width1: 4, Brightness: 5 }, motion: { Opacity: [[0, 0], [.1, 1], [1, 0]] } },
+    { name: 'flash', stage: 'main', type: 'particles', picture: 'flash', start: .49, burst: 2, at: [0, 2, 0], props: { Lifetime: [.16, .24], Size: [[0, 6], [.25, 26], [1, 30]], Transparency: [[0, 0], [.4, .35], [1, 1]], Brightness: 6, ZOffset: 2 } },
+    { name: 'strike light', stage: 'main', type: 'light', start: .48, length: .9, at: [0, 6, 0], flicker: .25, props: { Brightness: 12, Range: 55 }, motion: { Bright: [[0, 0], [.04, 1], [.3, .45], [1, 0]], Range: [[0, .5], [.1, 1], [1, .6]] } },
+    { name: 'glowing cracks', stage: 'main', type: 'decal', picture: 'cracks', start: .5, length: 3.1, size: [30, 30], motion: { Opacity: [[0, 0], [.03, 1], [.45, .8], [1, 0, 'in']], Size: [[0, .25], [.07, 1, 'out'], [1, 1]] } },
+    { name: 'ground wave', stage: 'shockwave', type: 'particles', picture: 'wave', start: .53, burst: 1, facing: 'flat', at: [0, .4, 0], props: { Lifetime: .55, Size: [[0, 3], [.35, 30], [1, 46]], Transparency: [[0, 0], [.5, .35], [1, 1]], Brightness: 4 } },
+    { name: 'second wave', stage: 'shockwave', type: 'particles', picture: 'wave', start: .68, burst: 1, facing: 'flat', at: [0, .8, 0], props: { Lifetime: .7, Size: [[0, 2], [.4, 20], [1, 32]], Transparency: [[0, .3], [.5, .6], [1, 1]] } },
+    { name: 'broken ground', stage: 'secondary', type: 'mesh', shape: 'slab', start: .5, length: 3, size: [2.4, 4.2, 2.4], copies: { count: 11, radius: [6, 8], size: [.6, 1.25], wild: [8, 20, 8] }, turn: [0, 0, -38], props: { Material: 'Slate', Color: '#3c4250' }, motion: { Move: [[0, [-1.5, -4, 0]], [.05, [0, 0, 0], 'back'], [.75, [0, 0, 0]], [1, [0, -4.5, 0], 'in']], Opacity: [[0, 1], [.9, 1], [1, 0]] } },
+    { name: 'flying rocks', stage: 'secondary', type: 'mesh', shape: 'rock', start: .52, length: 2.6, size: .9, at: [0, .6, 0], copies: { count: 14, radius: [1, 4], size: [.4, 1.3] }, throw: { up: [26, 52], out: [8, 22], gravity: 95, spin: [160, 620] }, props: { Material: 'Slate', Color: '#474e5e' }, motion: { Opacity: [[0, 1], [.8, 1], [1, 0]] } },
+    { name: 'rock sparks', stage: 'secondary', type: 'particles', on: 'flying rocks', picture: 'dot', length: .7, props: { Rate: 16, Lifetime: [.2, .4], Size: [[0, .45], [1, 0]], Transparency: [[0, 0], [1, 1]] } },
+    { name: 'sparks', stage: 'secondary', type: 'particles', picture: 'spark', facing: 'move', start: .51, burst: 46, at: [0, .6, 0], props: { Lifetime: [.35, .9], Speed: [30, 75], SpreadAngle: [70, 70], Drag: 3, Acceleration: [0, -70, 0], Size: [[0, 1.6], [.6, 1], [1, 0]], Transparency: [[0, 0], [.7, .1], [1, 1]], Brightness: 5 } },
+    { name: 'crawling electricity', stage: 'secondary', type: 'particles', picture: 'arcs', start: .62, length: 1.5, from: { shape: 'Disc', size: [18, 1, 18] }, at: [0, .8, 0], props: { Rate: 16, Lifetime: [.1, .2], Size: [[0, 3], [1, 6]], Transparency: [[0, .1], [.7, .2], [1, 1]] } },
+    { name: 'dust ring', stage: 'fade', type: 'particles', picture: 'dust', start: .55, burst: 18, from: { shape: 'Cylinder', size: [6, 1, 6], edge: true }, at: [0, .8, 0], props: { Lifetime: [1.2, 2], Speed: [14, 24], Drag: 4, Size: [[0, 2.5], [.3, 7], [1, 11]], Transparency: [[0, .35], [.3, .5], [1, 1]], RotSpeed: [-20, 20] } },
+    { name: 'floating embers', stage: 'fade', type: 'particles', picture: 'dot', start: .9, length: 1.4, from: { shape: 'Disc', size: [20, 1, 20] }, at: [0, .5, 0], props: { Rate: 22, Lifetime: [.8, 1.5], Speed: [2, 5], SpreadAngle: [20, 20], Size: [[0, 0], [.2, .35], [1, 0]], Transparency: [[0, 0], [.7, .2], [1, 1]] } },
+  ],
+  shake: { start: .49, length: .6, power: 1.4 },
+};

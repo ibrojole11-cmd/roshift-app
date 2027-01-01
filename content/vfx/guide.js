@@ -41,9 +41,9 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 | noise | energy, clouds, streaks that fill an area | look veins, cloud or streaks; scale [x, y], flow [x, y], bend, contrast, boil, polar, twist and arms (spirals, portals) |
 | line | any drawing: signs, slashes, stars, symbols | points [[x, y], …], closed, smooth, copies (turned around the middle), thick .001-.15, glow, taper |
 | signs | a circle of made-up letters | count, radius, size, thick, glow |
-| streak | a spark or speed line, standing up | length, width .005-1, tail |
+| streak | a spark or speed line, standing up | length .1-2, width .005-1, tail 0-1 |
 | pieces | shards and splinters | count, size [small, big], corners, fill |
-| flame | licking fire, from the bottom up | width, speed, tear, lean, tall, tip, out |
+| flame | licking fire, from the bottom up | width .1-1.2, speed 0-3, tear 0-2, lean -1 to 1, tall .2-1.3, tip, out 0-1 |
 | cracks | broken ground seen from above | count, detail, size, thick .2-4, glow |
 | puffs | smoke, dust, fireballs with real shading | count, spread, size, thick, rough, rise, tall, heat [[0, 1.5], [0.4, 0]] (glowing and then cooling), soft, color, shadow |
 | fade | cuts the edges softly | side: left, right, top, bottom, sides, ends, round; from, to |
@@ -51,7 +51,7 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 **shapes**: { a name: { make, … } }, real 3D geometry, up to 6000 triangles.
 - spin: an outline turned around the up axis: outline [[how far out, how high], …], sides, around, wave, smooth, repeat. Domes, tubes, cones, ring walls, pillars.
 - ribbon: a flat band: path [[x, y, z], …] or turns with radius and height (a spiral) or arc with radius (a cut); width (a number or [[along, width], …]), curve, repeat.
-- rock: rough, flat, detail 0-3, cuts. spike: sides, lean, rough, blunt, steps (crystals, slabs). cracks: seed, count, detail, thick, size. bolt: a solid bolt with forks. sheet: a flat plate. custom: your own v and f.
+- rock: rough, flat, detail 0-3, cuts. spike: sides, lean, rough, blunt, steps (crystals, slabs). cracks: seed, count, detail, thick, size. bolt: a solid bolt with forks. sheet: a flat disc 2 across (round: false is a square), for magic circles and portals. Its picture is seen from above, so turn it [90, 0, 0] to stand up. custom: points [[x, y, z], …] and triangles [[1, 2, 3], …] counted from 1.
 
 **layers**: a list, each { name, stage, type, start, … }. Name them like a person would: main bolt, flying rocks.
 - stage: anticipation, main, shockwave, secondary, fade, or ambient (goes on until it's stopped: auras, portals, fire).
