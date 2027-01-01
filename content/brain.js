@@ -2,7 +2,7 @@
 // Nothing here is needed for an answer. When Studio is busy or something can't be read, the AI simply goes on without it.
 const P = require('./project.js'), R = require('./review.js'), LIB = require('./library.js'), SKILLS = require('./skills.js');
 const BROKEN = /(n['’]?t|not|never) (even )?(work|run|show|do anything)|nothing happens|\b(broken?|bugs?|bugged|errors?|glitch\w*|lag\w*|slow\w*|crash\w*|cheat\w*|hack\w*|exploit\w*|fix\w*|check|review|problems?|wrong|secure|safe)\b/i;
-const SCREEN = /\b(ui|guis?|huds?|menus?|interface|(shop|store|start|title|loading|end|win|death|inventory|settings|pass|reward) ?screens?|inventory|backpack|leaderboards?|battle ?pass|daily rewards?)\b|\b(add|make|build|create|want|need|give|new|better|upgrade|improve|redesign|polish|restyle)\b.{0,40}\b(shop|store)\b/i; // something people will look at on the screen
+const SCREEN = /\b(ui|guis?|huds?|menus?|interface|(shop|store|start|title|loading|end|win|death|inventory|settings|pass|reward) ?screens?|inventory|backpack|leaderboards?|scoreboards?|hotbar|crosshair|kill ?feed|loadout|health ?bar|battle ?pass|daily rewards?)\b|\b(add|make|build|create|want|need|give|new|better|upgrade|improve|redesign|polish|restyle)\b.{0,40}\b(shop|store)\b/i; // something people will look at on the screen
 const ONLY_WORDS = /\bdo ?n?['’]?o?t (build|change|make|edit|touch)( it| any\w*)?( yet)?( in my game)?\s*($|[.,;!\n]|just|only)|\b(just|only) (tell|explain|the plan|a plan|answer)|^\s*(why|whats?|where|when|who|which|is|are|does|how (do|does|can|much|many))\b(?! if)/i; // a question, not a job
 const CHANGES = new Set(['multi_edit', 'execute_luau', 'edit_instances', 'insert_asset', 'import_assets', 'undo_redo', 'generate_procedural_model', 'blender_to_studio', 'generate_mesh', 'generate_animation', 'generate_avatar', 'vfx_gen']), WAIT = 8000;
 
@@ -38,7 +38,7 @@ module.exports = function setup({ use, state }) {
     } catch (e) { if (!/took too long|isn’t connected|Error/.test(e.message)) console.error('Reading the game:', e.message); }
     const cards = LIB.match(text, { most: fit.cards, skip: m.cards }); for (const c of cards) m.cards.add(c.id);
     if (cards.length) out.push(`<knowledge note="from Roshift's library, checked against Roblox's docs. Use what fits">\n${cards.map(LIB.show).join('\n\n')}\n</knowledge>`);
-    const guide = !ONLY_WORDS.test(text) && (LIB.match(text, { most: 1 })[0]?.guide || !BROKEN.test(text) && SCREEN.test(text) && 'ui'); for (const g of !guide ? [] : guide === 'ui' ? ['ui', 'screens'] : [guide]) if (!m.guides.has(g)) { m.guides.add(g); out.push(`<guide name="${g}" note="the same text the skill tool gives, so you don't need to ask for it">\n${SKILLS[g]}\n</guide>`); } // how to design a screen, and what belongs on it
+    const guide = !ONLY_WORDS.test(text) && (LIB.match(text, { most: 1 })[0]?.guide || !BROKEN.test(text) && SCREEN.test(text) && 'ui'); for (const g of !guide ? [] : guide === 'ui' ? ['ui', 'looks', 'screens'] : [guide]) if (!m.guides.has(g)) { m.guides.add(g); out.push(`<guide name="${g}" note="the same text the skill tool gives, so you don't need to ask for it">\n${SKILLS[g]}\n</guide>`); } // how to design a screen, and what belongs on it
     return out.join('\n\n');
   }
 

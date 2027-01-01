@@ -1152,7 +1152,7 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 
   ui: `# Screens that look like a top Roblox game
 
-Nothing here is a finished screen to copy. It is how good UI is made: you design every screen yourself, for this game, with its own things on it. Two games you make must never end up with the same shop.
+Three guides belong together: this one (how to design, build and judge), looks (what each style is made of: cartoon, serious shooter, sci-fi, horror, fantasy and more) and screens (what belongs on each screen). Nothing here is a finished screen to copy. It is how good UI is made: you design every screen yourself, for this game, with its own things on it. Two games you make must never end up with the same shop.
 
 ## 1. Which way to build it
 Choose for each screen, and say in one sentence which one you took and why:
@@ -1164,26 +1164,26 @@ Both ways get exactly the same care. Objects in StarterGui also need shadow, edg
 Not every screen is a flat window: a price over an item or a name over a head is a BillboardGui, a scoreboard on a wall is a SurfaceGui, "press E" is a ProximityPrompt. The best screen is sometimes none: show it in the world.
 
 ## 2. Design it before the first Frame
-Write these six lines for yourself. If one is empty, you aren't ready to build:
-1. **Style**, in three words from this game, like "sunny, chunky, toy". Everything below follows from them.
+First think like the player, not like a builder of boxes:
+- What are they doing in this second, where do their eyes rest, and how long do they look here? In a fight it is a tenth of a second: big numbers at the edge, nothing to read. In a menu it is a minute: room for pictures and words.
+- Which question does each thing answer? "Am I winning, how long still, can I shoot, what do I do next?" Something that answers no question goes away.
+- What form fits what it tells? A number you compare: a number, always in the same place. A part of something: a bar. Who is ahead: faces in order with their score. The state of a body: a figure whose parts change colour. A choice by name: a list of words. A choice by looks: cards with pictures. Not everything is a bar in a box.
+
+Then write these seven lines for yourself. If one is empty, you aren't ready to build:
+0. **The look**, from the guide looks, with its five dials. Decide from the game you see in Studio: realistic materials, guns or night mean serious, bright plastic and pets mean toy. Its rules win over the general ones below.
+1. **Style**, in three words from this game, like "sunny, chunky, toy" or "cold, quiet, military". Everything below follows from them.
 2. **Colours**: panel, darker well inside it, line, text, soft text, one accent, and one colour for each meaning: go or buy, info, money, stop. The same meaning has the same colour on every screen. 60% panel, 30% well, 10% accents.
 3. **The one thing** this screen is for. It gets the most space, the brightest colour and the only glow. The second thing is half as loud, the rest is quiet.
 4. **What is on it.** Write the list, then take away a third.
 5. **The picture**: which 3D item, character or scene makes you want to look? A screen of only boxes and words always looks cheap.
-6. **One idea of its own** that fits the game: a wooden sign that hangs from two ropes, a header like a shop's striped awning, slots like ice blocks, a health bar like a potion tube. One is enough, built from simple shapes.
+6. **One idea of its own** that fits the game: a wooden sign that hangs from two ropes, a header like a shop's striped awning, slots like ice blocks, one thin red line down the left of every group, a health bar like a potion tube. One is enough, built from simple shapes.
 
-Starting points for style. Change the colours to fit the game's own world:
-| Kind of game | Fonts | Corners, edge | Colours | Feeling |
-|---|---|---|---|---|
-| Simulator, tycoon, obby | FredokaOne, LuckiestGuy titles, BuilderSansBold text | 14 to 20, edge 3 to 4 | deep blue or purple panels #2f3761, well #20264a, edge #12152e, green #3fc24c, gold #ffc531 | thick lower edges, small bounce |
-| Shooter, sport | BuilderSansExtraBold, Oswald | 3 to 8, edge 1 or none | #11151c at .2 see-through, white text, one neon accent | big numbers, fast, no bounce |
-| Sci-fi | Michroma, Jura | two opposite corners 14, the others 2 | #0b1a2c, line #1d4a6b, accent #43d7ff | thin lines, glow only on what is chosen |
-| Horror | SpecialElite, Oswald | 0 to 2, thin line | #0b0a0a, text #d9d2c5, one dull red | nearly empty, slow fades |
-| Fantasy, RPG | Merriweather, Fondamento | 4 to 6, dark edge and a thin gold line inside | wood #3a261a, parchment #e9d8b0, gold #d9a441 | heavy, warm, calm |
-| Cosy, roleplay | Nunito, FredokaOne | 16 to 24, no edge, soft shadow | cream #fff6e6, brown text #5a4332, pastel accents | round, soft, lots of air |
+## 3. Depth, in the way of the look
+There are two kinds, and each is cheap when it is done halfway:
+- **Solid** (toy, fantasy, cosy): every surface is a thing with layers, see below.
+- **On the world** (serious, horror, sci-fi, much of sport): depth comes from the 3D scene behind, a dark fade under the words, large against small, and white against grey. No shadows or inner light here. Flat is right, a grey box in front of nothing isn't.
 
-## 3. Depth: the layers every surface gets
-Flat boxes are the first sign of cheap UI. From back to front:
+The layers of a solid surface, from back to front:
 1. **Shadow**: UIShadow in a very dark version of the panel colour, never black. Window: BlurRadius 24, Offset down 10, Transparency .5. Card or button: 10, 4 and .6.
 2. **Edge**: UIStroke on the outside, a dark shade of the same colour.
 3. **Body**: the colour with a soft UIGradient, Rotation 90, white to #d5d9ea. A gradient multiplies, so white changes nothing.
@@ -1195,12 +1195,17 @@ A corner inside a corner is smaller: outer radius minus the gap between them.
 
 ## 4. Order, sizes and gaps
 - Only these gaps: 4, 8, 12, 16, 24, 32. Space around a group is at least twice the space inside it.
-- Title 32 to 40, name 20 to 24, normal 16 to 18, small 14 to 15. Never under 14. Words on a button are about 40% of its height, so a big Play button also has big letters.
+- **Few lines.** Draw the left and right edge of every group in your mind. A good screen has two or three of these lines for everything, a cheap one has ten. Same for heights: rows in one list are equal to the pixel.
+- **Three voices**: one loud, one normal, one quiet, and clear steps between them: size 2 to 1, and white against grey. Two sizes that nearly match look like a mistake.
+- Label and value are a pair: small and quiet above or left, big and bright below or right. Numbers in a column end at the same right edge, in a box of fixed width, so nothing shakes when they change.
+- Empty space is part of the design. On a game screen 80% stays free, and a menu over a beautiful place may use a third of the screen.
+- Title 32 to 40, name 20 to 24, normal 16 to 18, small 14 to 15. Never under 14, except quiet capitals in the serious look. Words on a button are about 40% of its height, so a big Play button also has big letters.
 - Names left, numbers right. Only titles, buttons and short labels in the middle.
 - Cards are mostly picture: the picture takes half or more, then name, one small line, and the button over the full width.
 - Something should break the box: a coin half outside its pill, a header icon that sticks out over the window's corner, a small count over a button. That gives life. Once per group, and never over a word.
 - Money with commas in a shop (12,480), short on the game screen (12.4K).
 - Text on bright colours or over the 3D world: UIStroke 2 to 3 in a dark shade of that colour. Small numbers on a bar: 1. Thin fonts: none. Text needs 4.5 to 1 against what is behind it.
+- Text over the world without an outline: put a dark fade behind the whole group, a Frame in black with a UIGradient in Transparency, never a box that is just big enough. Judge it with the brightest floor and sky of the map behind it, not the darkest.
 - A gradient in strong colours, a badge like BEST DEAL and a moving shine are for the one special thing. On everything they are noise.
 - A tag in a corner never covers the thing in the picture: move the thing a little to the other side or make it smaller. A thing that gets bigger under the mouse still has to fit in its card.
 
@@ -1208,7 +1213,8 @@ A corner inside a corner is smaller: outer radius minus the gap between them.
 The biggest difference between cheap and expensive. Never emoji, never a letter as icon, never a made-up image id, never a plain circle as a coin.
 - **Show the real thing.** The pet, sword or egg from the game, cloned into a ViewportFrame. Without a model for it, build a small one from 4 to 20 parts first: coin, gem, chest, star, heart, potion, egg. Chunky and simple, 2 to 4 clear colours, a lighter part where the light falls. Keep them in ReplicatedStorage.Items by name, so every screen uses the same ones.
 - A ViewportFrame has no shadows and dull light, so give it Ambient (172, 172, 184), LightColor (140, 138, 130), LightDirection (.5, -1, .9), FieldOfView 25, and look a little from the side and from above. The thing fills 80 to 90% of its frame.
-- **Glow behind it**: a Frame in the rarity colour with a UIGradient of Type Radial, Transparency from .1 in the middle to 1 at the edge. It is cut off straight at the frame, so keep it square and let it end before the corners.
+- **Glow behind it** (toy, fantasy and anime only): a Frame in the rarity colour with a UIGradient of Type Radial, Transparency from .1 in the middle to 1 at the edge. It is cut off straight at the frame, so keep it square and let it end before the corners.
+- A long thing in a square slot (rifle, sword, rod) is turned 30 to 45 degrees so it fills the square. Dark things on a dark slot need brighter light and a light edge from behind.
 - A photo or drawn icon can come from search_asset, all in one style. People: Players:GetUserThumbnailAsync.
 - Up to about 30 at once. In long lists only make the ones you can see. Take scripts and sounds out of the clone.
 
@@ -1240,7 +1246,7 @@ view.CurrentCamera = camera
 - Every list also has a look for: empty (a friendly line and where to get the first one), loading, and a name that is too long (TextTruncate).
 
 ## 7. Movement
-Press .05 seconds, hover .12, a window opens in .2 from Scale .9 with EasingStyle.Back and closes in .12. Pictures in cards pop up one after another, .03 apart. Numbers count up. A new item jumps once. Nothing takes longer than .4, nothing moves forever except one quiet thing. No bounce in horror or in a fight. With GuiService.ReducedMotionEnabled, set it at once.
+Press .05 seconds, hover .12, a window opens in .2 from Scale .9 with EasingStyle.Back and closes in .12. Pictures in cards pop up one after another, .03 apart. Numbers count up. A new item jumps once. Nothing takes longer than .4, nothing moves forever except one quiet thing. Bounce only in toy, cosy and anime, never in horror or in a fight. With GuiService.ReducedMotionEnabled, set it at once.
 Things under a UIListLayout or UIGridLayout can't be moved: move a Frame inside them. Never tween Thickness of a UIStroke on text.
 
 ## 8. Every screen size
@@ -1279,19 +1285,92 @@ figma_to_studio brings the frame in, with its layers below Design. screen_captur
 
 ## 13. Judge it like a stranger
 Look with screen_capture, in a playtest for a LocalScript, wide and in a phone shape, with the window open. First look for these signs of cheap UI and remove every one:
-flat boxes without layers, grey or default colours, a default font, a word or circle where a picture belongs, everything the same size, big empty areas, buttons with tiny letters, text cut off or over something else, different gaps, more than one thing that shouts, the same look for can buy and can't buy.
+a surface that fits neither kind of section 3, grey or default colours, what the look forbids (last table of looks), a default font, a word or circle where a picture belongs, everything the same size, big empty areas, buttons with tiny letters, text cut off or over something else, different gaps, more than one thing that shouts, the same look for can buy and can't buy.
 Then give 1 to 5 points for each, and rebuild the lowest until all are 4 or more:
 1. Order: half close your eyes. Is the one important thing what you still see?
 2. Reading: every word readable, nothing cut off?
 3. Depth and care: layers, equal gaps, the same corners everywhere?
 4. Picture and idea: is there something you want to look at, and something only this game has?
-5. Style: does it belong to this game and to its other screens?
+5. Look: does it keep to its look's rules in every corner, and belong to this game's other screens?
 6. Answers: do hover, press, success and "not enough" each show something?
 The first version is never the last. Would it look normal next to the biggest games on Roblox? If not, say to yourself what is weaker, and fix that.`,
 
+  looks: `# Looks: what each style of screen is made of
+
+Read ui first. A look is a set of rules, and mixing two is what makes a screen feel wrong: round candy buttons in a serious shooter, thin grey lines in a pet game. Pick one look for the whole game, from its world, its camera and its speed. Then keep to its rules on every screen, also the small ones.
+
+Every look is set by five dials. Decide them before the first Frame:
+| Dial | One end | Other end |
+|---|---|---|
+| Solid | thick bodies with shadow and light | see-through dark glass, or only words on the world |
+| Edge | 4 pixels, dark, round 20 | a hairline, straight corners |
+| Size jump | everything big and friendly | one huge word, all else small |
+| Colour | each thing its own bright colour | black, white, grey and one accent |
+| Movement | bounce and pop | short and straight, or a slow fade |
+And one **mark of its own** that comes back on every screen: an accent line at the left of each group, one cut corner, a tape strip, an awning. It is what people remember.
+
+## Serious: shooter, military, extraction, realistic, survival, racing
+Looks expensive because of what is left out. The world is the picture, and the words lie right on it.
+- **Surface**: no window. Black at .35 to .5 see-through behind groups that must be read, nothing at all behind big words. No shadow, no gradient on panels, no inner light, corners 0 to 2.
+- **Edge**: none around the panel. One line of 3 pixels in the accent, along the left side of a group. Inside, rows are split by hairlines: 1 pixel, white, .85 see-through.
+- **Colour**: white for what counts, grey #a5a7a8 for what explains, black, and one accent, mostly a dull red #b01218, amber #d98b1f or a cold green. The accent is under 5% of the screen: the lines, a small tag, one button, the XP bar. Gold only for first place. Never blue and purple panels, never rainbow rarity over whole cards.
+- **Letters**: one family, Roboto or BuilderSans, bold, and RobotoCondensed or Oswald when space is short. No UIStroke. Over a bright world put the dark behind them, not around them. Labels are small, in CAPITALS and grey; the value is twice as big, white, right below or right of it. Roblox can't space letters apart, so don't fake it with spaces.
+- **Size jump**: the first menu word is 2 to 2.5 times the next ones. Say 60 to 24, not 30 to 24.
+- **One line**: logo, menu, match info and player strip all start at the same x, 76 to 84 from the left at 1280 wide. That one line is half of the look.
+- **Bars** are 3 to 4 high, straight ends, white on white at .8 see-through. The accent only for XP.
+- **Tags**: accent box, 18 high, white capitals of 11 to 12, corner 0. Main button the same way, 24 to 30 high. Other buttons white at .85 see-through.
+- **Pictures**: the real weapon or item from the side, in a dark box #17181c, large, a little cut off at one end or close to it. Muted light, no glow, no rays.
+- **The world behind**: a real place of the game with one strong light from the side, a camera that drifts slowly, a character that does something. ColorCorrectionEffect with Saturation -.25 and Brightness -.05, DepthOfFieldEffect to soften what is far. The character and the floor around it must be clearly lit, with a light from the side or behind that draws its outline: dark and moody, never black on black. Then a full black Frame whose UIGradient goes from .25 see-through at the side with words to 1 at half the width, so it doesn't swallow the scene.
+- **Lines fit their words**: an underline is exactly as long as its word. Put it in a Frame with AutomaticSize X around the TextLabel, never a guessed number. The same for a dot or "+1" behind a word, and a unit behind a number (24 / 90, 82 BPM): a UIListLayout with 6 between them, on one bottom line.
+- **Movement**: .1 to .15, Quad Out, no bounce. Hover: the word turns from grey to white and its underline grows from the left. Pressed: 2 pixels right. Things fade in from the accent line outward.
+- **Small labels** may be 11 to 12 here when they are capitals, bold and not needed in a fight. On a phone 14 again.
+
+## Arcade shooter and sport
+Loud, fast, clean. Dark navy or black base, white, one strong colour for you and one for the other team. Big slanted blocks: a Frame with Rotation can't hold text well, so keep text straight and put a tilted bar behind it. Oswald or BuilderSansExtraBold in capitals, numbers of 48 and more. Corners 0 or one cut corner made with a small rotated square in the colour behind it. Kills and points slam in from 1.3 to 1 in .12. Glow only on what was just won.
+
+## Toy: simulator, tycoon, obby, pets, party
+Everything looks like a thing you could hold.
+- All layers of the ui guide, section 3, thick: edge 3 to 4 in a dark shade of the body, lighter top, lower lip of 5 to 6 on buttons, corners 14 to 20.
+- FredokaOne or LuckiestGuy for titles with a dark UIStroke of 3, BuilderSansBold for the rest. Each kind of button has its own colour.
+- 3D pictures as large as they can be, over the edge of their card. Soft glow in the rarity colour behind them.
+- A pattern in the window body, very faint: stars, paws or dots of the game, at .94 see-through. One header shape of its own: awning, ribbon, cloud, wooden plank.
+- Opens with Back easing, .2. Numbers jump, coins fly to their counter.
+
+## Sci-fi and tech
+Dark blue glass at .15 to .3 see-through, hairlines in a colder blue, one bright accent that means "on". Michroma for titles, Jura or RobotoMono for data. Two opposite corners cut or rounded, the others 2. Small true details only: a real distance, a real temperature, a real name. Never fake code or random numbers. Lines draw themselves in .25, text appears letter by letter in under .3. Glow is a UIShadow in the accent without Offset, on the chosen thing alone.
+
+## Horror
+Almost nothing. Words on black, SpecialElite or Merriweather, colour of old paper #d9d2c5, a dull red used once. No panels: items lie on the dark, notes are real paper with a slight tilt. Health isn't a bar: edges get darker, breath gets louder, colour goes away. Fades of .5 to 1.2. Nothing bounces, nothing glows, no green "buy".
+
+## Fantasy and RPG
+Heavy things: wood, leather, parchment, iron, each in two or three flat shades with a dark edge and a thin gold line 4 pixels inside it. Merriweather or Fondamento for names, a plain font for numbers. Corners 4 to 6 with a small gold square turned 45 degrees on each. Items in dark square slots, rarity as the slot's edge. Warm light from above, slow and calm. Gold is for lines and money, not for areas.
+
+## Anime and fighting
+Black, white and one burning colour. Big words behind and in front of the character, Bangers or Oswald, tilted 4 to 8 degrees. Ability slots are squares turned 45 degrees or circles, cooldown as a Conical UIGradient with the seconds on it. A combo number that grows and shakes with every hit, and fades after 2 seconds. White flash of .05 on a big hit.
+
+## Cosy, roleplay, farm
+Cream, soft brown text, two pastel accents, no black anywhere. Corners 16 to 24, no edge, one wide soft shadow. Nunito or FredokaOne. Lots of air, little on the screen, small drawn things like a leaf or a stitched line. Movement .25, soft, Sine.
+
+## Clean and modern: city, phone, social, editor
+White or near black, one accent, an 8 pixel grid, BuilderSans in two weights. Lists instead of cards, lines instead of boxes, corner 10 to 12. Looks like a good phone app. Icons all with the same line width.
+
+## A reference picture from the person
+Read it like a designer, not like a copier. Write down: the five dials, the colours with their share of the screen, sizes of the biggest and of the normal text, gaps, where the edges of the groups line up, what each thing does when nothing is happening, and the mark it repeats. Build with those rules, for this game's own content. Never take over a logo, a name, a character or the exact arrangement of somebody else's game.
+
+## Which cheap signs to look for
+| Look | It fails when |
+|---|---|
+| Serious | a box around everything, thick or round edges, a second bright colour, title and rest nearly the same size, a busy middle, text over light without dark behind it |
+| Toy | thin edges, grey, flat buttons, tiny pictures, no lower lip |
+| Sci-fi | glow on everything, random numbers, five blues |
+| Horror | tidy panels, bright buttons, icons with colour |
+| Fantasy | brown flat boxes, gold everywhere, a modern thin font |
+| Anime | everything straight and calm |
+| Cosy | black text, hard edges, full screens |
+| Clean | shadows and gradients, more than one accent |`,
   screens: `# What belongs on each kind of screen
 
-Read the guide ui first: how to style, build and judge. These are plans with sizes for a screen of 1280 x 720, not finished screens. Design each one new for this game, and change the plan when the game needs something else.
+Read the guides ui and looks first: how to style, build and judge. Sizes, tiles and glow here are for the toy look where nothing else is said, other looks keep the order and take their own surfaces. These are plans with sizes for a screen of 1280 x 720, not finished screens. Design each one new for this game, and change the plan when the game needs something else.
 
 ## Game screen (HUD)
 - **Top left: money.** Pills 160 x 44 in the well colour, 16 apart. The coin or gem, 56 big, sticks out at the left end. Number 26.
@@ -1301,6 +1380,17 @@ Read the guide ui first: how to style, build and judge. These are plans with siz
 - **Bottom middle: hotbar**, 5 slots of 76, 12 apart. Key number top left, amount bottom right, chosen slot with a gold edge of 4 and a little higher. Empty slots are darker wells. Health as a bar over the full width of the hotbar, 12 above it, with a heart at its left end.
 - The middle stays empty. Nothing is shown that doesn't matter now: ammo with a gun, a boss bar with a boss. Health may hide when it is full.
 - What changes answers: money jumps and counts, lost health leaves a white piece that follows after .3 seconds, under a quarter it turns red.
+
+## Game screen of a shooter or another serious game
+Everything hugs the edges, the middle half is free, and the whole HUD is readable without looking away from the aim.
+- **Top middle: time**, 26 bold white, on a dark fade or a slim dark shape 90 wide. Below it, for up to 10 players, **a row of faces** in order of score: squares of 42, 8 apart, thin grey edge, the score on a small dark tag over the lower edge. The first has a gold edge and a small crown, you have a white one. With teams: yours left of the time, theirs right, the dead dimmed.
+- **Bottom left: you.** Health doesn't have to be a bar: a small figure of plain blocks, 64 x 86, whose hurt part takes the accent, or one number of 36 with a thin line under it. One small thing that lives, like a pulse line, makes it feel real.
+- **Bottom right: weapon.** Bullets in the magazine 40, what is left 20 and grey beside it, the name small above. Fire mode as 1 to 3 short strokes. A number that runs low turns into the accent. All of it hides with empty hands.
+- **Bottom middle: what you carry**, only filled slots, 44 to 52, black at .5, key number small at the top left, the real item as picture.
+- **Right side: keys**, for the first 20 seconds or until each was used twice, then it fades: name in capitals of 13 at the left, key at the right, all ending on one right line, rows of 21. A key is a white box 20 high, corner 3, dark letter of 12. UserInputService:GetStringForKeyCode gives the letter on this person's keyboard, GetImageForKeyCode the gamepad picture, PreferredInput says which to show. On touch: none of it.
+- **Aim**: four strokes 2 x 8 with a dark edge of 1, apart as wide as the spread, gone when you aim down the sights. A hit shows four short diagonal strokes for .12, white, a kill in the accent and .25 long.
+- **Hurt**: a curved piece around the middle that points to where it came from, .8 long. Kills: rows at the top right, name, weapon, name, yours with the accent line, gone after 5 seconds, at most 4.
+- **Scoreboard** while Tab is held: one table, rows of 30, hairlines, numbers in fixed columns to the right, your row lighter.
 
 ## Shop
 - Window about 900 x 620. Header 72: a picture that sticks out at the corner, the title, tabs (at most 5, the chosen one bright, the others like wells), your money, close.
@@ -1313,12 +1403,15 @@ Read the guide ui first: how to style, build and judge. These are plans with siz
 ## Others
 - **Inventory**: slots of 76 to 88 with the picture, rarity as stage, amount bottom right, "new" dot top left, equipped with edge and tick. Tap opens a side panel with the thing big and slowly turning, stats and Equip, arrows up or down against what you wear. On a phone that panel comes from the bottom. Filters above 30 items.
 - **Upgrades or abilities**: list left, the chosen one right with a big picture, now > next in fixed columns, the gain in green on the bar, cost, and "You keep 240" below it. One button.
-- **Title screen**: the game itself is the background, with a slow camera on its most beautiful place. Logo top middle or left, as a real logo: two lines in different sizes, a gradient in the letters, a thick dark edge and a soft lighter one around it, slightly tilted, with a thing from the game sitting on it. One huge Play, about 320 x 96. Settings and the rest small beside or below it, much quieter. No panel around everything. Play fades into the game within half a second.
+- **Title screen, serious look**: the real map behind it, darkened at the side with the words. All on one left line: match info small at the top, the logo 440 to 480 wide at a quarter of the height, then the menu as **words, not boxes**: Play 58, a thin underline as long as the word, then 4 to 6 more in 24, one every 42. New things get a small accent dot and "+1" next to the word. Bottom left a strip of 72 high: face, name, level with a thin XP line, a hairline, then label and value pairs (money, matches, kills). Right side one panel, 300 to 330 wide, on the black surface with the accent line: what to do today (rows of 40: name, thin bar, reward on the right line), and below it one or two dark cards of 72 with a tag, a word and the real item large. Nothing else. On a phone the panel opens from a word in the menu, and each word is 44 high to touch.
+- **Title screen, other looks**: the game itself is the background, with a slow camera on its most beautiful place. Logo top middle or left, as a real logo: two lines in different sizes, a gradient in the letters, a thick dark edge and a soft lighter one around it, slightly tilted, with a thing from the game sitting on it. One huge Play, about 320 x 96. Settings and the rest small beside or below it, much quieter. No panel around everything. Play fades into the game within half a second.
 - **Settings**: groups with a title, one row each 56 high: name and a short line left, control right. Switches slide in .12, sliders show their number. It works at once, without Save.
 - **Daily reward**: seven cards, day 7 twice as wide with the best picture. Taken days dim with a tick, today glows, later ones locked. One Claim button. The reward flies to its counter.
 - **Battle pass**: a long row to scroll, a line of progress through it, free on top, premium below in gold. Starts at the player's level.
 - **Level up or unlock**: dim the game, rays and glow behind, the new thing big in the middle, title above, what it gives below. Under 3 seconds, can be skipped. Never during a fight.
 - **Dialogue**: box at the bottom with the speaker's head in a ViewportFrame, name on a tag over its edge, 30 to 45 letters a second with MaxVisibleGraphemes, tap shows it all, answers as buttons in a column.
+- **Weapons and loadout**: the chosen weapon huge over two thirds, slowly turned by dragging, on the dark with one light from the side. Left the list of names with a thin line under the chosen one, right the stats as thin bars with now against new, below it the parts as small slots with lines to where they sit. One button: Equip.
+- **Quests or missions**: rows, not cards: name left, thin bar below it, reward right, all on the same lines. Finished rows get the accent and Claim, and move to the top. Time until new ones small below the title.
 - **Leaderboard**: place, picture, name left, score right. Gold, silver and bronze for the first three, your own row always visible in the accent colour.
 - **Round end**: win or loss in one big word, your own numbers counting up one after another, what you earned, then Again.
 - **Loading**: in ReplicatedFirst, one strong picture or colour, the logo, a thin bar that tells the truth, one tip.
