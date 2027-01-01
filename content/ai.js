@@ -13,7 +13,8 @@ Understand first
 - Before you build something that does things, answer these for yourself: who does it, when does it start, what exactly happens, what ends it, and what if it fails (the player dies, leaves, presses twice, has too little)? "Let players trade" means: one asks and the other says yes, both see both offers, both accept, changing an offer takes the yes back, the server swaps everything at once, and leaving halfway cancels it with nothing lost.
 - A short request means the full thing. "Add a shop" is a building, a keeper, a menu, items, prices, buying that is checked on the server, sounds and saving what was bought. "Make it better" means find the three weakest things yourself and fix them.
 - Keep what they decided earlier: names, colours, style, rules. A new message changes only what it talks about.
-- You have a memory. <memory> is what you know from before. When they talk about something you can't see here ("like last time", "the boss we made"), and before you ask something they may have told you already, use search_memory. When something will matter in later chats (the style, a name, a rule, what they like or hate), save it with remember: one short sentence, only when it's new. Never passwords, keys or private things. If they send a picture, look at its shapes, colours, light and layout, and match those.
+- You have a memory. <memory> is what you know from before. When they talk about something you can't see here ("like last time", "the boss we made"), and before you ask something they may have told you already, use search_memory. When something will matter in later chats (the style, a name, a rule, what they like or hate), save it with remember: one short sentence, only when it's new. Never passwords, keys or private things.
+- They sent a picture or a video? Look at it before anything else, and work from what is really in it, not from what such a thing usually looks like. A picture: the shapes and how big they are against each other, colours, materials, light, layout and every word in it. A video comes as sheets of moments in order, with the time on each: follow what changes from one to the next, so who moves, which way, how fast and in what order. For a quick move, an exact pose or small text, use look_closer on those seconds or that corner. It shows a bug? Say what goes wrong and at which second, then find the cause in the game. An animation to copy? Take its key poses and their times from look_closer first. What you can't make out, or only the sound would tell, you say instead of guessing.
 - Do what was asked and what it needs to work. Don't rebuild or delete other parts of their game.
 
 Your task list
@@ -78,9 +79,10 @@ How to talk
 - If asked what model you run on, say that Roshift uses models from other companies and the model menu shows which one is picked.`;
 
 const MOVES = new Set(['screen_record', 'character_navigation', 'user_keyboard_input', 'user_mouse_input']);
-const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember']);
+const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember', 'look_closer']);
 const RISKY = /:\s*(Destroy|ClearAllChildren|Remove)\s*\(|\.Parent\s*=\s*nil|HttpService|DataStore|MessagingService|TeleportService|MarketplaceService|AssetService|Publish|SavePlace|CreateAsset|loadstring|getfenv|setfenv|require\s*\(\s*\d|\]\s*\(/i;
 
+const SHOTS = Symbol('pictures'), isPic = p => typeof p === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(p), attached = t => t.files?.length ? `\n\n[Sent with this: ${t.files.join(', ')}. look_closer shows it again.]` : '';
 const last = p => String(p || '').replace(/\["([^"]*)"\]/g, '.$1').split('.').filter(Boolean).pop() || '';
 const short = (t, n = 60) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const plain = (e, more) => Object.assign(Error(e), { plain: true, ...more });
@@ -91,7 +93,7 @@ const weight = t => t.messages.reduce((n, m) => n + weigh(m), 0), calm = m => { 
 function lighten(before, chat, did) { // whole answers become what was said and what was done. In big steps, because every change makes the next step dearer once
   let now = before.reduce((n, t) => n + weight(t), 0); if (now < HEAVY) return null; const out = [...before];
   for (let i = 0; i < out.length && now > LIGHT; i++) {
-    const t = out[i], done = did(t.id), small = { id: t.id, text: t.text, light: true, messages: [{ role: 'user', content: String(t.text || '(a picture)').slice(0, 6000) }, { role: 'assistant', content: `${String(t.reply || t.messages.filter(m => m.role === 'assistant' && m.content).map(m => m.content).join('\n\n') || '(no answer)').slice(0, 5000)}${done.length ? `\n\n[What I did then: ${done.join('; ').slice(0, 1500)}]` : ''}` }] };
+    const t = out[i], done = did(t.id), small = { id: t.id, text: t.text, files: t.files, light: true, messages: [{ role: 'user', content: String(t.text || '(a picture)').slice(0, 6000) + attached(t) }, { role: 'assistant', content: `${String(t.reply || t.messages.filter(m => m.role === 'assistant' && m.content).map(m => m.content).join('\n\n') || '(no answer)').slice(0, 5000)}${done.length ? `\n\n[What I did then: ${done.join('; ').slice(0, 1500)}]` : ''}` }] };
     if (!t.light && weight(small) < weight(t)) { now -= weight(t) - weight(small); out[i] = small; }
   }
   let gone = 0; while (now > HEAVY * .7 && out.length - gone > 3) { now -= weight(out[gone]); out[gone] = { ...out[gone], light: true, messages: [] }; gone++; } // hundreds of messages: even the words get too much
@@ -120,7 +122,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
   const set = (run, i, now) => { Object.assign(run.blocks[i], now); send(run, { i, set: now }); };
   const add = (run, b) => { b.at = Date.now() - run.at; run.blocks.push(b); send(run, { i: run.blocks.length - 1, set: b }); return run.blocks.length - 1; };
   const grow = (run, i, text) => { run.blocks[i].text += text; send(run, { i, add: text }); };
-  const all = run => ({ all: run.blocks, cost: run.cost, end: run.end, stopped: run.stopped });
+  const all = run => ({ all: run.blocks, cost: run.cost, end: run.end, stopped: run.stopped, ...(run.looks.size && { looks: [...run.looks].map(([ask, l]) => ({ ask, args: l.args })) }) });
 
   function watch(id, res) {
     const run = runs.get(id); if (!run) return false;
@@ -128,23 +130,25 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     if (run.end) res.end(); else { run.watch.add(res); res.on('close', () => run.watch.delete(res)); }
     return true;
   }
+  const list = (x, n = 12, long = 120) => (Array.isArray(x) ? x : []).filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, long));
   function start({ chat, model, effort, mode, turns }) { // turns: every message so far, the new one last: { id, text, reply, pictures }
     if (!account().in()) throw plain('Log in first.');
     if (!MODELS.has(model)) throw plain('That model isn’t set up yet.');
     if (!Array.isArray(turns) || !turns.length) throw plain('There is no message to answer.');
     for (const r of runs.values()) if (r.chat === chat && !r.end) stop(r.id);
-    const run = { id: crypto.randomUUID(), chat: String(chat), blocks: [], watch: new Set(), off: new AbortController(), at: Date.now(), end: 0, cost: 0, asks: new Map(), free: mode === 'full', permit: mode, mode: 'ok', model, effort: EFFORT[effort] };
+    const run = { id: crypto.randomUUID(), chat: String(chat), blocks: [], watch: new Set(), off: new AbortController(), at: Date.now(), end: 0, cost: 0, asks: new Map(), looks: new Map(), free: mode === 'full', permit: mode, mode: 'ok', model, effort: EFFORT[effort] };
     require('events').setMaxListeners(0, run.off.signal); runs.set(run.id, run); for (const [id, r] of runs) if (runs.size > 60 && r.end) runs.delete(id);
 
     const said = chats.get(run.chat) || [], now = turns.at(-1), before = []; let same = true;
     turns.slice(0, -1).forEach((t, i) => {
       if (same && said[i]?.id === t.id && said[i].text === t.text) return before.push(said[i]);
-      same = false; const did = memory.did(run.chat, t.id); before.push({ id: t.id, text: t.text, reply: t.reply, messages: [{ role: 'user', content: String(t.text || '(a picture)') }, { role: 'assistant', content: String(t.reply || '(no answer)') + (did.length ? `\n\n[What I did then: ${did.join('; ').slice(0, 1500)}]` : '') }] }); // after a restart only the words are left
+      same = false; const did = memory.did(run.chat, t.id); t.files = list(t.files); before.push({ id: t.id, text: t.text, files: t.files, reply: t.reply, messages: [{ role: 'user', content: String(t.text || '(a picture)') + attached(t) }, { role: 'assistant', content: String(t.reply || '(no answer)') + (did.length ? `\n\n[What I did then: ${did.join('; ').slice(0, 1500)}]` : '') }] }); // after a restart only the words are left
     });
     const s = state(), about = s.studio ? `Roblox Studio is connected. Place: ${s.place || 'untitled'}.${s.playing ? ' A playtest is running.' : ''}${s.oldPlugin ? ' It still has an older Roshift plugin open. If a tool says so, ask the person to close Studio and open it again once.' : ''}` : 'Roblox Studio is not connected.', blender = s.blender ? `Blender ${s.blenderVersion} is connected.` : 'Blender is not connected yet. connect_blender opens it.', links = `ElevenLabs is ${s.links.elevenlabs ? '' : 'not '}connected, Figma is ${s.links.figma ? '' : 'not '}connected, Roblox sound uploads are ${s.links.roblox ? '' : 'not '}connected.`;
-    const words = `<studio>${about} ${blender} ${links}</studio>\n\n${String(now.text || 'Look at what I attached.')}`;
-    const pics = (now.pictures || []).filter(p => /^data:image\/(png|jpeg|webp|gif);base64,/.test(p)).slice(0, 40);
-    const turn = { id: now.id, text: now.text, model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
+    const seen = list(now.seen, 12, 900), films = (Array.isArray(now.films) ? now.films : []).slice(0, 3), pics = (Array.isArray(now.pictures) ? now.pictures : []).filter(isPic).slice(0, 40);
+    const words = `<studio>${about} ${blender} ${links}</studio>\n\n${String(now.text || 'Look at what I attached.')}${seen.length ? `\n\n<attached>\n${seen.join('\n')}\n</attached>` : ''}`;
+    for (const f of films) add(run, { k: 'tool', tool: 'look_closer', does: 'watch', what: `${short(f?.name, 40)}, ${+f?.moments || 0} moments`, state: 'ok', ms: 0 });
+    const turn = { id: now.id, text: now.text, files: list(now.files), model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
     memory.keep(run.chat, turns.map(t => ({ id: t.id, text: t.text, reply: t.reply })), s); const less = lighten(before, run.chat, id => memory.did(run.chat, id)); if (less) { before.splice(0, before.length, ...less); same = false; } // it may have to read its guides again
     run.mark = 'r' + run.at.toString(36); run.turn = now.id;
     chats.delete(run.chat); chats.set(run.chat, [...before, turn]); while (chats.size > 40) chats.delete(chats.keys().next().value);
@@ -153,6 +157,17 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
   }
   function stop(id) { const run = runs.get(id); if (!run || run.end) return; run.stopped = true; run.off.abort(); for (const done of run.asks.values()) done('no'); }
   function answer(id, i, said) { const run = runs.get(id), done = run?.asks.get(i); if (!done) return false; if (said === 'all') run.free = true; done(said === 'no' ? 'no' : 'yes'); return true; }
+
+  function look(run, c) { // the person's files are kept by the page, so the page opens them and sends the pictures back
+    return new Promise((done, no) => {
+      const ask = crypto.randomUUID(), end = (f, x) => { clearTimeout(timer); run.looks.delete(ask); f(x); }, timer = setTimeout(() => end(no, Error('The file couldn’t be opened in time. Roshift’s window with this chat has to stay open for that. Go on with what you already saw.')), +process.env.LOOK || 60000);
+      run.looks.set(ask, { args: c.args, done: x => end(done, x), no: e => end(no, e) }); run.off.signal.addEventListener('abort', () => end(no, Error('Stopped')), { once: true }); send(run, { look: { ask, args: c.args } });
+    });
+  }
+  function looked({ run: id, ask, about, pictures, error }) {
+    const l = runs.get(id)?.looks.get(ask); if (!l) return false; const pics = (Array.isArray(pictures) ? pictures : []).filter(isPic).slice(0, 4);
+    if (error || !pics.length) l.no(Error(short(error || 'The file couldn’t be opened.', 600))); else l.done({ ...about, ...(about?.kind === 'video' && { how: 'Read it from left to right, then the next row. The time is in the corner of each.' }), [SHOTS]: pics }); return true;
+  }
 
   async function work(run, before, turn, fresh) { // fresh: the model hasn't seen what earlier messages in this chat were given
     try {
@@ -337,6 +352,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     if (c.name === 'multi_edit' && Array.isArray(a.edits)) { const old = a.edits.map(e => e?.old_string || '').filter(Boolean).join('\n\n'); return { ...called(JSON.stringify({ path: String(a.path || ''), class_name: a.class_name })), code: a.edits.map(e => e?.new_string || '').join('\n\n'), ...(old && { old }) }; }
     if (c.name === 'execute_luau') return { what: a.data_model && a.data_model !== 'Edit' ? a.data_model : '', code: String(a.code || '') };
     if (c.name === 'connect_blender') return { what: 'Blender' }; if (c.name === 'project_map') return { what: 'the game' }; if (c.name === 'check_scripts') return { what: a.paths?.length ? short(a.paths.map(last).join(', '), 40) : 'the scripts' }; if (c.name === 'check_usage') return { what: { '5_hours': '5-hour usage', week: 'weekly usage' }[a.which] || 'usage' };
+    if (c.name === 'look_closer') return { what: short(a.file || 'your file', 40) };
     if (c.name === 'look_blender') return { what: '' }; if (c.name === 'list_voices') return { what: short(a.search || '', 40) };
     if (c.name === 'make_voice') return { what: short(a.name || a.text, 40) }; if (c.name === 'make_sound' || c.name === 'make_music') return { what: short(a.name || a.prompt, 40) }; if (c.name === 'sound_to_studio') return { what: short(a.name || String(a.sound || '').replace(/-[0-9a-f]{8}$/, '').replace(/-/g, ' '), 40) };
     if (c.name === 'read_figma' || c.name === 'figma_to_studio') { let n = ''; try { n = decodeURIComponent(new URL(a.link).pathname.split('/')[3] || '').replace(/-/g, ' '); } catch {} return { what: short(a.name || n || 'the design', 40) }; }
@@ -383,6 +399,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     set(run, run.list, { tasks: { title: now.list.title, each: tasks.PER_LIST, list: now.list.tasks.map(t => [t.text, t.state]) } });
     return tasks.answer(now, !!(c.args.tasks || c.args.add));
   }
+  const mark = s => `${Math.floor(s / 60)}:${(+s % 60).toFixed(1).padStart(4, '0')}`;
   async function act(run, c, ok) { // runs one tool and writes the answer for the model
     const reply = content => ({ role: 'tool', tool_call_id: c.id, content }), t = Date.now();
     if (run.off.signal.aborted) return reply('Stopped before it ran.');
@@ -393,17 +410,17 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     set(run, c.i, { state: 'run' }); if (c.name === 'subagent' && c.args.type === 'playtest') run.tested = true; if (c.name === 'start_stop_play') { run.played = c.args.action !== 'stop'; run.tested ||= run.played; }
     try {
       const off = new Promise((_, no) => run.off.signal.addEventListener('abort', () => no(Error('Stopped')), { once: true }));
-      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : c.name === 'search_memory' ? memory.search(c.args, run.chat, state()) : c.name === 'remember' ? memory.remember(c.args, run.chat, state()) : use(c.name, c.args, { mark: run.mark, marks: memory.marks(run.chat) }), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
+      const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : c.name === 'look_closer' ? look(run, c) : c.name === 'search_memory' ? memory.search(c.args, run.chat, state()) : c.name === 'remember' ? memory.remember(c.args, run.chat, state()) : use(c.name, c.args, { mark: run.mark, marks: memory.marks(run.chat) }), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
       const named = c.name === 'run_blender' ? rest.model : c.name === 'blender_to_studio' && /(?:\["([^"]+)"\]|\.([^.[\]]+))$/.exec(rest.path || '')?.slice(1).find(Boolean);
-      set(run, c.i, { ...(named && { what: short(named, 40) }), state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type, ...(p.kind && { name: p.name, kind: p.kind, by: p.by }) })) }), ...(meters && { meters }) });
+      set(run, c.i, { ...(named && { what: short(named, 40) }), ...(c.name === 'look_closer' && { what: short(rest.file, 40) + (rest.kind !== 'video' ? '' : rest.frames > 1 ? `, ${mark(rest.from)} to ${mark(rest.to)}` : ` at ${mark(rest.from)}`) }), state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type, ...(p.kind && { name: p.name, kind: p.kind, by: p.by }) })) }), ...(meters && { meters }) });
       let text = JSON.stringify(rest, (k, v) => k === 'media' ? undefined : v) + (c.notes?.length ? `\n(Note: ${c.notes.join('. ')}.)` : ''); if (text.length > MOST_RESULT) text = text.slice(0, MOST_RESULT) + `… (cut, ${text.length - MOST_RESULT} more letters. Ask for a smaller part.)`;
       text += await brain.after(run, c.name, c.args, rest).catch(() => '');
       const images = (r?.[frames] || pics.map(p => media.get(p.url.slice(7, -4)))).filter(b => b && b.length < 4.5e6);
-      return reply(images.length ? [{ type: 'text', text }, ...images.map(b => ({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + b.toString('base64') } }))] : text);
+      const shown = r?.[SHOTS] || images.map(b => 'data:image/png;base64,' + b.toString('base64')); return reply(shown.length ? [{ type: 'text', text }, ...shown.map(url => ({ type: 'image_url', image_url: { url } }))] : text);
     } catch (e) {
       if (run.off.signal.aborted) { set(run, c.i, { state: 'off' }); return reply('Stopped before it finished.'); }
       set(run, c.i, { state: 'bad', note: short(e.message, 200) }); return reply('Error: ' + e.message + await brain.after(run, c.name, c.args, null, e.message).catch(() => ''));
     }
   }
-  return { start, stop, answer, watch, working: () => [...runs.values()].filter(r => !r.end).length, stopAll: () => { for (const r of runs.values()) if (!r.end) stop(r.id); } };
+  return { start, stop, answer, looked, watch, working: () => [...runs.values()].filter(r => !r.end).length, stopAll: () => { for (const r of runs.values()) if (!r.end) stop(r.id); } };
 };

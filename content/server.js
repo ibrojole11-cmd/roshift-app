@@ -210,6 +210,7 @@ const own = {
     const from = answering.getStore(); if (replies) { if (!from?.marks) throw Error('replies only works in a chat. Use steps.'); if (connected() && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN); }
     return ask('Edit', 'undo_redo', { ...args, ...(replies && { replies, mark: from.mark, marks: [from.mark, ...from.marks] }) }, 120);
   },
+  look_closer: async () => { throw Error('This only works inside a chat that has a photo or video in it.'); }, // the page does it, see ai.js
   search_memory: async args => MEMORY.search(args, '', state()), remember: async args => MEMORY.remember(args, '', state()),
   async texture_blender({ look = true, ...args }) {
     let r; try { r = await BLENDER.use('texture', args, 200); } catch (e) { throw /^KeyError: 'texture'/.test(e.message) ? Error(OLD_BLENDER) : e; } if (!look) return r;
@@ -267,13 +268,18 @@ const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.ow
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
+const span = (a, b) => b == null ? `at least ${a}` : a == null ? `at most ${b}` : a === b ? a : `${a} to ${b}`;
+function tidy(schema, args) { // something optional that is sent empty counts as not sent
+  const out = {}; for (const k in args) { const v = args[k], empty = v === null || typeof v === 'string' && !v.trim() || Array.isArray(v) && !v.length; if (!empty || !schema.properties[k]) out[k] = v; else if (schema.required.includes(k)) { if (v === '' || typeof v === 'string') throw Error(`${k} is empty.`); out[k] = v; } } return out;
+}
 function check(schema, value, at = '') { // is this what the tool can take? Says what is wrong in words
   const name = at || 'The input', is = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
   if (schema.type && schema.type !== is || is === 'number' && !Number.isFinite(value)) throw Error(`${name} has to be ${/^[ao]/.test(schema.type) ? 'an' : 'a'} ${schema.type}.`);
   if (schema.enum && !schema.enum.includes(value)) throw Error(`${name} has to be one of: ${schema.enum.join(', ')}.`);
   if (is === 'string' && value.length > schema.maxLength) throw Error(`${name} can have ${schema.maxLength} letters at most.`);
-  if (value < schema.minimum || value > schema.maximum) throw Error(`${name} has to be ${schema.minimum} to ${schema.maximum}.`);
-  if (is === 'array') { if (value.length < schema.minItems || value.length > schema.maxItems) throw Error(`${name} needs ${schema.minItems === schema.maxItems ? schema.minItems : `${schema.minItems || 0} to ${schema.maxItems || 'many'}`} items.`); value.forEach((v, i) => check(schema.items, v, `${at}[${i + 1}]`)); }
+  if (value < schema.minimum || value > schema.maximum) throw Error(`${name} has to be ${span(schema.minimum, schema.maximum)}.`);
+  if (is === 'string' && /(^|\.)color$/.test(at) && /#/.test(schema.description) && !/^#?([\da-f]{3}|[\da-f]{6})$/i.test(value.trim())) throw Error(`${name} has to be a colour like #c4281c.`);
+  if (is === 'array') { if (value.length < schema.minItems || value.length > schema.maxItems) throw Error(`${name} needs ${span(schema.minItems, schema.maxItems)} item${(schema.maxItems ?? schema.minItems) === 1 ? '' : 's'}.`); value.forEach((v, i) => check(schema.items, v, `${at}[${i + 1}]`)); }
   if (is === 'object' && schema.properties) {
     for (const r of schema.required) if (value[r] === undefined) throw Error(`${at ? at + '.' : ''}${r} is missing.`);
     for (const k in value) { if (!Object.hasOwn(schema.properties, k)) throw Error(`${at ? at + '.' : ''}${k} isn’t something this tool takes.`); check(schema.properties[k], value[k], (at ? at + '.' : '') + k); }
@@ -282,13 +288,13 @@ function check(schema, value, at = '') { // is this what the tool can take? Says
 function use(name, args, from) { return from ? answering.run(from, () => run(name, args)) : run(name, args); } // from: the answer of the AI it belongs to
 async function run(name, args = {}) { // runs one tool, whoever asks for it
   const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`);
-  check(t.input_schema, args);
+  if (args && typeof args === 'object' && !Array.isArray(args)) args = tidy(t.input_schema, args); check(t.input_schema, args);
   if (own[name]) return own[name](args);
   const { data_model, ...rest } = args, dm = t.dm === 'client' ? 'Client' : t.dm === 'view' ? peer('Client') ? 'Client' : 'Edit' : t.dm === 'any' ? data_model || 'Edit' : 'Edit';
   const seconds = name === 'execute_luau' ? Math.min(args.timeout || 30, 300) + 10 : name === 'screen_record' ? 120 : t.dm === 'client' ? 150 : SLOW[name];
   if (args?.rig === 'R6' && /^generate_/.test(name) && peer('Edit') && !newPlugin(peer('Edit'), 5)) throw Error(REOPEN);
   if (name === 'check_model' && peer('Edit') && !newPlugin(peer('Edit'))) throw Error(REOPEN);
-  const r = await ask(dm, name, rest, seconds);
+  let r; try { r = await ask(dm, name, rest, seconds); } catch (e) { e.message = e.message.replace(/Nothing found at (nil)?\.(?= )/, 'A path is missing.'); throw e; }
   if (name === 'screen_capture') return { width: r.width, height: r.height, data_model: r.data_model, media: [keep(Buffer.from(r.png, 'base64'), { type: 'screenshot' })] };
   if (name === 'screen_record') {
     const shots = r.pictures.sort((a, b) => a.at - b.at), { png, frames } = pictures.movie(shots), some = [...new Set([0, 1, 2, 3, 4, 5].map(i => Math.round(i * (shots.length - 1) / 5)))];
@@ -365,7 +371,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return send(res, 405, { error: 'Not allowed.' });
     if (at.startsWith('/blender/')) { if (req.headers['x-roshift'] !== 'blender') return send(res, 403, { error: 'Not allowed.' }); return BLENDER.hear(at, req, await readRaw(req, 128 * MB), res); }
     const plugin = at.startsWith('/plugin/'); if (plugin !== (req.headers['x-roshift'] === 'plugin') || req.headers['x-roshift'] === 'blender') return send(res, 403, { error: 'Not allowed.' });
-    const body = await readBody(req, plugin ? 64 * MB : at === '/api/ai/start' ? 48 * MB : 4 * MB);
+    const body = await readBody(req, plugin ? 64 * MB : at === '/api/ai/start' ? 48 * MB : at === '/api/ai/look' ? 24 * MB : 4 * MB);
     if (plugin) {
       if (typeof body.id !== 'string' || body.id.length > 64) return send(res, 400, { error: 'No id.' });
       if (at === '/plugin/poll') return poll(body, res);
@@ -377,7 +383,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/plugin/result') { if (mine) { c.peer.seen = Date.now(); if (body.ok) c.done(c.frames.length ? { ...body.result, pictures: c.frames } : body.result ?? {}); else c.fail(Error(body.error || 'Studio couldn’t do that.')); } return send(res, 200, {}); }
     } else {
       if (at === '/api/tool') { const t = Date.now(); try { return send(res, 200, { ok: true, result: await use(body.name, body.args), ms: Date.now() - t }); } catch (e) { return send(res, 200, { ok: false, error: e.message, ms: Date.now() - t }); } }
-      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/feedback': () => ACCOUNT.feedback(body), '/api/memory': () => { dropPictures(body); return MEMORY.change(body); }, '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/link': () => CONNECT.connect(body), '/api/unlink': () => CONNECT.disconnect(body), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
+      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/feedback': () => ACCOUNT.feedback(body), '/api/memory': () => { dropPictures(body); return MEMORY.change(body); }, '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/link': () => CONNECT.connect(body), '/api/unlink': () => CONNECT.disconnect(body), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/look': () => ({ found: AI.looked(body) }), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
       if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.', missing: e.missing }); } }
       if (at === '/api/connect' || at === '/api/disconnect') { wanted = at === '/api/connect'; for (const p of peers.values()) release(p); tell(); return send(res, 200, state()); }
       if (at === '/api/import-test') { try { return send(res, 200, { ok: true, ...await ask('Edit', 'import_assets', SAMPLE, 60) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }

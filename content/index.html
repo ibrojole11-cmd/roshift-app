@@ -760,7 +760,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
             <div class="menu up" id="umenu" role="menu" aria-label="Add photos or videos" hidden>
               <div class="cap10"><span>Limit 10 files each message</span><span class="fcount"></span></div>
               <button type="button" role="menuitem" class="two" data-pick="image/*"><svg class="i lead"><use href="#image"/></svg><span>Upload image<small>Up to 20 MB each</small></span></button>
-              <button type="button" role="menuitem" class="two" data-pick="video/*"><svg class="i lead"><use href="#video"/></svg><span>Upload video<small>Up to 250 MB each</small></span></button>
+              <button type="button" role="menuitem" class="two" data-pick="video/*"><svg class="i lead"><use href="#video"/></svg><span>Upload video<small>1 each message, up to 250 MB</small></span></button>
             </div>
           </div>
           <div class="dd">
@@ -807,7 +807,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
     <div><b>Models and effort</b><span>More dollar signs use up your limits faster. Higher effort does too.</span></div>
     <div><b>Permissions</b><span>Manual approve asks before every change. Approve for me asks about risky ones. Full access never asks.</span></div>
     <div><b>Code</b><span>Put Roblox code between two lines of three backticks to show it in color. Pick the colors in Settings, Preferences.</span></div>
-    <div><b>Images and videos</b><span>Add up to 10 files to each message. Images can be 20 MB each and videos 250 MB each.</span></div>
+    <div><b>Images and videos</b><span>Add up to 10 files to each message, and 1 of them can be a video. Images can be 20 MB each and a video 250 MB. The AI looks at every image, and goes through your video frame by frame. It can’t hear the sound.</span></div>
     <div><b>Your chats</b><span>Hover over a chat in the sidebar to rename or delete it.</span></div>
   </div>
 </dialog>
@@ -963,7 +963,7 @@ const monthly = { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0
 let spend = null; // what the server says about your projects, thinking and newest tasks
 let usage = null, usageWrong = '', skew = 0; // usage: the server's last answer. skew: how far this computer's clock is off
 let active = 'truck', model = 'claude-opus-5-6', effort = 'High', adaptive = true; // adaptive: on until you pick an effort yourself
-const MAX_FILES = 10; // images and videos together, per message
+const MAX_FILES = 10, MAX_VIDEOS = 1; // images and videos together, per message, and how many of them can be videos
 const MAX_MB = { image: 20, video: 250 }; // per file
 const pending = {}; // photos and videos waiting to be sent, per chat
 let cursor = ''; // highlighted row in the model menu
@@ -1927,7 +1927,7 @@ const replyText = msg => msg.reply.live ? msg.reply.blocks.filter(b => b.k === '
 /* ---- real replies. server.js talks to the AI (see ai.js) and sends blocks: think, say, tool and fail.
    msg.reply = { live: true, run, blocks, at, end, stopped, cost } ---- */
 const lines = {}; // chat id -> the open line to a reply that is still being written
-const KIND = { does: { create: ['Adding', 'Added'], set: ['Changing', 'Changed'], delete: ['Deleting', 'Deleted'], clone: ['Copying', 'Copied'], stop: ['Stopping', 'Stopped'], redo: ['Redoing', 'Redid'], explore: ['Looking through', 'Looked through'], playtest: ['Playtesting', 'Playtested'] } };
+const KIND = { does: { create: ['Adding', 'Added'], set: ['Changing', 'Changed'], delete: ['Deleting', 'Deleted'], clone: ['Copying', 'Copied'], stop: ['Stopping', 'Stopped'], redo: ['Redoing', 'Redid'], explore: ['Looking through', 'Looked through'], playtest: ['Playtesting', 'Playtested'], watch: ['Watching', 'Watched'] } };
 const liveTools = { // what you see while it works, when it's done, and the icon
   ...robloxTools, search_game_tree: ['Looking around', 'Looked around', 'Explorer'], inspect_instance: ['Reading', 'Read', 'Properties'],
   multi_edit: ['Building', 'Built', 'Script'], execute_luau: ['Running code', 'Ran code', 'CommandBar'], edit_instances: ['Changing', 'Changed', 'Model'], script_search: ['Looking for', 'Looked for', 'FindAll'],
@@ -1935,7 +1935,7 @@ const liveTools = { // what you see while it works, when it's done, and the icon
   search_asset: ['Searching the Creator Store for', 'Searched the Creator Store for', 'h-magnifying-glass'], insert_asset: ['Adding asset', 'Added asset', 'ImportModel'], upload_image: ['Uploading', 'Uploaded', 'h-cloud-arrow-up'], store_image: ['Loading a picture', 'Loaded a picture', 'h-photo'],
   undo_redo: ['Undoing', 'Undid', 'h-arrow-uturn-left'], get_studio_state: ['Checking Studio', 'Checked Studio', 'h-signal'], get_console_output: ['Checking the output', 'Checked the output', 'Output'], screen_capture: ['Taking a screenshot', 'Took a screenshot', 'h-camera'], screen_record: ['Recording', 'Recorded a clip', 'h-video-camera'],
   user_mouse_input: ['Using the mouse', 'Used the mouse', 'h-cursor-arrow-rays'], subagent: ['Looking through', 'Looked through', 'h-user-group'], http_get: ['Reading the docs:', 'Read the docs:', 'h-globe-alt'], skill: ['Reading the guide on', 'Read the guide on', 'h-academic-cap'],
-  check_usage: ['Checking your', 'Checked your', 'gauge'], update_tasks: ['Planning', 'Planned', 'h-clipboard-document-check'], check_model: ['Checking', 'Checked', 'h-clipboard-document-check'], project_map: ['Looking through', 'Looked through', 'Explorer'], check_scripts: ['Checking', 'Checked', 'h-clipboard-document-check'], look_up: ['Looking up', 'Looked up', 'h-magnifying-glass'], search_memory: ['Remembering', 'Remembered', 'h-light-bulb'], remember: ['Saving to memory:', 'Saved to memory:', 'h-bookmark'], texture_blender: ['Texturing', 'Textured', 'h-paint-brush'], texture_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'h-paint-brush'], connect_blender: ['Connecting to', 'Connected to', 'blender-logo'], run_blender: ['Building in Blender', 'Built in Blender', 'blender-logo'], look_blender: ['Looking at the model in Blender', 'Looked at the model in Blender', 'blender-logo'], blender_to_studio: ['Bringing into Studio:', 'Brought into Studio:', 'blender-logo'], list_voices: ['Listening to the voices', 'Listened to the voices', 'elevenlabs-logo'], make_voice: ['Speaking:', 'Spoke:', 'elevenlabs-logo'], make_sound: ['Making a sound:', 'Made a sound:', 'elevenlabs-logo'], make_music: ['Making music:', 'Made music:', 'elevenlabs-logo'], sound_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'Sound'], read_figma: ['Looking at', 'Looked at', 'figma-logo'], figma_to_studio: ['Building the UI from', 'Built the UI from', 'figma-logo'], animate_blender: ['Animating in Blender:', 'Animated in Blender:', 'blender-logo'], animation_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'Animation'],
+  check_usage: ['Checking your', 'Checked your', 'gauge'], update_tasks: ['Planning', 'Planned', 'h-clipboard-document-check'], check_model: ['Checking', 'Checked', 'h-clipboard-document-check'], project_map: ['Looking through', 'Looked through', 'Explorer'], check_scripts: ['Checking', 'Checked', 'h-clipboard-document-check'], look_up: ['Looking up', 'Looked up', 'h-magnifying-glass'], search_memory: ['Remembering', 'Remembered', 'h-light-bulb'], remember: ['Saving to memory:', 'Saved to memory:', 'h-bookmark'], look_closer: ['Looking closer at', 'Looked closer at', 'h-magnifying-glass'], texture_blender: ['Texturing', 'Textured', 'h-paint-brush'], texture_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'h-paint-brush'], connect_blender: ['Connecting to', 'Connected to', 'blender-logo'], run_blender: ['Building in Blender', 'Built in Blender', 'blender-logo'], look_blender: ['Looking at the model in Blender', 'Looked at the model in Blender', 'blender-logo'], blender_to_studio: ['Bringing into Studio:', 'Brought into Studio:', 'blender-logo'], list_voices: ['Listening to the voices', 'Listened to the voices', 'elevenlabs-logo'], make_voice: ['Speaking:', 'Spoke:', 'elevenlabs-logo'], make_sound: ['Making a sound:', 'Made a sound:', 'elevenlabs-logo'], make_music: ['Making music:', 'Made music:', 'elevenlabs-logo'], sound_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'Sound'], read_figma: ['Looking at', 'Looked at', 'figma-logo'], figma_to_studio: ['Building the UI from', 'Built the UI from', 'figma-logo'], animate_blender: ['Animating in Blender:', 'Animated in Blender:', 'blender-logo'], animation_to_studio: ['Uploading to Roblox:', 'Brought into Studio:', 'Animation'],
   bake_blender: ['Baking textures for', 'Baked textures for', 'h-paint-brush'], check_blender: ['Checking the mesh in Blender', 'Checked the mesh in Blender', 'h-clipboard-document-check'], export_blender: ['Saving files of', 'Saved files of', 'download'], rig_blender: ['Rigging', 'Rigged', 'Bone'], animate_rig: ['Animating', 'Animated', 'Animation'], animate_fps: ['Animating', 'Animated', 'Animation'], rig_to_studio: ['Bringing into Studio:', 'Brought into Studio:', 'Bone'],
 };
 const painting = b => b.tool === 'run_blender' && /\brs\.(texture|paint)\(/.test(b.code || '') && (/\brs\.(start|box|ball|cyl|lathe|tube|plate|loft|sweep|fuse|scatter|warp|arms|part|copy|row|mirror|cut|rough)\(/.test(b.code) ? 'too' : 'only'); // a build that also puts textures on, or one that only does that
@@ -2016,7 +2016,7 @@ function drawLive(box) {
   const status = live && !asking(r) && !(now?.k === 'think' && now.d == null);
   if (status && !box.live) { box.insertAdjacentHTML('beforeend', `<div class="think" role="status">${TRI}<span class="glow"></span><small aria-hidden="true"></small></div>`); box.live = box.lastElementChild; }
   if (status) {
-    const word = now?.k === 'tool' && working(now) ? hasCode(now) ? [toolWords(now)[0], now.what].filter(Boolean).join(' ') : toolWords(now)[0].replace(/:$/, '') : now?.k === 'say' ? 'Writing' : 'Thinking', [, label, time] = box.live.children;
+    const word = now?.k === 'tool' && working(now) ? hasCode(now) ? [toolWords(now)[0], now.what].filter(Boolean).join(' ') : toolWords(now)[0].replace(/:$/, '') : now?.k === 'say' ? 'Writing' : r.reading ? 'Looking at ' + r.reading : 'Thinking', [, label, time] = box.live.children;
     setText(label, word + '…'); setText(time, took((Date.now() - r.at) / 1000));
   } else { box.live?.remove(); box.live = null; }
   drawTasks(box, r, live);
@@ -2077,27 +2077,83 @@ function paintTool(el, b, i, going) {
 }
 
 /* ---- sending a message to the AI ---- */
-async function pictures(msg) { // small copies of your photos, and four moments of each video
-  const out = [], most = 1536;
-  for (const m of msg.media || []) try {
-    const el = document.createElement(m.video ? 'video' : 'img'), ready = name => new Promise((ok, no) => { el['on' + name] = ok; el.onerror = no; setTimeout(no, 12000); });
-    const shot = (w, h) => { const s = Math.min(1, most / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, w * s); c.height = Math.max(1, h * s); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(el, 0, 0, c.width, c.height); out.push(c.toDataURL('image/jpeg', .85)); };
-    const url = await mediaUrl(m.id), got = ready(m.video ? 'loadeddata' : 'load'); if (m.video) { el.muted = true; el.preload = 'auto'; } el.src = url; await got;
-    if (!m.video) shot(el.naturalWidth, el.naturalHeight);
-    else for (const at of [.05, .35, .65, .95]) { const there = ready('seeked'); el.currentTime = (isFinite(el.duration) ? el.duration : 1) * at; await there; shot(el.videoWidth, el.videoHeight); }
-  } catch { toast(`${m.name} couldn’t be read, so the AI won’t see it.`); }
+async function opened(m) { // a photo or video from this chat, ready to be drawn
+  const url = await mediaUrl(m.id), el = document.createElement(m.video ? 'video' : 'img');
+  if (m.video) { el.muted = true; el.playsInline = true; el.preload = 'auto'; }
+  const got = arrives(el, m.video ? 'loadeddata' : 'load', 20000); el.src = url; await got;
+  if (m.video && !isFinite(el.duration)) { const end = arrives(el, 'seeked'); el.currentTime = 1e7; await end; } // some recordings only know how long they are at the end
+  if (!(m.video ? el.videoWidth : el.naturalWidth || 1)) throw Error('There is no picture in it');
+  return el;
+}
+const arrives = (el, good, ms = 12000) => new Promise((ok, no) => { const end = (f, x) => { clearTimeout(t); el.removeEventListener(good, yes); el.removeEventListener('error', bad); f(x); }, yes = () => end(ok), bad = () => end(no, Error('It can’t be read')), t = setTimeout(bad, ms); el.addEventListener(good, yes); el.addEventListener('error', bad); });
+const shut = el => { if (el?.tagName === 'VIDEO') { el.removeAttribute('src'); el.load(); } };
+const sizeOf = el => el.tagName === 'VIDEO' ? [el.videoWidth, el.videoHeight] : [el.naturalWidth || 1024, el.naturalHeight || 1024], lasts = el => isFinite(el.duration) && el.duration > 0 ? el.duration : 1;
+function drawn(el, most, area) { // area: left, top, right, bottom, each from 0 to 1
+  const [w, h] = sizeOf(el), [l, t, r, b] = area || [0, 0, 1, 1], sw = Math.max(1, (r - l) * w), sh = Math.max(1, (b - t) * h), s = Math.min(area ? 3 : 1, most / Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(el, l * w, t * h, sw, sh, 0, 0, c.width, c.height); return c;
+}
+const stamp = s => `${Math.floor(s / 60)}:${(Math.floor(s % 60 * 100 + 1e-6) / 100).toFixed(2).padStart(5, '0')}`, span = s => s < 60 ? `${+s.toFixed(1)} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+const SHEET = [1536, 1152], EACH = 12, MOST_FRAMES = 36; // the biggest sheet, moments on one sheet, and moments of one video
+async function frameAt(el, at, most, area) { const there = arrives(el, 'seeked'); el.currentTime = Math.max(0, Math.min(at, lasts(el) - Math.min(.04, lasts(el) / 50))); await there; return { at: el.currentTime, pic: drawn(el, most, area) }; }
+function sheets(frames) { // several moments on one picture, in reading order, each with its time. Costs far less than one picture each
+  const out = [], k = Math.ceil(frames.length / EACH), per = Math.ceil(frames.length / k), { width: w, height: h } = frames[0].pic;
+  let best = { s: 0 }; for (let cols = 1; cols <= per; cols++) { const rows = Math.ceil(per / cols), s = Math.min(1, SHEET[0] / cols / w, SHEET[1] / rows / h); if (s > best.s + 1e-6) best = { s, cols }; }
+  const cw = Math.max(1, Math.round(w * best.s)), ch = Math.max(1, Math.round(h * best.s)), font = Math.max(13, Math.round(Math.min(cw, ch) * .07));
+  for (let i = 0; i < frames.length; i += per) {
+    const part = frames.slice(i, i + per), cols = Math.min(best.cols, part.length), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = cols * cw + (cols - 1) * 4; c.height = Math.ceil(part.length / cols) * (ch + 4) - 4; x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.font = `700 ${font}px Arial, sans-serif`; x.textBaseline = 'middle';
+    part.forEach((f, n) => { const l = n % cols * (cw + 4), t = Math.floor(n / cols) * (ch + 4), said = stamp(f.at); x.drawImage(f.pic, l, t, cw, ch); x.fillStyle = '#000c'; x.fillRect(l, t, x.measureText(said).width + font * .8, font * 1.5); x.fillStyle = '#fff'; x.fillText(said, l + font * .4, t + font * .8); });
+    out.push(c.toDataURL('image/jpeg', .82));
+  }
   return out;
 }
+async function wholeFilm(el, off) { // goes through all of it and keeps the moments that tell the most: spread over the whole video, closer together where a lot changes
+  const long = lasts(el), n = Math.min(72, Math.max(8, Math.ceil(long * 4))), all = [], since = Date.now(), small = document.createElement('canvas'); small.width = small.height = 24; const eye = small.getContext('2d', { willReadFrequently: true });
+  const turns = [...Array(n).keys()], order = [...turns.filter(i => i % 2 === 0), ...turns.filter(i => i % 2)]; let missed = 0;
+  for (const i of order) {
+    if (off()) return []; if (i % 2 && Date.now() - since > 12000) break; // a slow one: every other moment is enough
+    try { const f = await frameAt(el, long * i / (n - 1), 640); eye.drawImage(f.pic, 0, 0, 24, 24); f.tiny = eye.getImageData(0, 0, 24, 24).data; all.push(f); } catch (e) { if (++missed > 3) { if (all.length < 4) throw e; break; } }
+  }
+  all.sort((a, b) => a.at - b.at); const moves = all.map((f, i) => { if (!i) return 0; const a = all[i - 1].tiny; let d = 0; for (let p = 0; p < a.length; p++) d += Math.abs(a[p] - f.tiny[p]); return d / a.length / 255; }), sum = moves.reduce((a, b) => a + b, 0), busy = moves.filter(d => d > .004).length;
+  const want = Math.min(all.length, MOST_FRAMES, Math.max(8, busy + 4)), way = []; all.forEach((f, i) => way.push(i ? way[i - 1] + 1 / all.length + (sum > .02 ? 1.5 * moves[i] / sum : 0) : 0)); const picked = new Set([0, all.length - 1]);
+  for (let k = 1; k < want - 1; k++) { const goal = way.at(-1) * k / (want - 1); let best = -1; way.forEach((v, i) => { if (!picked.has(i) && (best < 0 || Math.abs(v - goal) < Math.abs(way[best] - goal))) best = i; }); if (best >= 0) picked.add(best); }
+  return [...picked].sort((a, b) => a - b).map(i => all[i]);
+}
+async function pictures(msg, off = () => false) { // what the AI gets to see with a message: small copies of your photos, and your video moment by moment. seen: what each picture is
+  const out = [], seen = [], films = [];
+  for (const m of msg.media || []) { let el; try {
+    el = await opened(m); const [w, h] = sizeOf(el), from = out.length + 1;
+    if (!m.video) { out.push(drawn(el, 1536).toDataURL('image/jpeg', .85)); seen.push(`Picture ${from}: the image “${m.name}”, ${w} × ${h}.`); continue; }
+    const frames = await wholeFilm(el, off); if (off()) break; out.push(...sheets(frames)); films.push({ name: m.name, moments: frames.length });
+    seen.push(`${out.length > from ? `Pictures ${from} to ${out.length}` : `Picture ${from}`}: the video “${m.name}”, ${span(lasts(el))} long, ${w} × ${h}. You see ${frames.length} moments of it, from the start to the end. Read each sheet from left to right, then the next row. The time is in the corner of each. look_closer shows any part of it frame by frame. Its sound isn’t here.`);
+  } catch { const why = `${m.name} couldn’t be opened, so the AI won’t see it. Try ${m.video ? 'an MP4' : 'a PNG or JPG'}.`; toast(why); seen.push(`The ${m.video ? 'video' : 'image'} “${m.name}” couldn’t be opened on this computer, so you can’t see it. Tell them, and ask for ${m.video ? 'an MP4' : 'a PNG or JPG'}. Don’t guess what is in it.`); } finally { shut(el); } }
+  return { pictures: out, seen, films };
+}
+async function lookCloser(id, run, { ask, args }) { // the AI wants to see something again. The files are only here, so this page does it
+  const send = x => server('ai/look', { run, ask, ...x }).catch(() => {}); let el; if (looked.has(ask)) return; looked.add(ask);
+  try {
+    const c = chats[id], all = [c.first, ...c.sent].flatMap(m => m?.media || []).filter(Boolean).reverse(), word = String(args.file || '').trim().toLowerCase(), timed = args.from != null || args.to != null, named = word && (all.find(m => m.name.toLowerCase() === word) || all.find(m => m.name.toLowerCase().includes(word)));
+    if (!all.length) throw Error('There is no photo or video in this chat.'); if (word && !named) throw Error(`There is no file called “${args.file}” in this chat. There is: ${[...new Set(all.map(m => m.name))].slice(0, 12).join(', ')}.`);
+    const m = named || timed && all.find(m => m.video) || all[0], a = Array.isArray(args.area) && args.area.length === 4 ? args.area.map(v => Math.min(1, Math.max(0, +v || 0))) : null, area = a && a[2] - a[0] > .01 && a[3] - a[1] > .01 ? a : null; if (a && !area) throw Error('area is left, top, right, bottom, each from 0 to 1, like [0, 0.5, 0.5, 1] for the bottom left quarter.');
+    try { el = await opened(m); } catch { throw Error(`“${m.name}” can’t be opened on this computer any more.`); } const [w, h] = sizeOf(el), about = { file: m.name, kind: m.video ? 'video' : 'image', size: `${w} × ${h}`, ...(area && { area }) };
+    if (!m.video) return await send({ about, pictures: [drawn(el, 1536, area).toDataURL('image/jpeg', .9)] });
+    const long = lasts(el), from = Math.max(0, Math.min(long, +args.from || 0)), to = Math.max(from, Math.min(long, args.to == null ? from + 1 : +args.to || 0)), n = Math.min(Math.max(1, Math.min(24, Math.round(+args.frames) || 12)), Math.floor((to - from) * 60 + 1e-6) + 1), frames = [];
+    for (let i = 0; i < n; i++) frames.push(await frameAt(el, n > 1 ? from + (to - from) * i / (n - 1) : from, n === 1 ? 1536 : n <= 4 ? 768 : 640, area));
+    await send({ about: { ...about, long: +long.toFixed(2), from: +from.toFixed(2), to: +to.toFixed(2), frames: n }, pictures: sheets(frames) });
+  } catch (e) { await send({ error: e.message }); } finally { shut(el); }
+}
+const looked = new Set();
 const failed = (r, text, act) => { r.blocks.push({ k: 'fail', text, act }); r.end = Date.now(); };
 const boxOf = (id, m) => id === active && [...$('col').querySelectorAll('.reply')].find(x => x.msg === m);
+const names = m => (m.media || []).map(x => x.name);
 async function startLive(id, msg) {
   const r = msg.reply = { live: true, blocks: [], at: Date.now(), cost: 0, model };
   save(); if (id === active) { addReply(msg); syncInput(); }
   if (r.end) return;
   try {
     const c = chats[id], turns = [];
-    for (const m of [c.first, ...c.sent]) { if (m === msg) break; if (m?.reply?.live) turns.push({ id: m.at, text: m.text, reply: replyText(m) }); } // the samples are left out, nothing in them was really built
-    turns.push({ id: msg.at, text: msg.text, pictures: await pictures(msg) });
+    for (const m of [c.first, ...c.sent]) { if (m === msg) break; if (m?.reply?.live) turns.push({ id: m.at, text: m.text, files: names(m), reply: replyText(m) }); } // the samples are left out, nothing in them was really built
+    if (msg.media) r.reading = msg.media.some(m => m.video) ? 'your video' : 'your pictures'; const got_ = await pictures(msg, () => r.end); delete r.reading;
+    turns.push({ id: msg.at, text: msg.text, files: names(msg), ...got_ });
     if (r.end) return;
     const got = await server('ai/start', { chat: id, model, effort: effortNow(), mode: prefs.mode, turns });
     if (!got.ok) { failed(r, got.error); return finishLive(id, msg); }
@@ -2112,6 +2168,7 @@ function followLive(id, msg) {
     if (r.end || !chats[id]) { line.close(); if (!r.end) server('ai/stop', { run: r.run }).catch(() => {}); return; }
     if (d.all) { const same = d.all.length >= r.blocks.length && r.blocks.every((b, i) => b.k === d.all[i].k); r.blocks = d.all; if (!same && id === active) redrawReply(); }
     if (d.i != null) { const b = r.blocks[d.i] ||= {}; if (d.set) { Object.assign(b, d.set); if (d.set.state && d.set.state !== 'write') { save(); if (id === active) syncInput(); } } if (d.add) b.text += d.add; }
+    for (const x of [d.look, ...(d.looks || [])]) if (x) lookCloser(id, r.run, x);
     if (d.cost != null) r.cost = d.cost;
     if (d.end) { r.end = d.end; r.stopped = d.stopped; finishLive(id, msg); }
   };
@@ -2507,7 +2564,7 @@ const files = () => pending[active || 'none'] ??= [];
 function addFiles(list) {
   const kind = f => f.type.split('/')[0], right = [...list].filter(f => kind(f) in MAX_MB);
   const ok = right.filter(f => f.size <= MAX_MB[kind(f)] * 1024 * 1024), big = right.filter(f => !ok.includes(f));
-  const add = ok.slice(0, Math.max(0, MAX_FILES - files().length));
+  let films = files().filter(m => m.video).length; const fits = ok.filter(f => kind(f) !== 'video' || ++films <= MAX_VIDEOS), add = fits.slice(0, Math.max(0, MAX_FILES - files().length));
   for (const f of add) {
     const m = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), name: f.name, video: f.type.startsWith('video/'), file: f };
     urls[m.id] = URL.createObjectURL(f); files().push(m);
@@ -2518,7 +2575,8 @@ function addFiles(list) {
     const over = big.filter(f => kind(f) === k);
     if (over.length) why.push(`${over.length === 1 ? `“${over[0].name}” is` : `${over.length} ${k}s are`} over the ${MAX_MB[k]} MB ${k} limit.`);
   }
-  const extra = ok.length - add.length;
+  if (fits.length < ok.length) why.push('Only 1 video fits in each message. Send the next one in a new message.');
+  const extra = fits.length - add.length;
   if (extra) why.push(`Limit ${MAX_FILES} files each message, so ${extra} ${extra === 1 ? 'wasn’t' : 'weren’t'} added.`);
   if (why.length) toast(why.join(' '));
   renderFiles(); $('files').scrollLeft = $('files').scrollWidth; $('input').focus();
@@ -2532,7 +2590,7 @@ function renderFiles() {
   const n = files().length;
   $('files').hidden = $('filesTop').hidden = !n;
   document.querySelectorAll('.fcount').forEach(el => { el.textContent = `${n}/${MAX_FILES}`; el.classList.toggle('max', n >= MAX_FILES); });
-  $('umenu').querySelectorAll('button').forEach(b => { b.disabled = n >= MAX_FILES; });
+  $('umenu').querySelectorAll('button').forEach(b => { b.disabled = n >= MAX_FILES || b.dataset.pick === 'video/*' && files().filter(m => m.video).length >= MAX_VIDEOS; });
   $('files').replaceChildren(...files().map(m => tile(m, true)));
   syncInput();
 }
@@ -3324,7 +3382,7 @@ document.addEventListener('click', e => {
   else if (d.mode) { prefs.mode = d.mode; applyPrefs(); setPop(null); $('input').focus(); }
   else if (d.effort) { setEffort(d.effort); renderModel(); save(); setPop(null); $('input').focus(); }
   else if (d.unfile) removeFile(d.unfile);
-  else if (d.pick) { setPop(null); $('pick').accept = d.pick; $('pick').click(); }
+  else if (d.pick) { setPop(null); $('pick').accept = d.pick; $('pick').multiple = d.pick !== 'video/*'; $('pick').click(); }
 });
 $('col').addEventListener('click', e => { // folds one of the task lists
   const top = e.target.closest('[data-tfold]'); if (!top) return; const el = top.closest('.todo'), box = el.closest('.reply');

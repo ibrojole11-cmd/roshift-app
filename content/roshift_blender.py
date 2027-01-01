@@ -981,7 +981,7 @@ def _unwrap(ob, size):  # every face gets its own place on the picture
         with contextlib.suppress(Exception): bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3 / size, **more); break
     bpy.ops.object.mode_set(mode="OBJECT")
 def bake_skin(args):  # the tool bake_blender
-    name = args.get("model") or _now["name"] or next((c.name for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), "")
+    name = _named(args.get("model")) or _now["name"] or next((c.name for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), "")
     if args.get("undo"):
         if not _unbake(name): raise ValueError(f"{name or 'The model'} isn't baked.")
         return {"model": name, "baked": False, **{k: v for k, v in info().items() if k in ("pieces", "triangles", "materials")}}
@@ -1429,7 +1429,13 @@ class Skel:  # bones: name, parent, at (its joint), tip, turn (how it stands in 
     def pack(s): return json.dumps({"kind": s.kind, "points": s.points, "bones": [{**b, "at": np.round(b["at"], 5).tolist(), "tip": np.round(b["tip"], 5).tolist(), "turn": np.round(b["turn"], 6).tolist()} for b in s.bones]})
     @staticmethod
     def load(ob): d = json.loads(ob["roshift_skel"]); return Skel(d["bones"], d["kind"], d["points"])
+def _named(name):  # the model you mean. A wrong name is said, so nothing happens to another model
+    if not name or name in bpy.data.collections: return name
+    there = [c.name for c in bpy.data.collections if c.get("roshift") and c.all_objects and "roshift_source" not in c]; same = next((n for n in there if n.lower() == name.lower()), None)
+    if there and not same: raise ValueError(f"There is no model called {name}. There are: {', '.join(there)}.")
+    return same or name
 def _rigged(name=None, must=True):  # the bones of a model
+    name = _named(name)
     c = bpy.data.collections.get(name or "") or _home_of(); found = next((o for o in (c.all_objects if c else ()) if o.get("roshift_skel")), None) or (None if name else next((o for o in reversed(bpy.data.objects[:]) if o.get("roshift_skel")), None))
     if not found and must: raise ValueError(f"{name or 'That model'} has no bones yet. Use rig_blender first.")
     return found
@@ -1714,7 +1720,7 @@ def _points_of(sk_names, root, part_of=None):  # the named points, and the bone 
         if "roshift_point" in o: r = F3 @ _np(o.matrix_world.to_3x3().normalized()) @ F3.T; b = o.get("roshift_part") or ""; out.append({"name": o["roshift_point"], "bone": b if b in sk_names else root, "at": np.round(F3 @ np.array(o.matrix_world.translation), 4).tolist(), "turn": np.round(r, 5).tolist()})
     return out
 def rig(args):  # the tool rig_blender
-    began = time.time(); name = args.get("model") or _now["name"]; _now["name"] = name; found = [o for o in pieces([name] if name in bpy.data.collections else None) if o.type == "MESH"]; home = _home(); kind_ = args.get("kind") or "auto"; notes, fixed = [], []; given = args.get("bones") or []
+    began = time.time(); name = _named(args.get("model")) or _now["name"]; _now["name"] = name; found = [o for o in pieces([name] if name in bpy.data.collections else None) if o.type == "MESH"]; home = _home(); kind_ = args.get("kind") or "auto"; notes, fixed = [], []; given = args.get("bones") or []
     if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
     for o in found:
         for m in [m for m in o.modifiers if m.type == "ARMATURE"]: o.modifiers.remove(m)
@@ -2605,8 +2611,11 @@ def _hold_on(hand, tree, style, at, turn, long):  # how a hand stands when it ho
 FPS_CLIPS = ("idle", "walk", "sprint", "equip", "unequip", "fire", "reload", "reload_empty", "inspect", "melee", "land")
 def animate_fps(args):  # the tool animate_fps: arms and weapon together, seen through the eyes
     from mathutils.bvhtree import BVHTree
-    began = time.time(); gun_, arm_ = _rigged(args["weapon"]), _rigged(args.get("arms") or "Arms"); gun, sk = Skel.load(gun_), Skel.load(arm_); gun_name, arms_name = args["weapon"], args.get("arms") or "Arms"; notes = []
-    if gun_ is arm_: raise ValueError("There are no arms yet, only the weapon. Make them in run_blender with rs.start('Arms') and rs.arms(), then rig_blender {model: 'Arms'}.")
+    began = time.time(); none = ValueError("There are no arms yet, only the weapon. Make them in run_blender with rs.start('Arms') and rs.arms(), then rig_blender {model: 'Arms'}.")
+    gun_name = _named(args["weapon"]); gun_ = _rigged(gun_name)
+    if not args.get("arms") and "Arms" not in bpy.data.collections: raise none
+    arms_name = _named(args.get("arms")) or "Arms"; arm_ = _rigged(arms_name); gun, sk = Skel.load(gun_), Skel.load(arm_); notes = []
+    if gun_ is arm_: raise none
     if sk.kind != "first-person arms": raise ValueError("Those arms have no hands this tool knows. Make them with rs.arms() and rig_blender.")
     meshes = [o for o in bpy.data.collections[gun_name].all_objects if o.type == "MESH" and "roshift_source" not in o.users_collection[0]]; V, T, off = [], [], 0
     for o in meshes:
