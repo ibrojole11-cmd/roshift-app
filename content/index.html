@@ -2806,7 +2806,7 @@ function openPay(url, home, what) { // the window shows Stripe's real page under
   payAt = { url, home, what }; $('payHost').textContent = 'Secure payment'; $('payT').classList.remove('open'); $('payBody').innerHTML = '<span class="spin"></span><p>Opening Stripe’s secure page…</p>'; if (!$('payin').open) $('payin').showModal(); window.desktop.pay.open(url, home, payTop());
 }
 function shutPay() { window.desktop.pay.close(); payAt = null; $('payin').close(); }
-function leavePay() { const buying = payAt?.what === 'buy'; shutPay(); payLook(2500, 6e4); if (buying) toast('Closed. If you didn’t finish, nothing was charged.'); } // still looks for a minute, in case it was just paid
+function leavePay() { const buying = payAt?.what === 'buy'; shutPay(); if (payTold) { toast(payTold); payTold = ''; return; } payLook(2500, 6e4); if (buying) toast('Closed. If you didn’t finish, nothing was charged.'); } // still looks for a minute, in case it was just paid
 function payElsewhere() { const x = payAt; if (!x) return; shutPay(); window.desktop.open(x.url); toast(x.what === 'buy' ? PAY_THERE : 'Opened in your browser.'); }
 $('payX').onclick = leavePay; $('payOut').onclick = payElsewhere; $('payin').oncancel = e => { e.preventDefault(); leavePay(); };
 $('payBody').onclick = e => { if (e.target.closest('[data-again]')) openPay(payAt.url, payAt.home, payAt.what); else if (e.target.closest('[data-there]')) payElsewhere(); };
@@ -3301,7 +3301,7 @@ function welcome() { // the tick, then the app
   showCard(`<div class="gin auth"><span class="okring" aria-hidden="true">${face()}<i>${icon('check')}</i></span><h1 id="gateT">You’re in, ${esc(nameNow().split(' ')[0])}</h1><p role="status">${account.known ? `${myPlan() ? planName() + ' plan' : 'No plan yet'}` : esc(account.email)}</p></div>`); $('gcard').focus();
   wait(1500, () => { if (session.plugin) enterApp(); else showPlugin(); });
 }
-let payTimer, payHad; function watchPayment() { // looks for the change while you are on Stripe's page
+let payTimer, payHad, payTold = ''; function watchPayment() { payTold = ''; // looks for the change while you are on Stripe's page
   payHad = { plan: [account.plan, account.paid, account.cancels, account.renews].join(), money: account.bought.total }; payLook(4000, 9e5);
 }
 function payLook(every, long) {
@@ -3309,11 +3309,11 @@ function payLook(every, long) {
   payTimer = setInterval(async () => {
     if (Date.now() > end || !session.in) return clearInterval(payTimer); if (busy) return; busy = true; const mine = payTimer, x = await askAccount(); busy = false; if (!x?.known || !payHad || mine !== payTimer) return;
     const more = account.bought.total - payHad.money, moved = [account.plan, account.paid, account.cancels, account.renews].join() !== payHad.plan; if (more <= 0 && !moved) return;
-    clearInterval(payTimer); payHad = null; askUsage(true); toast(more > 0 ? `${money(more)} of extra usage added.` : !account.paid ? 'Your plan was changed.' : account.cancels ? `${planName()} ends ${day(new Date(account.renews))}.` : `You’re on ${planName()}. Have fun building.`);
+    clearInterval(payTimer); payHad = null; askUsage(true); const told = more > 0 ? `${money(more)} of extra usage added.` : !account.paid ? 'Your plan was changed.' : account.cancels ? `${planName()} ends ${day(new Date(account.renews))}.` : `You’re on ${planName()}. Have fun building.`; if (payAt) payTold = told; toast(told); // Stripe's page closes in a moment and takes the message with it, so it is said again then
   }, every);
 }
 let backAt = 0; function backFromPaying(p, first) { // you came back here from Stripe
-  if (!p || p.at === backAt) return; backAt = p.at; if (first) return;
+  if (!p || p.at === backAt) return; backAt = p.at; if (first) return; if (payTold) { toast(payTold); payTold = ''; return; }
   if (p.what === 'no') { clearInterval(payTimer); payHad = null; return toast('Nothing was charged.'); }
   if (!payHad) return void askAccount(); if (p.what !== 'back') toast('Payment received. Updating your account…'); payLook(1500, 6e4);
 }
