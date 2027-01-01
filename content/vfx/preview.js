@@ -4,11 +4,13 @@ const seq = (v, t) => Array.isArray(v) && Array.isArray(v[0]) ? at(v, t) : Array
 
 const SHEET = { v: [[-.5, .05, .5], [.5, .05, .5], [.5, .05, -.5], [-.5, .05, -.5]], f: [[1, 2, 3], [1, 3, 4]], uv: [[0, 1], [1, 1], [1, 0], [0, 0]], fuv: [[1, 2, 3], [1, 3, 4]] };
 
+/* something that flies is seen from the side, so its whole way fits and the hit is big enough */
+function side(to, look, reach, tall) { const l = Math.hypot(to[0], to[2]) || 1, out = [-to[2] / l, to[0] / l], far = (reach + 6) * 1.75 * tall; return add(look, [out[0] * far - to[0] / l * far * .3, far * .3 + 2, out[1] * far - to[2] / l * far * .3]); }
 function scene(plan, pictures, shapes, { width = 480, height = 320, zoom = 1 } = {}) {
   const byName = Object.fromEntries(plan.items.map(i => [i.name, i])), born = plan.items.map(i => i.class === 'ParticleEmitter' ? particles(plan, i, byName) : null), W = width, H = height;
   /* how far away to stand: the whole effect has to fit */
   let reach = 6, top = 4; for (const i of plan.items) { const s = i.class === 'Decal' ? [i.size[0], 0, i.size[1]] : i.size || [0, 0, 0], m = Math.hypot(i.at[0], i.at[2]), a = i.to || i.at; if (i.class === 'PointLight' || i.class === 'Highlight' || i.on) continue; reach = Math.max(reach, Math.min(m + Math.max(s[0], s[2]) / 2, 40), Math.min(Math.hypot(a[0], a[2]), 40)); top = Math.max(top, Math.min(20, Math.max(i.at[1] + (s[1] || 0) / 2, a[1]))); } for (const b of born) if (b) { const far = b.slice(0, 200).map(p => { const q = p.where(p.life * .5); return [Math.hypot(q[0], q[2]), q[1]]; }); if (far.length) { far.sort((a, b) => a[0] - b[0]); reach = Math.max(reach, Math.min(32, far[Math.floor(far.length * .7)][0])); } }
-  if (plan.travel) reach = Math.max(reach, Math.hypot(...plan.travel.to) / 2 + 5); const mid = plan.travel ? times(plan.travel.to, .5) : [0, 0, 0], R = Math.max(reach * 1.1, top * .8) / zoom, look = add(mid, [0, top * .3, 0]), eye = add(look, [R * .45, R * .55 + 1, R * 1.6]), F = unit(sub(look, eye)), X = unit(cross(F, [0, 1, 0])), Y = cross(X, F), f = H * 1.05;
+  if (plan.travel) reach = Math.max(reach, Math.hypot(...plan.travel.to) / 2 + 5); const mid = plan.travel ? times(plan.travel.to, .5) : [0, 0, 0], R = Math.max(reach * 1.1, top * .8) / zoom, look = add(mid, [0, top * .3, 0]), eye = plan.travel ? side(plan.travel.to, look, reach, H / W) : add(look, [R * .45, R * .55 + 1, R * 1.6]), F = unit(sub(look, eye)), X = unit(cross(F, [0, 1, 0])), Y = cross(X, F), f = H * 1.05;
   const view = p => { const d = sub(p, eye); return [dot(d, X), dot(d, Y), dot(d, F)]; };
   const buf = new Float32Array(W * H * 3), deep = new Float32Array(W * H);
   function tri(a, b, c, pic, look) { // corners { p: in front of the camera, u, v }. look: color, alpha, add (0 to 1), write
