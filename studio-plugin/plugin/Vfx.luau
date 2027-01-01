@@ -505,17 +505,6 @@ function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
 			elseif not over then
 				table.insert(notes, "Roblox is still loading the new pictures. They show up by themselves")
 			end
-			if n == 0 and over then -- Studio only knows after loading if a moving picture fits
-				for name, inst in find(made) do
-					local any = inst :: any
-					local ok, why = pcall(function()
-						return any.FlipbookLayout ~= Enum.ParticleFlipbookLayout.None and any.FlipbookIncompatible
-					end)
-					if ok and type(why) == "string" and why ~= "" then
-						table.insert(notes, `Studio says about {name}: {why}`)
-					end
-				end
-			end
 		end
 		if #broken > 0 then
 			error(`Studio found something wrong, so nothing was changed: {table.concat(broken, ". ", 1, math.min(6, #broken))}`, 0)
