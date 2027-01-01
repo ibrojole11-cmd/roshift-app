@@ -570,6 +570,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 .usage{padding:16px 20px 21px}.usage header{font-size:14px}.usage header button{height:30px;padding:0 10px;margin-right:-10px;border-radius:10px;font-weight:600}.usage header button:hover{background:#ffffff17}.usage .lim div:first-child{font-size:14.5px;font-weight:560}.usage .lim .r{font-size:13px;font-weight:450}.usage .lim .r b{font-weight:600}.usage .meter{height:8px;border-radius:5px;background:#ffffff1c}.usage .meter i{border-radius:5px;background:var(--silver)}.usage .mid .meter i{background:#f5c542}.usage .high .meter i{background:#ff5d5d}
 .amenu{padding:8px}.amenu p{padding:7px 12px 8px;font-size:13.5px;color:var(--muted)}.amenu button{height:40px;padding:0 12px;border-radius:14px;font-size:15px;font-weight:560}.amenu button:is(:hover,:focus-visible){background:#ffffff17}.amenu small{font-size:13px;font-weight:450;color:var(--muted)}.amenu hr{border-color:#ffffff1c}.amenu .back{font-size:14px;color:var(--muted)}
 .toast{border:0;border-radius:16px;min-height:46px;padding:8px 8px 8px 18px;background:#22242a;box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff14,0 20px 50px -8px #000;font-size:14.5px;font-weight:520;line-height:1.35}
+@media (min-width:821px){.pop.usage{left:calc(var(--side-w) + 12px);bottom:14px}} /* beside the sidebar, not on top of it */
 @media (max-width:900px){.plans,.topc{grid-template-columns:minmax(0,1fr)}.topc{gap:24px}.plan{padding:26px 24px 28px}}
 @media (max-width:640px){
   #settings{width:calc(100vw - 16px);height:calc(100dvh - 20px);border-radius:26px}
@@ -719,7 +720,6 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 <symbol id="studio-logo" viewBox="0 0 24 24"><g fill="#00a2ff"><path d="M 13.936 15.356 L 1.826 12.112 L 0 18.93 L 18.928 24 L 21.608 14.01 L 14.79 12.18 L 13.936 15.356 Z M 5.072 0 L 2.394 9.992 L 9.21 11.822 L 10.064 8.644 L 22.174 11.89 L 24 5.072 L 5.072 0 Z"/></g></symbol>
 <symbol id="elevenlabs-logo" viewBox="0 0 24 24"><g fill="#fff"><path d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z"/></g></symbol>
 <symbol id="figma-logo" viewBox="0 0 24 24"><path d="M4 20a4 4 0 014-4h4v4a4 4 0 01-8 0z" fill="#24CB71"></path><path d="M12 0v8h4a4 4 0 000-8h-4z" fill="#FF7237"></path><path d="M15.967 16a4 4 0 100-8 4 4 0 000 8z" fill="#00B6FF"></path><path d="M4 4a4 4 0 004 4h4V0H8a4 4 0 00-4 4z" fill="#FF3737"></path><path d="M4 12a4 4 0 004 4h4V8H8a4 4 0 00-4 4z" fill="#874FFF"></path></symbol>
-<symbol id="gmail-logo" viewBox="52 42 88 66"><path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.320 2.690 6 6 6"/><path fill="#34a853" d="M120 108h14c3.320 0 6-2.690 6-6V59l-20 15"/><path fill="#fbbc04" d="M120 48v26l20-15v-8c0-7.420-8.470-11.650-14.400-7.200"/><path fill="#ea4335" d="M72 74V48l24 18 24-18v26L96 92"/><path fill="#c5221f" d="M52 51v8l20 15V48l-5.600-4.200c-5.940-4.450-14.400-.220-14.400 7.200"/></symbol>
 <symbol id="gear" viewBox="0 0 24 24"><path d="M9.95 4.58L10.73 1.48L13.27 1.48L14.05 4.58L15.80 5.30L18.54 3.66L20.34 5.46L18.70 8.20L19.42 9.95L22.52 10.73L22.52 13.27L19.42 14.05L18.70 15.80L20.34 18.54L18.54 20.34L15.80 18.70L14.05 19.42L13.27 22.52L10.73 22.52L9.95 19.42L8.20 18.70L5.46 20.34L3.66 18.54L5.30 15.80L4.58 14.05L1.48 13.27L1.48 10.73L4.58 9.95L5.30 8.20L3.66 5.46L5.46 3.66L8.20 5.30Z"/><circle cx="12" cy="12" r="3"/></symbol>
 
 <symbol id="google-logo" viewBox="0 0 24 24"><g stroke="none"><path d="M23 12.245c0-.905-.075-1.565-.236-2.25h-10.54v4.083h6.186c-.124 1.014-.797 2.542-2.294 3.569l-.021.136 3.332 2.53.23.022C21.779 18.417 23 15.593 23 12.245z" fill="#4285F4"></path><path d="M12.225 23c3.03 0 5.574-.978 7.433-2.665l-3.542-2.688c-.948.648-2.22 1.1-3.891 1.1a6.745 6.745 0 01-6.386-4.572l-.132.011-3.465 2.628-.045.124C4.043 20.531 7.835 23 12.225 23z" fill="#34A853"></path><path d="M5.84 14.175A6.65 6.65 0 015.463 12c0-.758.138-1.491.361-2.175l-.006-.147-3.508-2.67-.115.054A10.831 10.831 0 001 12c0 1.772.436 3.447 1.197 4.938l3.642-2.763z" fill="#FBBC05"></path><path d="M12.225 5.253c2.108 0 3.529.892 4.34 1.638l3.167-3.031C17.787 2.088 15.255 1 12.225 1 7.834 1 4.043 3.469 2.197 7.062l3.63 2.763a6.77 6.77 0 016.398-4.572z" fill="#EB4335"></path></g></symbol>
@@ -954,7 +954,7 @@ end)`;
 const prefs = {
   mode: 'approve', enter: true, sky: true, size: 'Default', width: 'Normal', calm: false, code: 'Roblox Studio',
   codeSize: 'Default', wrap: false, start: 'Last chat', play: true, confirmDelete: true, spell: true,
-  nGmail: false, nMessage: true, nReply: true, nApprove: true, nLimit: true,
+  nMessage: true, nReply: true, nApprove: true, nLimit: true,
 };
 const defaults = { ...prefs, model: 'claude-opus-5-6', effort: 'High' }; // what "Reset settings" goes back to
 /* weekly roll */
@@ -3088,7 +3088,7 @@ const sections = [
     field('Display name', 'Shown in your sidebar', `<input type="text" id="setName" aria-label="Display name" maxlength="24" autocomplete="off" value="${esc(nameNow())}">`) +
     field('Email', '', `<span class="val">${esc(account.email)}</span>`) +
     field('Your plan', `${planName()} · ${planLine()}`, '<button class="btn" data-section="billing">Manage plan</button>') +
-    field('Log out', 'Your chats stay in this browser', '<button class="btn line" data-act="logout">Log out</button>') },
+    field('Log out', window.desktop ? 'Your chats stay on this computer' : 'Your chats stay in this browser', '<button class="btn line" data-act="logout">Log out</button>') },
   { id: 'billing', name: 'Billing', icon: 'credit-card', html: () => `<h3>Billing</h3>${planCard()}${topCards()}${planRows()}` +
     `<h3>Payment</h3><div class="card"><div class="pay" data-label="Payment method"><span class="logo2">${icon('credit-card')}</span><span class="lead2">Card and receipts<span hidden>Payment method Invoices</span><small>${account.paid || account.bought.total ? `Kept safe by Stripe${window.desktop?.pay ? '' : '. Opens in your browser'}` : 'Show up here after your first payment'}</small></span>${account.paid || account.bought.total ? '<button type="button" class="btn" data-billing>Open</button>' : ''}</div></div>` },
   { id: 'usage', name: 'Usage', icon: 'gauge', html: () => `<h3>Usage</h3>${bigLimits()}${monthCard()}<div class="two2">
@@ -3113,7 +3113,7 @@ const sections = [
     segment('codeSize', 'Code size', 'For code in your chats', ['Small', 'Default', 'Large']) + toggle('wrap', 'Wrap long lines', 'So you don’t have to scroll sideways') },
   { id: 'notifications', name: 'Notifications', icon: 'bell', html: () => {
     const way = (key, logo, label, about) => `<label class="set" data-label="${label}"><span class="logo2">${logo}</span><span class="lead2">${label}<small>${about}</small></span><input type="checkbox" role="switch" data-pref="${key}" ${prefs[key] ? 'checked' : ''}></label>`;
-    return '<h3>How to notify you</h3>' + way('nGmail', icon('gmail-logo', 'f'), 'Gmail', esc(account.email)) + way('nMessage', icon('message-square'), 'Messages', 'Pop up on your screen, even outside Roshift') +
+    return '<h3>How to notify you</h3>' + way('nMessage', icon('message-square'), 'Messages', 'Pop up on your screen, even outside Roshift') +
       '<h3>Notify me when</h3>' + toggle('nReply', 'Roshift finishes building', 'Your generation is done') + toggle('nApprove', 'Something needs my approval', 'Roshift is waiting for you') + toggle('nLimit', 'I’m close to my usage limit', 'Before you run out') +
       '<h3>Try it</h3>' + field('Send a test', 'See what a notification looks like', '<button class="btn" data-testnote>Send test</button>'); } },
   { id: 'connectors', name: 'Connectors', icon: 'plug', gap: true, html: () => {
@@ -3176,7 +3176,7 @@ function renderSettingsNav() {
   });
   $('slist').innerHTML = hits.map(h => h.label ? `<button type="button" class="res" data-section="${h.s.id}" data-find="${esc(h.label)}">${esc(h.label)}<small>${h.s.name}</small></button>` : `<button type="button" data-section="${h.s.id}">${icon(h.s.icon)}${h.s.name}</button>`).join('') || '<p>No settings found</p>';
 }
-/* Call one of these from your backend code: notify('nReply'), notify('nApprove') or notify('nLimit'). */
+/* notify('nReply'), notify('nApprove') or notify('nLimit') */
 const news = {
   nReply: ['Roshift finished building', 'Your game is ready to playtest.'],
   nApprove: ['Roshift needs your approval', 'Open the chat to continue.'],
@@ -3195,8 +3195,7 @@ async function notify(kind, test) {
       if (test) said.push('This browser doesn’t allow messages outside Roshift, so they show here.');
     }
   }
-  if (prefs.nGmail && test) said.push('Gmail isn’t connected yet, so no email was sent.'); // send the email from your backend
-  if (test && !prefs.nMessage && !prefs.nGmail) said.push('Turn on Gmail or Messages first.');
+  if (test && !prefs.nMessage) said.push('Turn on Messages first.');
   if (said.length) toast(said.join(' '));
 }
 function showNotice(title, text) {
