@@ -49,7 +49,7 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 4), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 5), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
@@ -169,12 +169,14 @@ const own = {
   async look_blender(args) { const { png, ...r } = await BLENDER.use('look', args, 120); return { ...r, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; },
   async animate_blender(args) {
     let r; try { r = await BLENDER.use('animate', args, 290); } catch (e) { throw /^KeyError: 'animate'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+    if (args.rig === 'R6' && r.rig !== 'R6') throw Error(OLD_BLENDER);
     const { film, sheet, ...more } = r, png = pictures.movie(film.map(f => ({ at: f.at, png: Buffer.from(f.png, 'base64') }))).png;
     return { ...more, picture: 'Nine moments, left to right and top to bottom, at the seconds in moments. Each one from the front corner and from the right side.', media: [keep(png, { type: 'animation' })], [FRAMES]: [Buffer.from(sheet, 'base64')] };
   },
   async animation_to_studio({ name, publish = true, play = true }) {
     if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 3)) throw Error(REOPEN);
     let r; try { r = await BLENDER.use('bake', { name }, 90); } catch (e) { throw /^KeyError: 'bake'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+    if (r.rig === 'R6' && !newPlugin(peer('Edit'), 5)) throw Error(REOPEN);
     const { changed_by_hand, seconds, keyframes, body, ...clip } = r, made = await ask('Edit', 'generate_animation', { ...clip, keyframes, only: body === 'upper', publish, play, replace: true }, 180);
     return { ...made, ...(changed_by_hand && { note: 'With the changes the person made by hand in Blender.' }) };
   },
@@ -263,6 +265,7 @@ async function run(name, args = {}) { // runs one tool, whoever asks for it
   if (own[name]) return own[name](args);
   const { data_model, ...rest } = args, dm = t.dm === 'client' ? 'Client' : t.dm === 'view' ? peer('Client') ? 'Client' : 'Edit' : t.dm === 'any' ? data_model || 'Edit' : 'Edit';
   const seconds = name === 'execute_luau' ? Math.min(args.timeout || 30, 300) + 10 : name === 'screen_record' ? 120 : t.dm === 'client' ? 150 : SLOW[name];
+  if (args?.rig === 'R6' && /^generate_/.test(name) && peer('Edit') && !newPlugin(peer('Edit'), 5)) throw Error(REOPEN);
   if (name === 'check_model' && peer('Edit') && !newPlugin(peer('Edit'))) throw Error(REOPEN);
   const r = await ask(dm, name, rest, seconds);
   if (name === 'screen_capture') return { width: r.width, height: r.height, data_model: r.data_model, media: [keep(Buffer.from(r.png, 'base64'), { type: 'screenshot' })] };

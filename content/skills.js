@@ -890,7 +890,7 @@ Build the body in Blender (skill blender) with each wheel as an rs.part, or from
 8. Flip it back when it lies on its side for 3 seconds. Take it away when the owner leaves.
 Test it: sit in it, drive 5 seconds, turn both ways, brake, go up a ramp, read the Output.`,
 
-  animation: String.raw`# R15 animations that feel alive
+  animation: String.raw`# Animations that feel alive, R15 and R6
 
 Work like an animator: connect_blender, then animate_blender. Look at the nine moments, read the notes, change the weakest pose with update, look again. Two or three rounds is normal. Never stop while there is a note about a dead, frozen or stiff body. Then animation_to_studio uploads it, puts it into Studio and plays it there.
 
@@ -907,6 +907,13 @@ Angles are degrees on each joint, [x, y, z]. All zeros is standing with the arms
 - Feet on the ground: always reach, never angles. [x, 0, z] is the middle of the sole. Six numbers also tip it: -30 lifts the heel and it stays on its toe, 15 lifts the toe and it stays on the heel. The same reach in two keyframes means the foot stands still.
 - Standing straight, the legs are completely stretched. Lower the LowerTorso before a step: 0.1 for feet 0.6 studs away, 0.2 for 0.8, 0.3 for 1.0, 0.5 for 1.25, 0.7 for 1.4.
 - A foot in the air is 0.2 to 0.5 studs high at its lowest point. Behind the body it hangs with the toes down, -60 to -85.
+
+## R6
+Look first which body it is for: Humanoid.RigType of the NPC or the character. If nothing tells you, ask. An R15 animation does nothing on R6, and the other way round. Send rig R6 and everything here stays the same: same numbers, same recipes, reach too. The tool puts it on the six blocks by itself: feet that stand keep standing, and legs slide up into the body when it goes down. The notes and pictures then show the real R6 body.
+- You may also write Torso, Head, Left Arm, Right Arm, Left Leg and Right Leg. Torso is hips and chest in one.
+- No elbows, knees or waist, so the outline has to tell it: lean and turn the whole body 1.3 times further, swing arms and legs wider, keep the arms clear of the chest (z 10 to 20).
+- Don't sink more than 0.8 studs. For a low pose put the feet 1 to 1.4 studs apart instead.
+- Guns, on both bodies: an arm straight out in front (x 90) aims forward.
 
 ## Eight things that make it alive
 1. Strong poses. 3 to 6 poses tell the story, pushed further than feels normal: a curve through the spine, hips and chest turned against each other. Someone must know what it is from one still picture.

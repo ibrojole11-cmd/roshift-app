@@ -821,7 +821,7 @@ def send(args):
     if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials or parts.")
     return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "lights": [{**x, "name": re.sub(r"\.\d+$", "", o.name), "part": o.get("roshift_part", ""), "position": np.round((FLIP @ np.array(o.matrix_world.translation) - base) * k, 3).tolist(), "range": min(60, x["range"] * k)} for o, x in _lights(args.get("objects"))], "zero": np.round(-base * k, 3).tolist(), "notes": notes}
 
-# ---------------------------------------------------------------- animation. A Roblox R15 character in a scene of its own. Every bone points up, so its angles are exactly the angles Roblox uses
+# ---------------------------------------------------------------- animation. A Roblox character, R15 or R6, in a scene of its own. Every bone points up, so its angles are exactly the angles Roblox uses
 ANIM = "Roshift Animation"
 # part: what it hangs on, where the joint is on that one, where the joint is on itself (studs, Roblox directions: x right, y up, -z forward), its size
 R15 = {
@@ -829,17 +829,22 @@ R15 = {
     **{s + n: v for s, k in (("Left", -1), ("Right", 1)) for n, v in {
         "UpperArm": ("UpperTorso", (k, .563, 0), (-k * .5, .394, 0), (1, 1.169, 1)), "LowerArm": (s + "UpperArm", (0, -.334, 0), (0, .259, 0), (1, 1.052, 1)), "Hand": (s + "LowerArm", (0, -.501, 0), (0, .125, 0), (1, .3, 1)),
         "UpperLeg": ("LowerTorso", (k * .5, -.2, 0), (0, .421, 0), (1, 1.217, 1)), "LowerLeg": (s + "UpperLeg", (0, -.401, 0), (0, .379, 0), (1, 1.193, 1)), "Foot": (s + "LowerLeg", (0, -.547, 0), (0, .102, 0), (1, .3, 1))}.items()}}
+R6 = {"Torso": ("", (0, 3, 0), (0, 0, 0), (2, 2, 1)), "Head": ("Torso", (0, 1, 0), (0, -.5, 0), (1.2, 1.2, 1.2)), **{s + n: v for s, k in (("Left", -1), ("Right", 1)) for n, v in {" Arm": ("Torso", (k, .5, 0), (-k * .5, .5, 0), (1, 2, 1)), " Leg": ("Torso", (k, -1, 0), (k * .5, 1, 0), (1, 2, 1))}.items()}}
+RIGS = {"R15": R15, "R6": R6}
+AS15 = {"Torso": "LowerTorso", "Left Arm": "LeftUpperArm", "Right Arm": "RightUpperArm", "Left Leg": "LeftUpperLeg", "Right Leg": "RightUpperLeg"}  # an R6 move is worked out on the R15 body, so it gets the same weight and life, and is then put on the six blocks
+END15 = {"Left Arm": "LeftHand", "Right Arm": "RightHand", "Left Leg": "LeftFoot", "Right Leg": "RightFoot"}
 LAG = {"UpperTorso": .02, "Head": .035, "UpperArm": .035, "LowerArm": .06, "Hand": .085}  # seconds each part comes after the hips when follow_through is 1
 EASE = {"smooth": ("BEZIER", "AUTO"), "linear": ("LINEAR", "AUTO"), "hold": ("CONSTANT", "AUTO"), "speed_up": ("CUBIC", "EASE_IN"), "slow_down": ("CUBIC", "EASE_OUT"), "overshoot": ("BACK", "EASE_OUT"), "bounce": ("BOUNCE", "EASE_OUT"), "elastic": ("ELASTIC", "EASE_OUT")}
 HELD = {"sword": [((.16, .16, .9), (0, 0, 0), "#5a3b26"), ((.75, .16, .14), (0, 0, -.48), "#c9a24a"), ((.34, .08, 3.4), (0, 0, -2.2), "#d5dbe6")], "pistol": [((.2, .6, .3), (0, 0, 0), "#2a2c33"), ((.24, .3, 1.2), (0, .38, -.4), "#4a4e59")], "rifle": [((.2, .6, .3), (0, 0, 0), "#2a2c33"), ((.3, .4, 3), (0, .35, -.7), "#4a4e59"), ((.2, .6, .3), (0, 0, -1.0), "#2a2c33"), ((.26, .5, .9), (0, .2, 1.0), "#6b4a30")], "staff": [((.18, .18, 6), (0, 0, 0), "#7a4a2b"), ((.5, .5, .5), (0, 0, -3), "#7fd0ff")]}
+for g in ("pistol", "rifle"): HELD[g] = [((x, z, y), (a, c, -b), m) for (x, y, z), (a, b, c), m in HELD[g]]  # as Roblox holds a tool: an arm straight out in front aims forward
 LIMBS = {s + e: (s + a, s + b, s + e) for s in ("Left", "Right") for a, b, e in (("UpperArm", "LowerArm", "Hand"), ("UpperLeg", "LowerLeg", "Foot"))}
 OVER = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox directions -> Blender directions, and back
 kind = lambda part: part.replace("Left", "").replace("Right", "")
 
 def _turn(a): return Matrix.Rotation(a[0], 3, "X") @ Matrix.Rotation(a[1], 3, "Y") @ Matrix.Rotation(a[2], 3, "Z")  # the same as CFrame.Angles
-def _pose(vals):  # where every part is, from its angles. part -> (direction, middle)
+def _pose(vals, body=R15):  # where every part is, from its angles. part -> (direction, middle)
     out = {}
-    for p, (up, on, own, _) in R15.items():
+    for p, (up, on, own, _) in body.items():
         r, at = out[up] if up else (Matrix.Identity(3), Vector((0, 0, 0))); v = vals.get(p) or (0,) * 6; r2 = r @ _turn(v[:3]); out[p] = (r2, at + r @ (Vector(on) + Vector(v[3:])) - r2 @ Vector(own))
     return out
 def _curves(action, ob):  # where the curves of an action are. Blender 4.4 and newer keep them one step deeper
@@ -852,68 +857,83 @@ def _curve(where, path, i, points, loop):  # points: (frame, value, ease)
     if loop: m = c.modifiers.new("CYCLES"); m.mode_before = m.mode_after = "REPEAT"  # so it also flows from the end into the start
     for k, p in zip(c.keyframe_points, points): k.interpolation, k.easing = EASE[p[2]]; k.handle_left_type = k.handle_right_type = "AUTO_CLAMPED"
     c.update(); return c
-def _rig():  # the character, made once
-    ob = next((o for o in bpy.data.objects if o.get("roshift_rig")), None); scene = bpy.data.scenes.get(ANIM)
+def _piece(ob, home, rest, name, part, size, at, mat, round_=.09):  # one piece that follows one bone
+    def fill(bm):
+        bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Diagonal((*size, 1)))
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(round_, min(size) * .49), segments=4, affect="EDGES", profile=.5)
+        bm.transform(OVER.to_4x4()); bm.transform(Matrix.Translation(OVER @ (rest[part][1] + Vector(at)))); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = _bm(name, fill); me.materials.append(_paint("Roshift " + mat, PAINT.get(mat, mat))); me.polygons.foreach_set("use_smooth", [True] * len(me.polygons)); o = bpy.data.objects.new(name, me); home.objects.link(o)
+    o.vertex_groups.new(name=part).add(list(range(len(me.vertices))), 1, "REPLACE"); m = o.modifiers.new("Armature", "ARMATURE"); m.object = ob; o.hide_select = True; return o
+PAINT = {"Skin": "#f0c39a", "Shirt": "#3f7df0", "Sleeve": "#2f63c9", "Trousers": "#454c5e", "Shoes": "#f4f5f7", "Face": "#23252b"}
+def _rig(kind_="R15"):  # the character, made once
+    ob = next((o for o in bpy.data.objects if o.get("roshift_rig") and o.get("roshift_kind", "R15") == kind_), None); scene = bpy.data.scenes.get(ANIM); body = RIGS[kind_]
     if ob and scene and ob.name in scene.objects: return ob, scene
-    scene = scene or bpy.data.scenes.new(ANIM); home = bpy.data.collections.new("Roshift Character"); home["roshift_anim"] = True; scene.collection.children.link(home)
-    arm = bpy.data.armatures.new("R15"); ob = bpy.data.objects.new("R15", arm); ob["roshift_rig"] = True; home.objects.link(ob); arm.display_type = "STICK"; ob.show_in_front = True; rest = _pose({})
+    if kind_ != "R15": scene = _rig()[1]  # the floor and the cameras are made with the first one
+    scene = scene or bpy.data.scenes.new(ANIM); home = bpy.data.collections.new("Roshift Character" if kind_ == "R15" else "Roshift " + kind_); home["roshift_anim"] = True; scene.collection.children.link(home)
+    arm = bpy.data.armatures.new(kind_); ob = bpy.data.objects.new(kind_, arm); ob["roshift_rig"] = True; ob["roshift_kind"] = kind_; home.objects.link(ob); arm.display_type = "STICK"; ob.show_in_front = True; rest = _pose({}, body)
     old = [(w, w.scene) for w in bpy.context.window_manager.windows]; layer = scene.view_layers[0]
     for w, _ in old: w.scene = scene
     with bpy.context.temp_override(scene=scene, view_layer=layer, object=ob, active_object=ob, selected_objects=[ob]):
         layer.objects.active = ob; bpy.ops.object.mode_set(mode="EDIT")
-        for p, (up, _, own, size) in R15.items():
+        for p, (up, _, own, size) in body.items():
             b = arm.edit_bones.new(p); at = OVER @ (rest[p][1] + Vector(own)); b.head, b.tail = at, at + Vector((0, 0, .35)); b.align_roll(Vector((0, 1, 0))); b.parent = arm.edit_bones[up] if up else None; b.use_connect = False; b.inherit_scale = "NONE"
         bpy.ops.object.mode_set(mode="OBJECT")
     for b in ob.pose.bones: b.rotation_mode = "ZYX"
-    mats = {n: _paint("Roshift " + n, c) for n, c in (("Skin", "#f0c39a"), ("Shirt", "#3f7df0"), ("Sleeve", "#2f63c9"), ("Trousers", "#454c5e"), ("Shoes", "#f4f5f7"), ("Face", "#23252b"))}
-    def add(name, part, size, at, mat, round_=.09, turn=None):  # one piece that follows one bone
-        def fill(bm):
-            bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Diagonal((*size, 1)))
-            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(round_, min(size) * .49), segments=4, affect="EDGES", profile=.5)
-            r, mid = rest[part]; bm.transform((OVER @ (turn or Matrix.Identity(3))).to_4x4()); bm.transform(Matrix.Translation(OVER @ (mid + Vector(at))))
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        me = _bm(name, fill); me.materials.append(mats.get(mat) or _paint("Roshift " + mat, mat)); me.polygons.foreach_set("use_smooth", [True] * len(me.polygons)); o = bpy.data.objects.new(name, me); home.objects.link(o)
-        o.vertex_groups.new(name=part).add(list(range(len(me.vertices))), 1, "REPLACE"); m = o.modifiers.new("Armature", "ARMATURE"); m.object = ob; o.hide_select = True; return o
-    _rig.add = add
-    for p, (_, _, _, s) in R15.items():
-        k = kind(p); mat = {"Head": "Skin", "UpperTorso": "Shirt", "LowerTorso": "Trousers", "UpperArm": "Sleeve", "LowerArm": "Skin", "Hand": "Skin", "UpperLeg": "Trousers", "LowerLeg": "Trousers", "Foot": "Shoes"}[k]
-        add(p, p, [x - (0 if i == 1 else {"UpperArm": .04, "LowerArm": .1, "Hand": .07, "UpperLeg": .06, "LowerLeg": .12}.get(k, 0)) for i, x in enumerate(s)] if k != "Foot" else (.95, .3, 1.1), (0, 0, 0) if k != "Foot" else (0, 0, -.05), mat, .3 if k == "Head" else .1)
-    for x in (-.22, .22): add("Eye", "Head", (.13, .26, .06), (x, .1, -.6), "Face", .03)
-    add("Mouth", "Head", (.34, .07, .06), (0, -.2, -.6), "Face", .03)
-    for name, mat, off in (("Floor", "#33373f", 0), ("Floor Lines", "#474c57", 1)):  # squares, so you can see if a foot slides
+    add = lambda *a: _piece(ob, home, rest, *a)
+    if kind_ == "R6":  # the classic six blocks. A hair smaller than they are, so a leg that slides into the body doesn't flicker
+        add("Torso", "Torso", (2, 2, 1), (0, 0, 0), "Shirt", .07); add("Head", "Head", (1.2, 1.2, 1.2), (0, .1, 0), "Skin", .3)
+        for s in ("Left", "Right"):
+            add(s + " Arm", s + " Arm", (.95, 1.96, .95), (0, 0, 0), "Skin", .07); add(s + " Sleeve", s + " Arm", (.985, .95, .985), (0, .51, 0), "Sleeve", .05)
+            add(s + " Leg", s + " Leg", (.95, 1.97, .95), (0, .015, 0), "Trousers", .07); add(s + " Shoe", s + " Leg", (.98, .3, .98), (0, -.85, 0), "Shoes", .05)
+    else:
+        for p, (_, _, _, s) in R15.items():
+            k = kind(p); mat = {"Head": "Skin", "UpperTorso": "Shirt", "LowerTorso": "Trousers", "UpperArm": "Sleeve", "LowerArm": "Skin", "Hand": "Skin", "UpperLeg": "Trousers", "LowerLeg": "Trousers", "Foot": "Shoes"}[k]
+            add(p, p, [x - (0 if i == 1 else {"UpperArm": .04, "LowerArm": .1, "Hand": .07, "UpperLeg": .06, "LowerLeg": .12}.get(k, 0)) for i, x in enumerate(s)] if k != "Foot" else (.95, .3, 1.1), (0, 0, 0) if k != "Foot" else (0, 0, -.05), mat, .3 if k == "Head" else .1)
+    up = .1 if kind_ == "R6" else 0
+    for x in (-.22, .22): add("Eye", "Head", (.13, .26, .06), (x, .1 + up, -.6), "Face", .03)
+    add("Mouth", "Head", (.34, .07, .06), (0, -.2 + up, -.6), "Face", .03)
+    for name, mat, off in (("Floor", "#33373f", 0), ("Floor Lines", "#474c57", 1)) if kind_ == "R15" else ():  # squares, so you can see if a foot slides
         def fill(bm):
             for x in range(-8, 8):
                 for y in range(-10, 10):
                     if (x + y) % 2 == off: bm.faces.new([bm.verts.new((a * 2, b * 2, 0)) for a, b in ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1))])
         me = _bm(name, fill); me.materials.append(_paint("Roshift " + name, mat)); o = bpy.data.objects.new(name, me); home.objects.link(o); o["roshift_floor"] = True; o.hide_select = True
-    me = _bm("Shadow", lambda bm: bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=1.35)); me.materials.append(_paint("Roshift Shadow", "#1b1d22")); o = bpy.data.objects.new("Shadow", me); home.objects.link(o); o.location.z = .012; o.scale.y = .8; o.hide_select = True; c = o.constraints.new("COPY_LOCATION"); c.target, c.subtarget, c.use_z = ob, "LowerTorso", False
-    for name in ("Corner", "Side"): c = bpy.data.objects.new("Roshift " + name, bpy.data.cameras.new("Roshift " + name)); home.objects.link(c); c.hide_set(True, view_layer=layer); c["roshift_cam"] = name
+    me = _bm("Shadow", lambda bm: bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=1.35)); me.materials.append(_paint("Roshift Shadow", "#1b1d22")); o = bpy.data.objects.new("Shadow", me); home.objects.link(o); o.location.z = .012; o.scale.y = .8; o.hide_select = True; c = o.constraints.new("COPY_LOCATION"); c.target, c.subtarget, c.use_z = ob, next(iter(body)), False
+    for name in ("Corner", "Side") if kind_ == "R15" else (): c = bpy.data.objects.new("Roshift " + name, bpy.data.cameras.new("Roshift " + name)); home.objects.link(c); c.hide_set(True, view_layer=layer); c["roshift_cam"] = name
     for w, s in old: w.scene = s
     return ob, scene
+def _only(scene, ob):  # shows one character and hides the other
+    for o in scene.objects:
+        whose = o if o.get("roshift_rig") else next((m.object for m in o.modifiers if m.type == "ARMATURE"), None) or next((c.target for c in o.constraints if c.type == "COPY_LOCATION"), None)
+        if whose: o.hide_render = o.hide_viewport = whose != ob
 def _paint(name, color):
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.diffuse_color = [*_rgb(color), 1]; m.roughness = .6; return m
-def _hold(what):  # something in the right hand, only so you can see it in the pictures
+def _hold(what, ob):  # something in the right hand, only so you can see it in the pictures
     for o in [o for o in bpy.data.objects if o.get("roshift_held")]: me = o.data; bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
     if not what or what == "nothing": return
-    if not hasattr(_rig, "add"): return
-    for size, at, color in HELD[what]:
-        _rig.add("Held", "RightHand", size, at, color, .03)["roshift_held"] = what
+    part, low = _hand(ob["roshift_kind"] if "roshift_kind" in ob else "R15"); rest = _pose({}, RIGS[ob.get("roshift_kind", "R15")])
+    for size, at, color in HELD[what]: _piece(ob, ob.users_collection[0], rest, "Held", part, size, (at[0], at[1] + low, at[2]), color, .03)["roshift_held"] = what
+def _hand(kind_): return ("Right Arm", -.95) if kind_ == "R6" else ("RightHand", 0)  # where a thing is held
 
 def _flip(vals): return [vals[0], -vals[1], -vals[2], *([-vals[3], vals[4], vals[5]] if len(vals) > 3 else [])]  # left <-> right
 def _flip_reach(v): return [-v[0], v[1], v[2], *([v[3], -v[4], -v[5]] if len(v) > 3 else [])]
 def _swap(p): return p.replace("Left", "§").replace("Right", "Left").replace("§", "Right")
-def _keys(args, old):  # what was asked for -> a tidy list of keyframes, sorted by time
+def _keys(args, old, rig="R15"):  # what was asked for -> a tidy list of keyframes, sorted by time
+    names, ends = (AS15, END15) if rig == "R6" else ({}, {}); known = ", ".join(R6) + ", or the R15 names" if rig == "R6" else ", ".join(R15)
     keys = {round(k["time"], 4): k for k in (old or [])}
     for t in args.get("remove") or []: keys.pop(next((k for k in keys if abs(k - t) < .008), None), None)
     for i, k in enumerate(args.get("keyframes") or []):
         t = round(float(k["time"]), 4); t = next((x for x in keys if abs(x - t) < .008), t) if old else t; now = {"time": t, "poses": {}, "reach": {}, "ease": k.get("ease") or "smooth"}
         if t < 0 or t > 30: raise ValueError(f"Keyframe {i + 1}: time has to be from 0 to 30 seconds.")
         for p, v in (k.get("poses") or {}).items():
-            if p not in R15: raise ValueError(f"Keyframe {i + 1}: {p} isn't an R15 part. They are: {', '.join(R15)}.")
+            if p not in R15 and p in AS15 and rig == "R15": raise ValueError(f"Keyframe {i + 1}: {p} is an R6 part. Send rig R6 for an R6 character.")
+            p = names.get(p, p)
+            if p not in R15: raise ValueError(f"Keyframe {i + 1}: {p} isn't an {rig} part. They are: {known}.")
             if not isinstance(v, (list, tuple)) or len(v) not in (3, 6) or any(isinstance(x, bool) or not isinstance(x, (int, float)) or abs(x) > 3600 for x in v): raise ValueError(f"Keyframe {i + 1}: {p} needs [x, y, z] in degrees, or six numbers to also move it in studs.")
             now["poses"][p] = [float(x) for x in v]
         for p, v in (k.get("reach") or {}).items():
-            if p not in LIMBS: raise ValueError(f"Keyframe {i + 1}: reach works for {', '.join(LIMBS)}.")
+            p = ends.get(p, p)
+            if p not in LIMBS: raise ValueError(f"Keyframe {i + 1}: reach works for {', '.join([*LIMBS, *ends])}.")
             if v is not None and (not isinstance(v, (list, tuple)) or len(v) not in (3, 6) or any(isinstance(x, bool) or not isinstance(x, (int, float)) or abs(x) > 3600 for x in v)): raise ValueError(f"Keyframe {i + 1}: reach {p} needs [x, y, z] in studs from the ground under the character, or six numbers to also turn it.")
             now["reach"][p] = v
         if old and t in keys: was = keys[t]; now = {**was, "poses": {**was["poses"], **now["poses"]}, "reach": {**was["reach"], **now["reach"]}, "ease": k.get("ease") or was["ease"]}
@@ -1090,8 +1110,60 @@ def _animate(keys, loop, fps, follow, ob, action, life=0, holding="nothing", bod
             for c in [c for c in curves if c.data_path == path]: curves.remove(c)
             for i in range(3): _curve(curves, path, i, [(f, m[i], "linear") for f, m in enumerate(move)], loop)
     return far, [(a / fps, b / fps, h) for a, b, h in flew]
+def _blocky(every, reach, body):  # the same move on the six blocks of R6. Arms and legs stay straight, a foot that stands keeps standing, and a leg that is too long slides up into the body, as R6 animators do it
+    X, Y, out, prev, sign = Vector((1, 0, 0)), Vector((0, 1, 0)), [], {}, {"Left": -1, "Right": 1}
+    def face(u, x): x = x - u * x.dot(u); x = x.normalized() if x.length > .05 else u.orthogonal().normalized(); return Matrix((x, u, x.cross(u))).transposed()
+    for vals in every:
+        now = _pose(vals); low, lm = now["LowerTorso"]; top, tm = now["UpperTorso"]; hip, neck = lm + low @ Vector((0, -.2, 0)), tm + top @ Vector((0, .8, 0)); new = {}
+        T, mid = (Matrix.Identity(3), Vector((0, 3, 0))) if body == "upper" else (face((neck - hip).normalized(), top @ X), (hip + neck) / 2)
+        def put(p, r, move): e = (T.transposed() @ r if p != "Torso" else r).to_euler("ZYX", *([prev[p]] if p in prev else [])); prev[p] = e; new[p] = [*e, *move]
+        put("Torso", T, mid - Vector((0, 3, 0))); put("Head", now["Head"][0], (0, 0, 0))
+        for s, k in sign.items():
+            hand, hm = now[s + "Hand"]; pivot = mid + T @ Vector((k, .5, 0)); upper, fore = now[s + "UpperArm"][0], now[s + "LowerArm"][0]; slide = Vector((0, 0, 0))
+            if s + "Hand" in reach:  # the hand has to be at that place
+                goal = hm + hand @ Vector((0, -.15, 0)); A = upper
+                for _ in range(6): d = pivot + A @ Vector((k * .5, 0, 0)) - goal; A = face(d.normalized(), hand @ X) if d.length > .05 else A
+                slide = goal - pivot - A @ Vector((k * .5, -1.5, 0)); slide = slide * min(1, .6 / max(1e-6, slide.length))
+            else: A = face((upper @ Y + fore @ Y * .6).normalized(), hand @ X)  # mostly where the upper arm points, and a bit to where the elbow bends
+            put(s + " Arm", A, T.transposed() @ slide)
+            if body == "upper": continue
+            foot, fm = now[s + "Foot"]; sole = fm + foot @ Vector((0, -.15, 0)); high = min((fm + foot @ Vector((x, -.15, z))).y for x in (-.45, .45) for z in (-.5, .5)); g = min(1, max(0, (.5 - high) / .45)); g = g * g * (3 - 2 * g)
+            hold = mid + T @ Vector((k * .5, -1, 0)); line = hold - sole; bent = (now[s + "UpperLeg"][0] @ Y + now[s + "LowerLeg"][0] @ Y * .6).normalized(); u = line.normalized() * g + bent * (1 - g) if line.length > .3 else bent; u = u.normalized() if u.length > .1 else bent
+            L = face(u, foot @ X); end = sole * g + (hold - u * 2) * (1 - g); gap = (hold - end).dot(u) - 2.1
+            if gap > 0: end = end + u * gap  # never torn off
+            need = min(max(high, 0), .08) - min((end + L @ Vector((x, 0, z))).y for x in (-.5, .5) for z in (-.5, .5))
+            if need > 0: end = end + Y * need
+            put(s + " Leg", L, T.transposed() @ (end + L @ Vector((k * .5, 2, 0)) - mid) - Vector((k, -1, 0)))
+        out.append(new)
+    return out
+def _write(every, ob, action, loop):  # a finished pose for every frame
+    curves = _curves(action, ob); [curves.remove(c) for c in list(curves)]
+    for p in every[0]:
+        rows = [v[p] for v in every]
+        for i in range(6):
+            if i < 3 or any(abs(v[i]) > 1e-5 for v in rows): _curve(curves, f'pose.bones["{p}"].' + ("location" if i > 2 else "rotation_euler"), i % 3, [(f, v[i], "linear") for f, v in enumerate(rows)], loop)
+def _judge6(read, n, fps, body):  # the mistakes only the blocks can make
+    notes, under, inside, deep, jump, prev, lowest = [], {}, {}, {}, {}, None, 9; say = lambda d: ", ".join(f"{k} at {t}s" for k, t in d.items())
+    for f in range(n + 1):
+        vals = read(f); now = _pose(vals, R6); t = round(f / fps, 2); r, m = now["Torso"]
+        for p, v in vals.items():
+            if prev and max(abs((x - y + math.pi) % math.tau - math.pi) for x, y in zip(v[:3], prev[p][:3])) * fps > 90 and _turn(v[:3]).to_quaternion().rotation_difference(_turn(prev[p][:3]).to_quaternion()).angle * fps > 75: jump.setdefault(p, t)
+        for s, k in (("Left", -1), ("Right", 1)):
+            A, am = now[s + " Arm"]; hand = r.transposed() @ (am + A @ Vector((0, -.8, 0)) - m)
+            if abs(hand[0]) < .8 and abs(hand[1]) < .9 and abs(hand[2]) < .45: inside.setdefault(f"{s} Arm", t)
+            if body == "upper": continue
+            L, lm = now[s + " Leg"]; low = min((lm + L @ Vector((x, -1, z))).y for x in (-.5, .5) for z in (-.5, .5)); lowest = min(lowest, low); into = (r.transposed() @ (lm + L @ Vector((0, 1, 0)) - m)).y + 1
+            if low < -.12 and low < under.get(s, (0, 0))[0]: under[s] = (low, t)
+            if into > .85 and into > deep.get(s, (0, 0))[0]: deep[s] = (into, t)
+        prev = vals
+    if under: notes.append("Goes under the ground: " + ", ".join(f"{s} Leg by {-l:.2f} studs at {t}s" for s, (l, t) in under.items()) + ". Lift the Torso, or plant it with reach.")
+    elif body != "upper" and lowest > .12: notes.append(f"The feet never touch the ground: the lowest they get is {lowest:.2f} studs up. Lower the Torso (fifth number) if it should stand or walk.")
+    if deep: notes.append("The body is too low for legs that can't bend: " + ", ".join(f"the {s} Leg goes {d:.2f} studs into the Torso at {t}s" for s, (d, t) in deep.items()) + ". Lift the Torso there, or put the feet further apart.")
+    if inside: notes.append(f"Inside the chest: {say(inside)}. Turn it a bit more forward or outward.")
+    if jump: notes.append(f"Snaps in a single frame: {say(jump)}. Give it more time, or go the short way round.")
+    return notes
 def _reader(action, ob):  # frame -> the angles and moves of every part
-    find = [(re.match(r'pose\.bones\["(\w+)"\]\.(rotation_euler|location)$', c.data_path), c) for c in _curves(action, ob)]; find = [(m[1], c.array_index + (3 if m[2] == "location" else 0), c) for m, c in find if m and m[1] in R15]
+    find = [(re.match(r'pose\.bones\["([\w ]+)"\]\.(rotation_euler|location)$', c.data_path), c) for c in _curves(action, ob)]; find = [(m[1], c.array_index + (3 if m[2] == "location" else 0), c) for m, c in find if m and (m[1] in R15 or m[1] in R6)]
     def read(f):
         out = {}
         for p, i, c in find: out.setdefault(p, [0.0] * 6)[i] = c.evaluate(f)
@@ -1125,7 +1197,7 @@ def _dull(every, fps, loop, speed, flew, body):  # what makes a move look dead. 
         if h < real * .35: out.append(f"Hangs in the air from {s:.2f}s to {e:.2f}s like on strings. Jump about {max(real, .3):.1f} studs higher or make it shorter.")
         elif h > 25 * real: out.append(f"The jump at {s:.2f}s is too quick for its height. Give it {math.sqrt(h / 60 * 8):.2f} s in the air.")
     return out
-def _judge(read, n, fps, loop, far, flew=(), conf={}):  # the mistakes you would only see by looking closely
+def _judge(read, n, fps, loop, far, flew=(), conf={}, six=False):  # the mistakes you would only see by looking closely
     notes, under, back, inside, jump, moved, first, prev, speed, lowest, slide, air = [], {}, {}, {}, {}, set(), read(0), None, [], 9, {}, 0; old, every = {}, []
     for f in range(n + 1):
         vals = read(f); every.append(vals); now = _pose(vals); t = round(f / fps, 2); down = 0
@@ -1146,6 +1218,7 @@ def _judge(read, n, fps, loop, far, flew=(), conf={}):  # the mistakes you would
             if abs(hand[0]) < .85 and abs(hand[1]) < .75 and abs(hand[2]) < .4: inside.setdefault(s.lower() + " hand", t)
         air += not down; prev = vals
     say = lambda d: ", ".join(f"{k} at {t}s" for k, t in d.items())
+    if six: under, back, inside, jump, lowest = {}, {}, {}, {}, 0; moved |= {"LowerTorso", "UpperTorso"} if moved & {"LowerTorso", "UpperTorso"} else set()  # for R6 the blocks are looked at, not the body it was worked out on
     if under: notes.append("Goes under the ground: " + ", ".join(f"{s.lower()} foot by {-l:.2f} studs at {t}s" for s, (l, t) in under.items()) + ". Bend the knee more, lift the LowerTorso, or plant the foot with reach.")
     elif lowest > .12: notes.append(f"The feet never touch the ground: the lowest they get is {lowest:.2f} studs up. Lower the LowerTorso (fifth number) if it should stand or walk.")
     if back: notes.append(f"Bends the wrong way: {say(back)}. Knees need x below 0, elbows x above 0.")
@@ -1153,14 +1226,17 @@ def _judge(read, n, fps, loop, far, flew=(), conf={}):  # the mistakes you would
     if jump: notes.append(f"Snaps in a single frame: {say(jump)}. Give it more time, or go the short way round.")
     if far: notes.append("Too far to reach: " + ", ".join(f"{p} by {m:.2f} studs at {t}s" + (f" (lower the LowerTorso by {d:.2f} there, or take a shorter step)" if d > 0 else "") for p, (m, t, d) in far.items()) + ". The limb is fully straight there.")
     dead = [] if conf.get("body") == "upper" else [p for p in ("LowerTorso", "UpperTorso", "Head") if p not in moved]
+    if six and len(dead) > 1: dead = ["Torso", *dead[2:]]
     if dead: notes.append(f"Never moves: {', '.join(dead)}. A living body always moves a little there, or it looks like a doll.")
     if conf: notes += _dull(every, fps, loop, abs(sorted(speed)[len(speed) // 2]) if loop and speed else 0, flew, conf.get('body'))
+    if six: notes = [SIX.get(next((k for k in SIX if x.startswith(k)), ""), x) for x in notes]; notes = [x for x in notes if x]
     out = {}; walk = sorted(speed)[len(speed) // 2] if speed else 0
     if loop and walk > 2: out["ground_speed"] = round(walk, 1)
     elif not loop:
         s = {k: v for k, v in slide.items() if v > .5}
         if s: notes.append("Slides over the ground: " + ", ".join(f"{k.lower()} foot by {v:.1f} studs" for k, v in s.items()) + ". Plant it with the same reach in each keyframe where it stands, also in the last one before a jump and the first one after it.")
     return notes, out
+SIX = {"The elbows are": "", "The knees hardly": "", "The arms hang": "The arms hang there dead. Lift them 5 to 15 degrees and let them swing a little.", "Only the arms": "Only the arms and legs work. Every strong move comes from the body: turn the Torso 30 to 60 degrees and lean it 10 to 25."}  # what reads differently without elbows, knees and a waist
 def _mark(action, ob, n): return hashlib.sha1(json.dumps([[p, [round(x, 3) for x in v]] for f in range(0, n + 1, max(1, n // 40)) for p, v in sorted(_reader(action, ob)(f).items())]).encode()).hexdigest()
 def _back():  # out of the animation scene again, before something is built
     for w in bpy.context.window_manager.windows:
@@ -1176,23 +1252,32 @@ def _find(name):
 def animate(args):
     name = str(args["name"])[:60]; was = next((a for a in bpy.data.actions if a.get("roshift_keys") and a.get("roshift_name") == name), None); set_ = json.loads(was["roshift_keys"]) if was else {}
     if args.get("update") and not was: _find(name)
-    ob, scene = _rig(); ob.animation_data_create()
-    if was and not args.get("overwrite") and was.get("roshift_mark") != _mark(was, ob, was["roshift_frames"]): raise ValueError(f"The person changed {name} by hand in Blender. Ask them before you replace it, then send overwrite. animation_to_studio sends it with their changes.")
+    rig = args.get("rig") or (set_.get("rig") if args.get("update") else None) or "R15"
+    if rig not in RIGS: raise ValueError("rig has to be R15 or R6.")
+    ob, scene = _rig(rig); ob.animation_data_create()
+    if was and not args.get("overwrite") and was.get("roshift_mark") != _mark(was, _rig(set_.get("rig", "R15"))[0], was["roshift_frames"]): raise ValueError(f"The person changed {name} by hand in Blender. Ask them before you replace it, then send overwrite. animation_to_studio sends it with their changes.")
     keep = args.get("update"); pick = lambda k, d: args[k] if args.get(k) is not None else set_.get(k, d) if keep else d
-    conf = {"looped": bool(pick("looped", False)), "mirror": bool(pick("mirror", False)), "priority": pick("priority", None), "markers": pick("markers", []), "follow_through": min(1, max(0, pick("follow_through", .5))), "life": min(1, max(0, pick("life", .7))), "holding": pick("holding", "nothing"), "body": pick("body", "whole"), "keys": _keys(args, set_.get("keys") if keep else None)}
+    conf = {"looped": bool(pick("looped", False)), "mirror": bool(pick("mirror", False)), "priority": pick("priority", None), "markers": pick("markers", []), "follow_through": min(1, max(0, pick("follow_through", .5))), "life": min(1, max(0, pick("life", .7))), "holding": pick("holding", "nothing"), "body": pick("body", "whole"), "rig": rig, "keys": _keys(args, set_.get("keys") if keep else None, rig)}
     keys, loop, off = _whole(conf["keys"], conf["looped"], conf["mirror"]); end = keys[-1]["time"]; fps = 60 if end <= 4 else 30; n = max(2, round(end * fps)); conf["looped"] = loop
     if n / fps != end: k = n / fps / end; keys = [{**x, "time": x["time"] * k} for x in keys]
     action = was or bpy.data.actions.new(name); action.use_fake_user = True; action["roshift_name"] = name
     for b in ob.pose.bones: b.location, b.rotation_euler, b.scale = (0, 0, 0), (0, 0, 0), (1, 1, 1)  # nothing left over from the one before
-    far, flew = _animate(keys, loop, fps, conf["follow_through"], ob, action, conf["life"], conf["holding"], conf["body"]); conf["priority"] = conf["priority"] or ("Movement" if loop else "Action")
-    action["roshift_keys"] = json.dumps(conf); action["roshift_fps"], action["roshift_frames"] = fps, n; action["roshift_mark"] = _mark(action, ob, n); read = _reader(action, ob); notes, more = _judge(read, n, fps, loop, far, flew, conf)
+    _only(scene, ob); base = _rig()[0]; base.animation_data_create(); first = base.animation_data.action; work = action if rig == "R15" else bpy.data.actions.get("Roshift Solve") or bpy.data.actions.new("Roshift Solve")
+    far, flew = _animate(keys, loop, fps, conf["follow_through"], base, work, conf["life"], conf["holding"], conf["body"]); conf["priority"] = conf["priority"] or ("Movement" if loop else "Action")
+    action["roshift_keys"] = json.dumps(conf); action["roshift_fps"], action["roshift_frames"] = fps, n; read = _reader(work, base)
+    if rig == "R6": far = {{b: a for a, b in END15.items()}.get(p, p): v for p, v in far.items()}
+    notes, more = _judge(read, n, fps, loop, far, flew, conf, rig == "R6")
+    if rig == "R6":
+        _write(_blocky([read(f) for f in range(n + 1)], {e for k in keys for e in k["reach"]}, conf["body"]), ob, action, loop); base.animation_data.action = first; bpy.data.actions.remove(work)
+        read = _reader(action, ob); notes = _judge6(read, n, fps, conf["body"]) + notes; off = list(dict.fromkeys({b: a for a, b in AS15.items()}.get(p, p) for p in off))
+    action["roshift_mark"] = _mark(action, ob, n); scene["roshift_kind"] = rig
     if off: notes.insert(0, f"The end didn't match the start for {', '.join(off)}, so the start is used for both.")
     for m in conf["markers"]:
         if m["time"] > end: notes.append(f"The marker {m['name']} comes after the end.")
-    _hold(conf["holding"]); scene.timeline_markers.clear(); [scene.timeline_markers.new(m["name"], frame=round(m["time"] * fps)) for m in conf["markers"]]
+    _hold(conf["holding"], ob); scene.timeline_markers.clear(); [scene.timeline_markers.new(m["name"], frame=round(m["time"] * fps)) for m in conf["markers"]]
     scene.render.fps, scene.frame_start, scene.frame_end = fps, 0, n - 1 if loop else n; _ground(scene, more.get("ground_speed", 0), n, fps)
     film = _film(scene, ob, read, n, fps, loop); _play(scene, ob)
-    return {"name": name, "seconds": round(n / fps, 3), "looped": loop, "priority": conf["priority"], "keyframes": len(conf["keys"]), **more, **({"notes": notes} if notes else {}), **film}
+    return {"name": name, "rig": rig, "seconds": round(n / fps, 3), "looped": loop, "priority": conf["priority"], "keyframes": len(conf["keys"]), **more, **({"notes": notes} if notes else {}), **film}
 def _ground(scene, speed, n, fps):  # when it runs on the spot, the floor goes by underneath
     for o in scene.objects:
         if not o.get("roshift_floor"): continue
@@ -1201,9 +1286,10 @@ def _ground(scene, speed, n, fps):  # when it runs on the spot, the floor goes b
             go = speed * n / fps; times = max(1, round(go / 4)); o.scale[1] = go / times / 4; a = bpy.data.actions.get("Roshift Floor " + o.name) or bpy.data.actions.new("Roshift Floor " + o.name); o.animation_data_create(); c = _curves(a, o); [c.remove(x) for x in list(c)]; _curve(c, "location", 1, [(0, 0, "linear"), (n, go, "linear")], False)
 def _film(scene, ob, read, n, fps, loop):  # the moving picture: from the corner and from the side
     step = max(1, math.ceil(n / (54 if n / fps < 6 else 80)), round(fps / 30)); frames = list(range(0, n if loop else n + 1, step)); points = [Vector((x, y, 0)) for x in (-1.2, 1.2) for y in (-1, 1)]; held = HELD.get(next((o["roshift_held"] for o in scene.objects if o.get("roshift_held")), ""), [])
+    kind_ = ob.get("roshift_kind", "R15"); body = RIGS[kind_]; part, low = _hand(kind_)
     for f in frames:
-        now = _pose(read(f))
-        for p, size, at in [(p, v[3], (0, 0, 0)) for p, v in R15.items()] + [("RightHand", s, a) for s, a, _ in held]: r, mid = now[p]; points += [OVER @ (mid + r @ (Vector(at) + Vector([a * b for a, b in zip(c, size)]))) for c in itertools.product((-.5, .5), repeat=3)]
+        now = _pose(read(f), body)
+        for p, size, at in [(p, v[3], (0, 0, 0)) for p, v in body.items()] + [(part, s, (a[0], a[1] + low, a[2])) for s, a, _ in held]: r, mid = now[p]; points += [OVER @ (mid + r @ (Vector(at) + Vector([a * b for a, b in zip(c, size)]))) for c in itertools.product((-.5, .5), repeat=3)]
     r = scene.render; r.engine = "BLENDER_WORKBENCH"; w, h = 400, 440; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"; r.image_settings.color_mode = "RGBA"; r.image_settings.compression = 0
     d = scene.display.shading; d.light, d.color_type, d.show_cavity, d.show_shadows, d.show_specular_highlight, d.cavity_type = "STUDIO", "MATERIAL", True, False, False, "BOTH"; scene.view_settings.view_transform = "Standard"
     sky = np.linspace(.115, .19, h, dtype=np.float32)[:, None, None] * np.array((1, 1.03, 1.12), np.float32)
@@ -1251,11 +1337,11 @@ def _play(scene, ob):  # it keeps playing in your Blender window
                 if not w.screen.is_animation_playing: bpy.ops.screen.animation_play()
             break
 def bake(args):  # what is in Blender now, also what was changed by hand, as keyframes for Roblox
-    name = args.get("name"); ob, scene = _rig(); ob.animation_data_create(); now = ob.animation_data.action; action = _find(name) if name else now if now and now.get("roshift_keys") else None
+    name = args.get("name"); scene = bpy.data.scenes.get(ANIM); last = scene.get("roshift_kind", "R15") if scene else "R15"; ob = _rig(json.loads(_find(name)["roshift_keys"]).get("rig", "R15") if name else last)[0]; ob.animation_data_create(); now = ob.animation_data.action; action = _find(name) if name else now if now and now.get("roshift_keys") else None
     if not action: raise ValueError("There is no animation yet. Make one with animate_blender first.")
     conf = json.loads(action["roshift_keys"]); fps, n = action["roshift_fps"], action["roshift_frames"]; hand = action.get("roshift_mark") != _mark(action, ob, n)
     if hand: n = max(n, *(int(round(c.range()[1])) for c in _curves(action, ob))) if not conf["looped"] else n
-    read = _reader(action, ob); every = [read(f) for f in range(n + 1)]; parts = sorted({p for v in every for p in v if conf.get("body") != "upper" or not (p == "LowerTorso" or "Leg" in p or "Foot" in p)}); rows = np.array([[x for p in parts for x in (v.get(p) or [0] * 6)] for v in every], np.float64); tight = np.array([*([math.radians(.35)] * 3), *([.0045] * 3)] * len(parts))
+    read = _reader(action, ob); every = [read(f) for f in range(n + 1)]; parts = sorted({p for v in every for p in v if conf.get("body") != "upper" or not (p in ("LowerTorso", "Torso") or "Leg" in p or "Foot" in p)}); rows = np.array([[x for p in parts for x in (v.get(p) or [0] * 6)] for v in every], np.float64); tight = np.array([*([math.radians(.35)] * 3), *([.0045] * 3)] * len(parts))
     if conf["looped"]: rows[-1] = rows[0] + np.round((rows[-1] - rows[0]) / math.tau) * math.tau * (tight > .0046)
     must = {0, n, *(min(n, round(m["time"] * fps)) for m in conf["markers"])}; keep = [0]
     while keep[-1] < n:  # as few keyframes as possible without changing how it looks
@@ -1266,7 +1352,7 @@ def bake(args):  # what is in Blender now, also what was changed by hand, as key
             b += 1
         keep.append(b)
     out = [{"time": round(f / fps, 5), "easing": "Linear", "poses": {p: [*(round(math.degrees(x), 3) for x in rows[f][i * 6:i * 6 + 3]), *(round(x, 4) for x in rows[f][i * 6 + 3:i * 6 + 6])] for i, p in enumerate(parts)}} for f in keep]
-    return {"name": action["roshift_name"], "keyframes": out, "looped": conf["looped"], "priority": conf["priority"], "markers": conf["markers"], "body": conf.get("body", "whole"), "seconds": round(n / fps, 4), "changed_by_hand": hand}
+    return {"name": action["roshift_name"], "rig": conf.get("rig", "R15"), "keyframes": out, "looped": conf["looped"], "priority": conf["priority"], "markers": conf["markers"], "body": conf.get("body", "whole"), "seconds": round(n / fps, 4), "changed_by_hand": hand}
 
 def _calm(job):
     def go(args): _back(); return job(args)

@@ -1253,14 +1253,14 @@ end
 
 -- Plays an animation in the place you build in, on a character that is only there while it plays
 local playing = 0
-local function preview(clip: KeyframeSequence, seconds: number): number
+local function preview(clip: KeyframeSequence, seconds: number, kind: string): number
 	playing += 1
 	local mine = playing
-	local rig = Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	local rig = Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), if kind == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15)
 	rig.Name, rig.Archivable = "Roshift Preview", false
 	for _, part in rig:GetDescendants() do
 		if part:IsA("BasePart") then
-			part.Color = Color3.fromHex(if part.Name == "Head" or string.find(part.Name, "Hand") or string.find(part.Name, "LowerArm") then "#f0c39a" elseif string.find(part.Name, "Leg") or part.Name == "LowerTorso" then "#454c5e" elseif string.find(part.Name, "Foot") then "#f4f5f7" else "#3f7df0")
+			part.Color = Color3.fromHex(if part.Name == "Head" or string.find(part.Name, "Hand") or string.find(part.Name, "LowerArm") or string.find(part.Name, " Arm") then "#f0c39a" elseif string.find(part.Name, "Leg") or part.Name == "LowerTorso" then "#454c5e" elseif string.find(part.Name, "Foot") then "#f4f5f7" else "#3f7df0")
 		end
 	end
 	local root, eye = rig:FindFirstChild("HumanoidRootPart") :: BasePart, workspace.CurrentCamera.CFrame
@@ -1293,15 +1293,16 @@ end
 
 local function animation(args: Args): (KeyframeSequence, Args)
 	local clip, info = Motion.build(args)
+	local kind = Motion.rig(args)
 	local home = Util.folder("Roshift Animations", ServerStorage)
 	local old = home:FindFirstChild(clip.Name)
 	if old and args.replace then
 		old:Destroy()
 	end
 	clip.Parent = home
-	local out: Args = { path = Util.path(clip), keyframes = info.keyframes, seconds = info.seconds, looped = clip.Loop, priority = clip.Priority.Name }
+	local out: Args = { path = Util.path(clip), rig = kind, keyframes = info.keyframes, seconds = info.seconds, looped = clip.Loop, priority = clip.Priority.Name }
 	if args.play then
-		local ok, why = pcall(preview, clip, 25)
+		local ok, why = pcall(preview, clip, 25, kind)
 		out.preview = if ok then "It plays in Studio now, on a character in front of the camera, for 25 seconds. Look at it with screen_record." else "It couldn't be played in Studio: " .. Util.why(why)
 	end
 	if args.publish then
@@ -1352,9 +1353,10 @@ function tool.generate_avatar(args)
 			any[name] = Util.unpack(value, any[name])
 		end
 	end
-	local rig = Players:CreateHumanoidModelFromDescriptionAsync(look, Enum.HumanoidRigType.R15)
+	local kind = if args.rig == "R6" then "R6" else "R15"
+	local rig = Players:CreateHumanoidModelFromDescriptionAsync(look, if kind == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15)
 	rig.Name = args.name or "Avatar"
-	return { path = put(rig, args), rig = "R15" }
+	return { path = put(rig, args), rig = kind }
 end
 
 ---------------------------------------------------------------- assets
