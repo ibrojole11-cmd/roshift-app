@@ -474,14 +474,96 @@ Example: a market stall, 4.3 studs deep, 8.6 wide. This is the level of detail t
 After building: read the notes, screen_capture with target from corner and front, fix what looks wrong, look again. Ask yourself: could this be on a Roblox game's thumbnail? If not, what is missing: shape, detail, colour or light?
 For rounded shapes (cars, creatures, guns, fancy furniture) use Blender instead: read the skill blender.`,
 
+  blender_house: String.raw`# A textured house in Blender, start to finish
+
+Two calls that build an inn with a fireplace, stairs and a table: 13 pieces in Roblox, about 21000 triangles, 5 textures, 5 lights. Copy how it is built, not the same house again: change the outline, the sizes, the colours and what is inside.
+
+Sizes that fit a player: a floor 11 to 12 high, a door 4.6 wide and 8 to 9 high, a window 3 to 4 wide with its sill 3.5 above the floor, a table 2.9 and a bench 1.5 above it, stairs 1.2 deep and 1 high with 9 free above them.
+What makes it look good
+- A strong outline: the upper floor hangs over, the roof is steep and hangs over by 1.5 to 2.5, something breaks it (a wing, a dormer, a chimney, a tower).
+- Three strong textures at most (wall, roof, wood) and quiet ones next to them. Light walls, dark wood, a warm roof.
+- Every opening has a frame, a sill and bars. Every floor shows its beams. Every corner has a post.
+- The inside counts as much as the outside: every room has a light, a thing to use and a few small things. Doors are an rs.part so a script can open them.
+Other styles, same way: modern (flat boxes that slide over each other, big glass, concrete, wood, dark metal), suburban (painted boards, shingles, porch, garage), haunted (crooked, wear .7, holes, boards over windows), castle (stone, battlements, towers), desert (plaster, flat roof, wooden poles), cartoon (fat round edges with bevel .4, two or three bright colours, quality='basic').
+Check it: look_blender from hero and back, then inside each room with from at eye height, like from [-9, -7, 6.5] to [9, 1, 3.5]. Look for pieces that stick through a wall or the roof, gaps at the corners, dark rooms and doors that are blocked. A building may have up to about 60000 triangles.
+Then blender_to_studio. blender_zero in its answer is where Blender's 0, 0, 0 ended up in the game. Blender's x, y, z is -x, z, y in Roblox from there. Put a script on the door, and check_model at the end.
+` + '```python' + String.raw`
+rs.start('Inn')
+stone = rs.mat('Stone', '#8f887c', rough=.9, roblox='Cobblestone'); plaster = rs.mat('Plaster', '#f0e0bc', rough=.95, roblox='Concrete'); timber = rs.mat('Timber', '#55382a', rough=.8, roblox='Wood')
+roofing = rs.mat('Roof', '#96482f', rough=.85, roblox='Slate'); planks = rs.mat('Floor', '#93683f', rough=.75, roblox='WoodPlanks'); glass = rs.mat('Glass', '#ffd58a', rough=.15, glow=.8, alpha=.75, roblox='Glass')
+iron = rs.mat('Iron', '#26282c', rough=.5, metal=.8, roblox='Metal'); paint = rs.mat('Shutter', '#2f5d50', rough=.7, roblox='Wood'); lamp = rs.mat('Lamp', '#ffb454', glow=3, roblox='Neon')
+def beam(a, b, w=.7, d=.5, mat=timber):   # a timber from a to b: w high, d deep. Works along x and along y
+    a, b = Vector(a), Vector(b); m, v = (a + b) / 2, b - a; n = v.length
+    if abs(v.y) < .01: return rs.box('Beam', (n, d, w), m, mat, .07, (0, -math.degrees(math.atan2(v.z, v.x)), 0))
+    return rs.box('Beam', (d, n, w), m, mat, .07, (math.degrees(math.atan2(v.z, v.y)), 0, 0))
+# ground floor 28 x 20 in stone, walls 1.2 thick and 11 high. Upper floor in plaster, 1.4 further out on every side
+rs.box('Plinth', (29.4, 21.4, 1), (0, 0, .5), stone, .2); rs.box('Boards', (26, 18, .2), (0, 0, 1.05), planks, 0)
+low = {s: rs.box('Ground Wall', (28, 1.2, 11), (0, s * 9.4, 6.5), stone, .12) for s in (-1, 1)}; end = {s: rs.box('Ground End', (1.2, 17.6, 11), (s * 13.4, 0, 6.5), stone, 0) for s in (-1, 1)}
+deck = rs.box('Upper Boards', (30, 22, .9), (0, 0, 12.4), planks, .05); rs.cut(deck, rs.box('stairwell', (12.4, 3.6, 3), (4.6, 7, 12.4)))
+top = {s: rs.box('Upper Wall', (30.8, .8, 10), (0, s * 11, 17.8), plaster, 0) for s in (-1, 1)}; side = {s: rs.box('Upper End', (.8, 21.2, 10), (s * 15, 0, 17.8), plaster, 0) for s in (-1, 1)}
+# steep roof: gables, then overlapping rows of slabs from the eave up, so the edge shows real layers
+SL, RZ, HALF = 1.1, 34.9, 13.4; ANG = math.degrees(math.atan(SL))
+for s in (-1, 1): rs.plate('Gable', [(-11.3, 22.7), (11.3, 22.7), (0, RZ - .7)], .8, (s * 15, 0, 0), plaster, 0, (90, 0, 90))
+for i in range(8):
+    d = HALF - HALF / 8 * (i + .5)
+    for s in (-1, 1): rs.box('Roof Row', (34 + random.uniform(-.3, .3), HALF / 8 / math.cos(math.radians(ANG)) * 1.22, .6), (0, s * d, RZ - d * SL + .1), roofing, .1, (-s * (ANG - 3.5), 0, 0))
+rs.cyl('Ridge', .55, 34.6, (0, 0, RZ + .2), roofing, rot=(0, 90, 0), sides=10)
+for s in (-1, 1):   # timber frame: sill and top beam, posts, short braces, and the gable edges
+    for z in (12.8, 20.9): beam((-15.6, s * 11.45, z), (15.6, s * 11.45, z), .95, .6); beam((s * 15.45, -11.6, z), (s * 15.45, 11.6, z), .95, .6)
+    for x in (-15.1, -5, 5, 15.1): beam((x, s * 11.45, 13), (x, s * 11.45, 21), .8, .5)
+    for x in (-14.8, 4.7): beam((x, s * 11.43, 13.4), (x + 2.2, s * 11.43, 15.6), .5, .36); beam((-x, s * 11.43, 13.4), (-x - 2.2, s * 11.43, 15.6), .5, .36)
+    for y in (-11.1, 0, 11.1): beam((s * 15.45, y, 13), (s * 15.45, y, 21), .8, .5)
+    for y in (-1, 1): beam((s * 15.5, y * 11.4, 22.2), (s * 15.5, 0, RZ - .9), .9, .5); beam((s * 15.48, y * 5.2, 21), (s * 15.48, y * 5.2, 28.6), .6, .4)
+    for x in range(-12, 13, 3): rs.box('Joist', (.8, 2.6, .9), (x, s * 10.9, 11.5), timber, .1)
+# second call: windows, door, chimney, inside, textures
+def at(f, pl, u, o, z): return {'front': (u, -pl - o, z), 'back': (-u, pl + o, z), 'right': (pl + o, u, z), 'left': (-pl - o, -u, z)}[f]
+def window(wall, f, pl, u, z, w=3.2, h=4.2, thick=.8, box=False):   # pl: how far out the wall's face is. Everything sits on that face
+    B = lambda n, s, o, du, dz, m, b=.05: rs.box(n, (s[0], s[1], s[2]) if f in ('front', 'back') else (s[1], s[0], s[2]), at(f, pl, u + du, o, z + dz), m, b); mid = -thick / 2 if wall else .1
+    if wall: rs.cut(wall, B('hole', (w, thick * 4, h), mid, 0, 0, None, 0))
+    for s in (-1, 1): B('Window Side', (.38, thick + .5, h + .4), mid, s * w / 2, 0, timber); B('Shutter', (w / 2, .26, h), .2, s * (w * .75 + .25), 0, paint); [B('Shutter Bar', (w / 2 - .1, .16, .3), .4, s * (w * .75 + .25), k * h * .3, paint) for k in (-1, 1)]
+    B('Window Head', (w + 1.1, thick + .7, .5), mid, 0, h / 2, timber); B('Window Sill', (w + 1.3, thick + 1.1, .4), mid + .1, 0, -h / 2, timber); B('Pane', (w, .12, h), mid, 0, 0, glass, 0)
+    B('Bar', (.16, .24, h), mid, 0, 0, iron, .03); [B('Bar', (w, .24, .14), mid, 0, -h / 2 + h * i / 3, iron, .03) for i in (1, 2)]
+    if box: B('Flower Box', (w + .5, 1, .8), .75, 0, -h / 2 - .45, timber); [rs.rough(rs.ball('Leaf', .9, at(f, pl, u - w / 2 + w * (i + .5) / 5, .8, z - h / 2 + .2), leaf, detail=1), .25, .5, i, 0) for i in range(5)]; [rs.ball('Flower', .32, at(f, pl, u - w / 2 + w * (i + .5) / 9, .8 + .25 * (-1) ** i, z - h / 2 + .65), petal, detail=1) for i in range(9)]
+leaf = rs.mat('Leaves', '#4f7a35', rough=.9, roblox='Grass'); petal = rs.mat('Flowers', '#d9485f', rough=.8, roblox='SmoothPlastic')
+for u in (-9, 8): window(low[-1], 'front', 10, u, 6.6, thick=1.2, box=True)
+window(low[1], 'back', 10, 8.5, 6.6, thick=1.2); window(end[-1], 'left', 14, 0, 6.6, thick=1.2)
+for u in (-10, 0, 10): window(top[-1], 'front', 11.4, u, 17.8, box=u == 0); window(top[1], 'back', 11.4, u, 17.8)
+for s, f in ((-1, 'left'), (1, 'right')): window(side[s], f, 15.4, -5.5, 17.8); window(side[s], f, 15.4, 5.5, 17.8)
+window(None, 'left', 15.4, 0, 27, 2.2, 3, .2)   # no wall: only stuck on, for a place nobody looks out of
+# door with a round top, stones around it, and a lantern on both sides. The door is an rs.part, so a script can turn it
+rs.cut(low[-1], rs.box('way', (4.6, 5, 6), (0, -9.4, 4)), rs.cyl('round', 2.3, 5, (0, -9.4, 7), rot=(90, 0, 0), sides=32, bevel=0))
+for i in range(11): a = math.pi * i / 10; rs.box('Arch Stone', (.95, 1.8, .8), (math.cos(a) * 2.75, -9.4, 7 + math.sin(a) * 2.75), stone, .1, (0, -math.degrees(a), 0))
+for s in (-1, 1): [rs.box('Arch Stone', (.95 + .25 * (i % 2), 1.8, .8), (s * 2.75, -9.4, 1.5 + i * .84), stone, .1) for i in range(7)]
+door = [rs.plate('Leaf', [(-2.2, 1.15), (2.2, 1.15)] + [(math.cos(math.pi * i / 14) * 2.2, 7 + math.sin(math.pi * i / 14) * 2.2) for i in range(15)], .4, (0, -9.4, 0), planks, .05, (90, 0, 0)), rs.box('Lock', (.5, .55, .9), (1.6, -9.4, 5), iron)] + [rs.box('Strap', (3.5, .56, .4), (-.3, -9.4, z), iron) for z in (2.9, 7)]
+rs.part('Front Door', *door); rs.box('Step', (6.6, 3.6, .55), (0, -12, .28), stone, .12)
+for x in (-4.3, 4.3):
+    rs.tube('Arm', [(x, -10, 9), (x, -10.8, 9.1), (x, -11.2, 8.6)], .08, iron, 8); rs.box('Lantern Cap', (.95, .95, .35), (x, -11.2, 8.4), iron, .05, taper=.3); rs.box('Lantern Light', (.5, .5, 1), (x, -11.2, 7.7), lamp, .06); rs.box('Lantern Base', (.8, .8, .16), (x, -11.2, 7.1), iron, .03); [rs.box('Lantern Bar', (.09, .09, 1.2), (x + a * .33, -11.2 + b * .33, 7.7), iron, .02) for a in (-1, 1) for b in (-1, 1)]; rs.light('Lantern', (x, -11.9, 7.7), range=18, brightness=1.4)
+# chimney outside on the right with a fireplace through the wall
+ch = rs.box('Chimney Foot', (4.6, 6.6, 21), (16.3, 0, 10.5), stone, .2); rs.box('Shoulder', (4.4, 6.2, 3), (16.3, 0, 22.2), stone, .2, taper=.72); rs.box('Chimney', (3.2, 4.6, 16), (16.3, 0, 31), stone, .15); rs.box('Chimney Cap', (4.2, 5.6, .9), (16.3, 0, 39), stone, .15)
+rs.cut(end[1], rs.box('fire', (4, 4.4, 4.2), (13.4, 0, 3.3))); rs.cut(ch, rs.box('fire', (4.4, 4.4, 4.2), (14.6, 0, 3.3))); rs.box('Mantel', (1.5, 6.6, .7), (12.3, 0, 6), timber, .1); rs.box('Hearth', (2.8, 6, .3), (11.8, 0, 1.25), stone, .08)
+for i in range(3): rs.cyl('Log', .3, 2.8, (14.8, i - 1, 1.5), timber, rot=(0, 90, 20 * (i - 1)), sides=10); rs.ball('Ember', (.5, .5, 1), (14.8, i * .8 - .8, 2), lamp, detail=1)
+rs.light('Fire', (13.2, 0, 3), '#ff8a3a', 24, 2.2, True)
+# inside: stairs up the back wall, beams under the ceiling, a table. Add what this house is for
+for i in range(11): rs.box('Stair', (1.5, 3.2, .3), (-2.6 + i * 1.22, 7.1, 2 + i), planks); rs.box('Riser', (.2, 3.2, 1), (-3.25 + i * 1.22, 7.1, 1.6 + i), timber, 0)
+for x in (-9, -4.5, 9): rs.box('Ceiling Beam', (.8, 17.6 if x < 0 else 13.5, .8), (x, 0 if x < 0 else -2.1, 11.6), timber, .08)
+beam((-3.4, 5.5, 1.2), (9.8, 5.5, 12), .8, .25); beam((-2.6, 5.5, 4.9), (8.8, 5.5, 14.2), .3, .3)
+beam((-1.8, 4.9, 15.8), (11, 4.9, 15.8), .35, .4); [rs.box('Rail Post', (.3, .3, 3), (x, 4.9, 14.3), timber) for x in (-1.6, 2.5, 6.6, 10.8)]
+rs.box('Table', (7, 3.4, .35), (3, -3, 3.9), timber, .08); [rs.box('Leg', (.6, 2.6, 2.7), (3 + x, -3, 2.5), timber, .08) for x in (-2.8, 2.8)]; [rs.box('Bench', (6.4, 1.3, .3), (3, y, 2.5), timber, .08) for y in (-5.8, -.2)]; [rs.box('Bench Leg', (.4, 1.1, 1.3), (3 + x, y, 1.8), timber) for x in (-2.5, 2.5) for y in (-5.8, -.2)]
+rs.light('Room', (-3, -2, 9.5), '#ffc27a', 26, 1.5); rs.light('Upstairs', (-5, 0, 20), '#ffc27a', 26, 1.4)
+# textures last: strong on stone, roof and timber, quiet on plaster and boards
+rs.texture('Stone', 'stone_wall', '#8f887c', wear=.35, top=[{'what': 'moss', 'amount': .22}], tile=8); rs.texture('Plaster', 'plaster', '#f3e3bf', wear=.3, tile=12); rs.texture('Timber', 'wood', '#5a3b26', wear=.35, tile=5)
+rs.texture('Roof', 'roof_tiles', '#9a4a30', wear=.4, top=[{'what': 'moss', 'amount': .15}], tile=6); rs.texture('Floor', 'planks', '#93683f', tile=8)
+` + '```',
+
   blender: String.raw`# Building in Blender with run_blender
 
 1 unit is 1 stud. x is right, y is back, z is up, and the front looks to -y. Build on the ground: the lowest point at z 0, the middle at x 0, y 0. at is always the middle of a piece. rot is in degrees.
 
-Every material has its own colour, so colour comes from materials, not pictures. Use 4 to 8 of them.
+Use 4 to 8 materials. Each has its own colour, and the ones that should look real get a texture with rs.texture, see Textures below.
 rs.start(name)  starts a model, or starts it again from nothing
 rs.mat(name, color, rough=.55, metal=0, glow=0, alpha=1, roblox='SmoothPlastic')  roblox is the Roblox material: SmoothPlastic, Metal, Wood, WoodPlanks, Glass, Neon, Rubber, Fabric, Leather, Brick, Slate, Rock, Grass, Marble
-rs.box(name, (x, y, z), at, mat, bevel=.06, rot=(0, 0, 0), segments=2, taper=1)  taper .8 makes the top smaller
+rs.texture(mat, look, color=None, quality='high', tile=None, wear=.25, bump=1, top=None, turn=0, seed=0)  puts a texture on everything made of mat. rs.texture(mat, None) takes it off
+rs.box(name, (x, y, z), at, mat, bevel=.06, rot=(0, 0, 0), taper=1)  taper .8 makes the top smaller
 rs.cyl(name, r, h, at, mat, r2=None, sides=24, bevel=.04, rot)  stands up. r2 is the top radius. rot (0, 90, 0) lays it along x, (90, 0, 0) along y
 rs.lathe(name, [(radius, height), ...], at, mat, sides=32, rot, bevel=0, smooth=35)  from bottom to top: barrels, bottles, pillars, domes, wheels, pots
 rs.ball(name, size or (x, y, z), at, mat, rot, detail=3)
@@ -491,6 +573,7 @@ rs.cut(piece, tool, ...)  takes the tools' shape out of piece: windows, wheel ar
 rs.copy(o, at, rot, name)   rs.mirror(o, 'X')   rs.row(o, count, (x, y, z))   rs.ring(o, count, 'Z', middle)   rs.move(o, (x, y, z))
 rs.rough(o, amount=.2, size=1.5, seed=0, detail=2)  uneven: rocks, bark, bushes, ground
 rs.part(name, piece, ...)  keeps pieces apart in Roblox under that name, so scripts can move them: wheels, doors, turrets, lids
+rs.light(name, at, color='#ffb866', range=16, brightness=1.5, shadows=False)  a real light that comes along to Roblox: one at every lantern, fire, candle group and screen
 All of them take and give back pieces, and mirror, row, ring, copy, move and rough also take lists. bpy, bmesh, Vector, Matrix, math and random work too. Your names are still there in the next call.
 
 How to get a good one
@@ -501,7 +584,20 @@ How to get a good one
 5. Pieces go a little into each other. Nothing may float: the notes tell you which do.
 6. Cut windows and wheel arches with rs.cut, then put dark pieces or glass inside.
 7. Look at every picture as if somebody else made it. Say what is wrong, fix that, look again. Two or three rounds.
-Triangles: a prop under 5000, a vehicle or creature under 20000. Fewer sides on small round things (8 to 14).
+Look inside something, or at one corner, with look_blender from and to, two places in studs.
+Triangles: a prop under 5000, a vehicle or creature under 20000, a building under 60000. Fewer sides on small round things (8 to 14).
+
+Textures
+looks: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales, panel
+- First the shape, then the textures: a texture never saves a bad shape, and every rs.texture makes the next picture a little slower. texture_blender does the same to a finished model, with many materials in one call.
+- They lay themselves around every piece: flat on walls, around pillars and barrels, boards along the long side. turn=90 turns them across.
+- quality: high has colour, bumps and shine, for realistic, horror, fantasy and anything seen close. basic is one clean painted picture without shine, for cartoon, simulator and low poly games, for small props and for phones. One game uses one of the two.
+- tile is how many studs one picture covers. The default fits a player. Check it on the picture: a brick is about .9 long and .3 high, a board .6 to 1 wide, a roof tile .8. Too big looks like a toy, too small turns to grey noise far away. Small props need a smaller tile, hills and big floors a bigger one.
+- wear 0 is new, .25 normal, .6 old. top puts something on it: [{'what': 'moss', 'amount': .3}]. Also dirt, snow, rust, cracks, scratches, stains, chips, wet. One or two, where a story explains them: moss low and in the shade, rust where water runs, dirt at the ground.
+- Two or three strong textures in a model are enough: walls, roof, wood. Trims, glass, lamps, doors and small metal stay plain or nearly plain, so the eye can rest. Neighbours differ in brightness: light walls, dark roof, middle wood.
+- The same kind of thing in two places: two materials with another seed and a slightly different colour, so it doesn't look copied.
+- Each texture with high quality is 3 pictures in Roblox. Use up to 6 in one model, and the same material again in the next one. They are uploaded to the person's account the first time only.
+- They come along with blender_to_studio. For parts, floors and walls made in Studio: texture_to_studio, then the Material and MaterialVariant of the part.
 
 Recipes
 - Car: chassis, lower body, hood, cabin with taper .8, rs.cut wheel arches (cylinders along x), glass box just inside the cabin with cut windows, bumpers, grille with a row of bars, lights, mirrors, door lines and handles, exhaust. Wheels: tire, rim, 5 spokes with rs.ring around X, each wheel an rs.part.
@@ -510,7 +606,8 @@ Recipes
 - Tree: trunk rs.tube with r2, 3 to 5 branches, crowns of rs.ball detail 2 with rs.rough .35, two greens.
 - Rock: rs.ball detail 2, flat egg shape, rs.rough .4, a smaller second one next to it. Sink it a little.
 - Creature: body from 2 or 3 eggs that go into each other, big head, eyes (white, dark, small shine), legs and arms as tubes with r2, tail, belly in a lighter colour. Head, legs and arms each an rs.part.
-- House piece, furniture: frame, legs with taper, cushions with bevel .25, buttons, feet.
+- A whole house or building: read the skill blender_house.
+- Furniture: frame, legs with taper, cushions with bevel .25, buttons, feet.
 
 Example: a small pickup truck
 ` + '```python' + String.raw`
@@ -923,6 +1020,14 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - Without ElevenLabs: search_asset with type audio. Never make up an id.`,
 
   ui: `# Screens and menus that look expensive
+
+Two ways to make a screen. Choose for each screen, and say in one sentence which one you took and why:
+- **Built by a LocalScript.** For everything that comes from data or changes while you play: shops, inventories, quest lists, leaderboards, pets, upgrades, health and coin bars, messages, damage numbers, name tags over enemies, choices in a dialogue. One LocalScript in StarterPlayerScripts makes the ScreenGui with the kit below. New items show up by themselves, and ten screens stay the same style. You can't see it in Studio before you press Play, so look at it in a playtest.
+- **Ready objects in StarterGui.** For screens that stay the same and that the person wants to see, move and restyle by hand in Studio: title screen, settings, credits, controls, a logo, a Figma design. A ScreenGui made with edit_instances, and one small LocalScript in it that only connects the buttons with WaitForChild. screen_capture shows it at once.
+- **Both, the best for most windows in a game somebody edits by hand.** The window and one finished card are objects, the card is called Template and has Visible off. The LocalScript clones it for every item in the data.
+How to choose: does the game already have screens? Do it their way. Did the person say "let me edit it" or send a design? Objects. Does the number of things come from a table, or does it change each second? Script. Not sure: a script for what lives in the game, objects for what you see before it.
+Not every screen is a flat window either: a price over a shop item or a name over a head is a BillboardGui, a scoreboard or a keypad on a wall is a SurfaceGui, a 3D item in a slot is a ViewportFrame, "press E" is a ProximityPrompt, a loading screen is a LocalScript in ReplicatedFirst. The best screen is sometimes none: show it in the world.
+Made by a script: set everything first and Parent last, ResetOnSpawn off, build it once and then only change texts and sizes, never make it again each frame. A SurfaceGui with buttons lives in StarterGui or PlayerGui, with the part as its Adornee.
 
 What people see as "premium" is care, not decoration: one style, clear order, depth, and an answer to every touch. Decide these four before the first Frame, and say them in one sentence:
 1. **Style**, from the kind of game:

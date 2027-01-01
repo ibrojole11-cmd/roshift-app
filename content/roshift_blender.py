@@ -46,7 +46,8 @@ def _read(m):  # a Blender material -> the closest thing Roblox has
     kind = m.get("roblox") or ("Neon" if glow else "Glass" if alpha < .9 else next((k for k, w in STUFF if any(x in words for x in w.split())), "Metal" if metal > .5 else "SmoothPlastic"))
     if kind == "Neon" and not glow and "roblox" not in m: kind = "SmoothPlastic"
     out = {"name": m.name, "color": "#" + "".join(f"{round(_screen(x) * 255):02x}" for x in color), "material": kind, "transparency": round(1 - alpha, 2) if alpha < .98 else 0}
-    if picture: out["picture"] = True
+    if _maps(m): out["texture"] = m.name
+    elif picture: out["picture"] = True
     return out
 
 
@@ -70,7 +71,10 @@ def _put(name, mesh, at=(0, 0, 0), rot=(0, 0, 0), material=None, bevel=0, segmen
         b = o.modifiers.new("Bevel", "BEVEL"); b.width, b.segments, b.limit_method, b.angle_limit = bevel, segments, "ANGLE", math.radians(35)
         if hasattr(b, "harden_normals"): b.harden_normals = False
     if smooth: _smooth(o, smooth)
+    if smooth and smooth < 180: _even(o)
     return o
+def _even(o):  # big faces decide how the light falls, so a soft edge or a cut window leaves no smears on a flat wall
+    with contextlib.suppress(Exception): w = o.modifiers.new("Even Light", "WEIGHTED_NORMAL"); w.keep_sharp, w.weight = True, 90
 def _bm(name, fill):
     bm = bmesh.new()
     try:
@@ -93,6 +97,7 @@ def start(name):
     return c
 def mat(name, color="#c8c8c8", rough=.55, metal=0.0, glow=0.0, alpha=1.0, roblox=None):
     """A material. roblox: the Roblox material it turns into, like Wood, Metal, Glass, Neon, Brick or SmoothPlastic."""
+    if isinstance(rough, str): rough, roblox = .55, roblox or rough  # mat("Wall", "#b5533c", "Brick") is clear enough
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     if not m.use_nodes: m.use_nodes = True
     n, c = _principled(m), [*_rgb(color), 1]
@@ -101,11 +106,13 @@ def mat(name, color="#c8c8c8", rough=.55, metal=0.0, glow=0.0, alpha=1.0, roblox
             for x in names:
                 if x in n.inputs: n.inputs[x].default_value = value; return
         put(c, "Base Color"); put(rough, "Roughness"); put(metal, "Metallic"); put(alpha, "Alpha"); put(c if glow else [0, 0, 0, 1], "Emission Color", "Emission"); put(glow, "Emission Strength")
-    m.diffuse_color = [*c[:3], alpha]; m.roughness, m.metallic = max(rough, .3), metal * .3  # only for the pictures: full metal looks black in them
+    if not _conf(m): m.diffuse_color = [*c[:3], alpha]
+    m.roughness, m.metallic = max(rough, .3), metal * .3  # only for the pictures: full metal looks black in them
+    if _conf(m): return m  # its texture stays on. rs.texture(m, None) takes it off
     if roblox: m["roblox"] = roblox
     elif "roblox" in m: del m["roblox"]
     return m
-def box(name, size, at=(0, 0, 0), mat=None, bevel=.06, rot=(0, 0, 0), segments=2, taper=1.0):
+def box(name, size, at=(0, 0, 0), mat=None, bevel=.06, rot=(0, 0, 0), segments=None, taper=1.0):
     """A block. at is its middle. bevel rounds the edges. taper makes the top smaller (0.8) or bigger (1.2)."""
     x, y, z = [abs(s) / 2 for s in size]
     def fill(bm):
@@ -113,7 +120,7 @@ def box(name, size, at=(0, 0, 0), mat=None, bevel=.06, rot=(0, 0, 0), segments=2
         top = [bm.verts.new(p) for p in ((-x * t, -y * t, z), (x * t, -y * t, z), (x * t, y * t, z), (-x * t, y * t, z))]
         bm.faces.new(low[::-1]); bm.faces.new(top)
         for i in range(4): bm.faces.new((low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]))
-    return _put(name, _bm(name, fill), at, rot, mat, min(bevel, x * .9, y * .9, z * .9), segments)
+    return _put(name, _bm(name, fill), at, rot, mat, min(bevel, x * .9, y * .9, z * .9), segments or (1 if bevel <= .1 else 2), 50)
 def cyl(name, r, h, at=(0, 0, 0), mat=None, r2=None, sides=24, bevel=.04, rot=(0, 0, 0)):
     """A cylinder standing up, at its middle. r2 is the radius at the top, 0 makes a cone. rot=(0, 90, 0) lays it along X, (90, 0, 0) along Y."""
     top = r if r2 is None else r2
@@ -185,7 +192,9 @@ def cut(o, *tools):
         for x in (t if isinstance(t, (list, tuple)) else [t]): bpy.data.objects.remove(x, do_unlink=True)
     for w, s in bevels:
         b = o.modifiers.new("Bevel", "BEVEL"); b.width, b.segments, b.limit_method, b.angle_limit = min(w, .05), s, "ANGLE", math.radians(35)
-    return _smooth(o, angle)
+    _smooth(o, angle)
+    if 0 < angle < 180: _even(o)
+    return o
 def copy(o, at=None, rot=None, name=None):
     """Another one just like it."""
     if isinstance(o, (list, tuple)): return [copy(x, at, rot, name) for x in o]
@@ -220,10 +229,322 @@ def part(name, *pieces):
     for p in pieces:
         for o in (p if isinstance(p, (list, tuple)) else [p]): o["roshift_part"] = name
     return pieces
+def light(name, at, color="#ffb866", range=16, brightness=1.5, shadows=False):
+    """A real light that comes along to Roblox: at a lantern, a candle, a fire, a screen. range is in studs, up to 60."""
+    o = bpy.data.objects.new(name, None); o.empty_display_type, o.empty_display_size = "SPHERE", .4; _home().objects.link(o); o.location = at
+    o["roshift_light"] = json.dumps({"color": [round(_screen(float(v)), 4) for v in _rgb(color)], "range": max(1, min(60, float(range))), "brightness": max(0, min(10, float(brightness))), "shadows": bool(shadows)}); return o
+def _lights(names=None):
+    keep = set(names or ()); c = bpy.data.collections.get(_now["name"]) or next((c for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), None)
+    return [(o, json.loads(o["roshift_light"])) for o in (c.all_objects if c else []) if o.get("roshift_light") and (not keep or c.name in keep or o.name in keep)][:60]
 def move(o, by):
     for x in (o if isinstance(o, (list, tuple)) else [o]): x.location = Vector(x.location) + Vector(by)
     return o
-HELP = [start, mat, box, cyl, lathe, ball, tube, plate, cut, copy, mirror, row, ring, rough, part, move]
+# ---------------------------------------------------------------- textures. Drawn here from numbers, so they repeat without a seam and belong to nobody else
+class _Draw:  # one square that repeats. x goes right and y goes up, both from 0 to 1
+    def __init__(s, n, seed):
+        s.n, s.rng = n, np.random.default_rng(int(seed) & 0xffffffff); a = (np.arange(n, dtype=np.float32) + .5) / n; s.x, s.y = np.meshgrid(a, a); s.one = np.ones((n, n), np.float32)
+    def _wave(s, cx, cy):
+        cx, cy = max(1, min(int(round(cx)), s.n // 2)), max(1, min(int(round(cy)), s.n // 2)); a = s.rng.random((cy, cx), np.float32) * math.tau; gx, gy = np.cos(a), np.sin(a); t = (np.arange(s.n, dtype=np.float32) + .5) / s.n
+        def line(c): p = t * c; i = np.floor(p).astype(np.int32); f = p - i; return i % c, (i + 1) % c, f, f * f * f * (f * (f * 6 - 15) + 10)
+        x0, x1, fx, ux = line(cx); y0, y1, fy, uy = line(cy); fy, uy = fy[:, None], uy[:, None]
+        def corner(j, i, dx, dy): return gx[j][:, i] * dx + gy[j][:, i] * dy
+        low = corner(y0, x0, fx, fy) * (1 - ux) + corner(y0, x1, fx - 1, fy) * ux; high = corner(y1, x0, fx, fy - 1) * (1 - ux) + corner(y1, x1, fx - 1, fy - 1) * ux; return low * (1 - uy) + high * uy
+    def noise(s, cells, detail=4, keep=.5, tall=1.0):  # clouds from 0 to 1. tall above 1 stretches them along x
+        out, k = 0, 1
+        for i in range(detail): out = out + s._wave(cells * 2 ** i, cells * tall * 2 ** i) * k; k *= keep
+        low, high = np.percentile(out[::4, ::4], (1, 99)); return np.clip((out - low) / max(high - low, 1e-6), 0, 1)
+    def bend(s, amount, cells=4, detail=3): return s.x + (s.noise(cells, detail) - .5) * amount, s.y + (s.noise(cells, detail) - .5) * amount
+    def spots(s, cx, cy=None, loose=1.0, at=None):  # round cells: how far to the nearest middle, to the edge between two, a number for each cell, and its shade
+        cy = cy or cx; x, y = at or (s.x, s.y); x, y = (x % 1) * cx, (y % 1) * cy; i, j = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32); px, py, r = ((s.rng.random((cy, cx), np.float32) - .5) * loose + .5 for _ in range(3)); shade = s.rng.random((cy, cx), np.float32)
+        near, second, who = s.one * 9, s.one * 9, np.zeros((s.n, s.n), np.int32)
+        for b in (-1, 0, 1):
+            for a in (-1, 0, 1):
+                u, v = (i + a) % cx, (j + b) % cy; d = np.hypot(i + a + px[v, u] - x, j + b + py[v, u] - y); closer = d < near; second = np.where(closer, near, np.minimum(second, d)); who = np.where(closer, v * cx + u, who); near = np.where(closer, d, near)
+        return near, second - near, who, shade.ravel()[who]
+    def blocks(s, rows, cols, gap, shift=.5, at=None, uneven=0):  # rows of blocks: how far inside each one, its shade, where in it from 0 to 1, its row
+        x, y = at or (s.x, s.y); y = (y % 1) * rows; row = np.floor(y).astype(np.int32) % rows; x = (x % 1) * cols + (row * shift if shift != "any" else s.rng.random(rows, np.float32)[row] * cols); base = np.floor(x); fx = x - base; col = base.astype(np.int32) % cols; fy = y - np.floor(y)
+        if uneven: cutx = .5 + (s.rng.random((rows, cols), np.float32) - .5) * uneven; c = cutx[row, col]; left = fx < c; fx = np.where(left, fx / c, (fx - c) / (1 - c)); wide = np.where(left, c, 1 - c); col = col * 2 + np.where(left, 0, 1)
+        else: wide = 1.0
+        in_ = np.minimum(np.minimum(fx, 1 - fx) * wide / cols, np.minimum(fy, 1 - fy) / rows); return np.clip((in_ - gap / 2) * 1.0, 0, 1), s.rng.random((rows, cols * 2), np.float32)[row, col], fx, fy, row
+    def stamp(s, count, shape, size=1.4):  # the same small shape many times, each one turned another way. shape gets (along, across, shade) and says how high it is there, below 0 is nothing
+        x, y = s.x * count, s.y * count; i, j = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32); px, py, turn, shade, tall = (s.rng.random((count, count), np.float32) for _ in range(5)); h, c, t = s.one * -1, s.one * 0, s.one * 0
+        for b in (-1, 0, 1):
+            for a in (-1, 0, 1):
+                u, v = (i + a) % count, (j + b) % count; dx, dy, w = x - i - a - px[v, u], y - j - b - py[v, u], turn[v, u] * math.tau; k, l = np.cos(w), np.sin(w); p, q = (dx * k + dy * l) * size, (dy * k - dx * l) * size; up = shape(p, q, shade[v, u]); up = np.where(up > 0, up * .6 + tall[v, u] * .4, -1); hit = up > h; h = np.where(hit, up, h); c = np.where(hit, shade[v, u], c); t = np.where(hit, q, t)
+        return h, c, t
+    def soft(s, a, size):  # blurs, and still repeats
+        k = np.fft.fftfreq(s.n); w = np.exp(-2 * (math.pi * size * s.n) ** 2 * k * k).astype(np.float32); return np.fft.irfft2(np.fft.rfft2(a) * w[:, None] * w[None, :s.n // 2 + 1], (s.n, s.n)).astype(np.float32)
+def _step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+def _mix(a, b, t): t = t[..., None] if np.ndim(t) == 2 and max(np.ndim(a), np.ndim(b)) > 2 else t; return a + (b - a) * t
+def _shade(c, k): return c * k[..., None]
+def _hue(d, c, r, amount):  # a little warmer or colder for each piece
+    return c * (1 + (r[..., None] - .5) * amount * np.array((1.0, .55, .3), np.float32))
+
+# every one gives back: height 0 to 1, colour, roughness, metal, and sometimes glow
+def _t_brick(d, a, b):
+    in_, r, fx, fy, row = d.blocks(20, 8, .0055, .5, d.bend(.0028, 12)); g, f = d.noise(40, 4), d.noise(10, 3); top = _step(0, .0045, in_ + (g - .5) * .002); h = top * (.74 + r * .2) + g * .1 * top + (1 - top) * (.24 + g * .16)
+    c = _hue(d, _shade(a[None, None], .78 + .38 * r + (g - .5) * .24 + (f - .5) * .14), r, .2); return h, _mix(_shade(b[None, None], .82 + g * .3), c, top), .8 + g * .15, 0
+def _t_stone_wall(d, a, b):
+    in_, r, fx, fy, row = d.blocks(9, 4, .004, "any", d.bend(.016, 7), .5); g, f, k = d.noise(24, 5), d.noise(6, 4), d.noise(9, 5); top = _step(0, .011, in_ + (g - .5) * .004); h = top * (.56 + r * .22) + (g * .14 + k * .2) * top + (1 - top) * .16
+    return h, _mix(_shade(b[None, None], .8 + g * .3), _hue(d, _shade(a[None, None], .72 + r * .36 + (g - .5) * .28 + (k - .5) * .28), f, .16), top), .84 + g * .12, 0
+def _t_cobble(d, a, b):
+    near, edge, who, r = d.spots(9, 9, .75, d.bend(.012, 10)); g = d.noise(30, 4); top = _step(.03, .2, edge); h = top * (.95 - near * .55 + r * .12) + g * .07; return h, _mix(_shade(b[None, None], .75 + g * .35), _hue(d, _shade(a[None, None], .68 + r * .5 + (g - .5) * .25), r, .16), top), .72 + g * .2, 0
+def _t_planks(d, a, b):
+    in_, r, fx, fy, row = d.blocks(8, 1, .006, "any"); s2 = d.rng.random(8, np.float32)[row]; y = d.y * 8; g = d.noise(5, 5, .6, 14); fine = d.noise(10, 3, .6, 22); gx = (d.x + s2) % 1; ring = np.sin((y + g * 1.7 + s2 * 9) * 11) * .5 + .5; top = _step(0, .004, np.minimum(fy, 1 - fy) / 8 - .003) * _step(0, .002, np.minimum(fx, 1 - fx) - .0015)
+    h = top * (.72 + s2 * .12 + fine * .1 + ring * .06); return h, _mix(b[None, None], _hue(d, _shade(a[None, None], .72 + s2 * .36 + (g - .5) * .3 + (ring - .5) * .12 + (fine - .5) * .22), s2, .14), top), .62 + fine * .24, 0
+def _t_wood(d, a, b):
+    x = d.x; y = d.y * 6 + (d.noise(2, 3, .5, 2) - .5) * 1.5; fine = d.noise(7, 4, .62, 30); long = d.noise(2, 3, .6, 12); kx, ky = (d.rng.random(2) * .6 + .2); dx, dy = (x - kx), (d.y - ky); dx -= np.round(dx); dy -= np.round(dy); knot = np.exp(-((dx * 7) ** 2 + (dy * 15) ** 2)); eye = np.exp(-((dx * 26) ** 2 + (dy * 40) ** 2)); w = np.sin((y + knot * 1.6 * np.sign(dy)) * math.tau) * .5 + .5; ring = _step(.35, 1, w) * (.55 + long * .45)
+    dark = np.clip(ring * .6 + (1 - fine) * .24 + eye * .9, 0, 1); return .6 + fine * .18 - ring * .14 - eye * .2, _shade(_mix(a[None, None], b[None, None], dark), .9 + long * .14 + (fine - .5) * .12), .52 + (1 - fine) * .2, 0
+def _t_bark(d, a, b):
+    x, y = d.bend(.05, 4); near, edge, who, r = d.spots(4, 15, 1, (x, y)); g = d.noise(16, 5, .55, 3); top = _step(.02, .4, edge); h = top * .7 + g * .3; return h, _mix(b[None, None], _shade(a[None, None], .66 + g * .55 + r * .14), top), .9 + g * .08, 0
+def _t_shingles(d, a, b):
+    in_, r, fx, fy, row = d.blocks(12, 12, .005, .5, None, .35); g, f = d.noise(9, 4, .6, .2), d.noise(5, 3); side = _step(0, .004, np.minimum(fx, 1 - fx) / 14 - .0012); lift = (1 - fy); h = side * (.16 + lift * .66 + r * .1) + g * .07
+    return h, _hue(d, _shade(_mix(b[None, None], a[None, None], side * (.35 + .65 * _step(0, .1, 1 - fy))), .66 + r * .44 + (g - .5) * .24 + (f - .5) * .14), r, .12), .8 + g * .15, 0
+def _t_roof_tiles(d, a, b):
+    rows, cols = 8, 10; g, f = d.noise(26, 4), d.noise(5, 3); h, c, dark = d.one * -1, d.one * 0, d.one * 0
+    for k in (1, 0): # the row above lies over the one below, and each one ends round
+        y = d.y * rows; row = np.floor(y).astype(np.int32) + k; fx = (d.x * cols) % 1; col = np.floor(d.x * cols).astype(np.int32); r = d.rng.random((rows, cols), np.float32)[row % rows, col]; low = row - .16 * np.sqrt(np.clip(1 - (fx * 2 - 1) ** 2, 0, 1)); v = y - low; arch = np.sqrt(np.clip(1 - ((fx * 2 - 1) / .97) ** 2, 0, 1)); up = np.where(v >= 0, arch * .5 + .42 * (1 - v / 1.25) + r * .05, -1); hit = up > h; h = np.where(hit, up, h); c = np.where(hit, r, c); dark = np.where(hit, _step(0, .4, arch) * _step(1.16, .93, v), dark)
+    return np.clip(h, 0, 1) + g * .04, _hue(d, _shade(_mix(b[None, None], a[None, None], dark), .8 + c * .32 + (g - .5) * .2 + (f - .5) * .18), c, .18), .72 + g * .2, 0
+def _t_plaster(d, a, b):
+    g, f, big, k = d.noise(60, 3), d.noise(14, 4), d.noise(3, 4), d.noise(5, 3, .6, .7); h = .4 + (f - .5) * .34 + (g - .5) * .2 + (k - .5) * .3; return h, _shade(_mix(a[None, None], b[None, None], np.clip((big - .45) * .55, 0, 1)), .95 + (g - .5) * .05 + (f - .5) * .05), .86 + g * .1, 0
+def _t_concrete(d, a, b):
+    g, f, big = d.noise(60, 3), d.noise(9, 5), d.noise(3, 5); near, edge, who, r = d.spots(26, 26, 1); hole = _step(.16, .07, near) * (r > .78); return .7 + (f - .5) * .16 + (g - .5) * .1 - hole * .55, _shade(_mix(a[None, None], b[None, None], np.clip(big * .7, 0, 1)), .88 + g * .14 + (f - .5) * .14 - hole * .3), .82 + g * .14, 0
+def _t_tiles(d, a, b):
+    in_, r, fx, fy, row = d.blocks(6, 6, .008, 0); g, f = d.noise(30, 3), d.noise(5, 4); top = _step(0, .005, in_); return top * .8 + g * .02 + (1 - top) * .3, _mix(_shade(b[None, None], .85 + g * .25), _shade(a[None, None], .9 + r * .12 + (f - .5) * .08), top), np.where(top > .5, .14 + f * .1, .8), 0
+def _t_marble(d, a, b):
+    x, y = d.bend(.34, 3, 5); v = np.abs(np.sin((x * 2 + y * 3) * math.pi)); thin = np.exp(-v * 14); v2 = np.abs(d.noise(4, 6) - .5) * 2; vein = np.clip(thin * .8 + np.exp(-v2 * 24) * .5, 0, 1); f = d.noise(3, 4); return .5 - vein * .06, _mix(_shade(a[None, None], .94 + f * .08), b[None, None], vein * .75), .16 + vein * .12, 0
+def _t_rock(d, a, b):
+    near, edge, who, r = d.spots(5, 5, 1, d.bend(.11, 5, 5)); g, f = d.noise(6, 6, .55), d.noise(30, 4); crack = _step(.09, 0, edge); h = .3 + g * .62 + r * .12 - crack * .3; return h, _shade(_mix(b[None, None], a[None, None], np.clip(g * 1.1 - crack * .5, 0, 1)), .8 + f * .3 + (r - .5) * .16), .86 + f * .12, 0
+def _t_dirt(d, a, b):
+    g, f, k = d.noise(7, 6, .6), d.noise(50, 3), d.noise(16, 4); s, r, _ = d.stamp(13, lambda p, q, w: (1 - np.hypot(p, q * (1.2 + w)) / (.1 + w * .24)) * (w > .25), 1); on = _step(0, .12, s); h = g * .34 + k * .2 + f * .1 + on * (.16 + .3 * np.clip(s, 0, 1)); grey = np.array((.55, .52, .48), np.float32)[None, None] * .5 + a[None, None] * .5
+    return h, _mix(_shade(_mix(b[None, None], a[None, None], g * .6 + k * .4), .82 + f * .32), _shade(grey, .72 + r * .36 + (f - .5) * .2), on), .92 - on * .14, 0
+def _t_sand(d, a, b):
+    x, y = d.bend(.09, 4, 3); w = (np.sin((y * 13) * math.tau) * .5 + .5) ** 1.5; g, big = d.noise(d.n // 5, 2), d.noise(3, 4); return w * .55 + g * .2 + big * .2, _mix(b[None, None], a[None, None], np.clip(.35 + w * .4 + big * .3, 0, 1)) * (.88 + g * .2)[..., None], .92, 0
+def _t_grass(d, a, b):
+    big, g = d.noise(3, 3), d.noise(30, 3); h, c = d.one * 0, d.one * .5
+    for k in range(5):
+        s, r, _ = d.stamp(17, lambda p, q, w: (1 - (p / 1.25) ** 2) * _step(.1, .02, np.abs(q + p * p * .22 * (w - .5)) + np.abs(p) * .05), 1); up = np.where(s > 0, s * .75 + k * .05, 0); hit = up > h; c = np.where(hit, r, c); h = np.maximum(h, up)
+    return np.clip(h, 0, 1), _hue(d, _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.15, 0, 1)), .72 + c * .4 + (big - .5) * .2 + (g - .5) * .1), c, .3), .86, 0
+def _t_leaves(d, a, b):
+    h, c, v, g = d.one * 0, d.one * .3, d.one * 0, d.noise(4, 3)
+    for k in range(4):
+        s, r, q = d.stamp(9, lambda p, q, w: np.where((np.abs(p) < 1) & (np.abs(q) < .46 * (1 - p * p) * (1 - p * .25)), 1 - np.abs(p) * .5 - np.abs(q) * .3, -1), 1.35); up = np.where(s > 0, s * .62 + k * .1, 0); hit = up > h; c = np.where(hit, r, c); v = np.where(hit, _step(.05, .015, np.abs(q)), v); h = np.maximum(h, up)
+    return np.clip(h, 0, 1) - v * .05, _hue(d, _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.3 - .12, 0, 1)), .68 + c * .46 + v * .16 + (g - .5) * .16), c, .3), .68, 0
+def _t_fabric(d, a, b):
+    n = 48; u, v = np.sin(d.x * n * math.tau), np.sin(d.y * n * math.tau); over = np.sin(d.x * n * math.pi) * np.sin(d.y * n * math.pi) > 0; h = np.where(over, np.abs(u), np.abs(v)); g = d.noise(7, 4); return h * .8, _shade(_mix(a[None, None], b[None, None], np.where(over, .12, .42)), .84 + h * .16 + (g - .5) * .14), .94, 0
+def _t_leather(d, a, b):
+    near, edge, who, r = d.spots(56, 56, 1, d.bend(.012, 20)); g = d.noise(5, 4); top = _step(0, .34, edge); return top * .7 + g * .16, _mix(b[None, None], _shade(a[None, None], .86 + g * .22 + r * .05), .6 + top * .4), .46 + (1 - top) * .3 + g * .1, 0
+def _t_metal(d, a, b):
+    g, f = d.noise(3, 4, .7, 70), d.noise(4, 4); return .5 + (g - .5) * .3, _shade(_mix(a[None, None], b[None, None], np.clip(f * .3, 0, 1)), .88 + g * .2), .3 + g * .16 + f * .12, .92
+def _t_painted_metal(d, a, b):
+    g, f = d.noise(7, 6, .6), d.noise(40, 3); chip = _step(.8, .85, g + (f - .5) * .1); rim = _step(.75, .81, g + (f - .5) * .1) - chip; rust = np.array((.36, .19, .1), np.float32)[None, None]; return .62 + (f - .5) * .05 - chip * .3, _mix(_mix(_shade(a[None, None], .92 + f * .12 + (g - .5) * .1), rust, rim * .6), _shade(b[None, None], .75 + f * .4), chip), .38 + f * .1 + rim * .4 + chip * .14, chip * .8
+def _t_rust(d, a, b):
+    g, f, h2 = d.noise(5, 6, .6), d.noise(44, 4), d.noise(12, 5); return .35 + h2 * .4 + f * .2, _shade(_mix(b[None, None], a[None, None], np.clip(g * 1.15 - .1, 0, 1)), .68 + f * .4 + (h2 - .5) * .34), .84 + f * .14, _step(.3, .1, g) * .5
+def _t_diamond_plate(d, a, b):
+    n = 10; u, v = d.x * n, d.y * n; i = (np.floor(u) + np.floor(v)).astype(int) % 2; p, q = u % 1 - .5, v % 1 - .5; s = np.where(i == 0, p + q, p - q) * .7071; t = np.where(i == 0, p - q, p + q) * .7071; k = _step(1, .72, np.hypot(s / .46, t / .15)); g = d.noise(5, 5); f = d.noise(60, 2); return .25 + k * .65, _shade(_mix(b[None, None], a[None, None], .45 + k * .55), .82 + g * .22 + f * .08), .34 + g * .2 - k * .08, .9
+def _t_corrugated(d, a, b):
+    w = np.sin(d.x * 10 * math.tau) * .5 + .5; g, f = d.noise(5, 5, .55, .35), d.noise(40, 3); return w * .9, _shade(_mix(a[None, None], b[None, None], np.clip(_step(.62, .95, g) * .8, 0, 1)), .8 + w * .16 + f * .1), .42 + g * .22, .75 - _step(.62, .95, g) * .5
+def _t_asphalt(d, a, b):
+    near, edge, who, r = d.spots(70, 70, 1); g, f = d.noise(4, 4), d.noise(40, 3); p = _step(.55, .2, near); return p * .5 + f * .3, _shade(_mix(a[None, None], b[None, None], p * r * .7), .78 + g * .24 + f * .16), .88, 0
+def _t_snow(d, a, b):
+    g, f, big = d.noise(9, 5), d.noise(70, 2), d.noise(3, 3); return big * .5 + g * .35 + f * .08, _mix(b[None, None], a[None, None], np.clip(.35 + big * .4 + g * .4, 0, 1)), .72 - (f > .93) * .4, 0
+def _t_ice(d, a, b):
+    near, edge, who, r = d.spots(4, 4, 1, d.bend(.1, 5, 4)); crack = np.exp(-edge * 34); g = d.noise(4, 6); f = d.noise(26, 3); return .5 + g * .1 - crack * .12, _mix(_mix(b[None, None], a[None, None], g), np.ones(3, np.float32)[None, None], np.clip(crack * .75 + _step(.8, 1, f) * .16, 0, 1)), .1 + crack * .3 + f * .08, 0
+def _t_lava(d, a, b):
+    near, edge, who, r = d.spots(5, 5, 1, d.bend(.12, 5, 5)); g = d.noise(10, 5); hot = _step(.17, .0, edge + (g - .5) * .1); crust = 1 - hot; hot2 = hot ** 2; return crust * (.55 + g * .4), _mix(_shade(b[None, None], .6 + g * .8), _mix(a[None, None], np.array((1, .86, .35), np.float32)[None, None], hot2 * .75), hot), .5 + crust * .42, 0, hot
+def _t_thatch(d, a, b):
+    y = d.y * 5; fy = y % 1; g = d.noise(46, 4, .65, .1); f = d.noise(6, 4); edge = _step(0, .07, 1 - fy + (g - .5) * .12); return g * .5 + (1 - fy) * .45, _shade(_mix(b[None, None], a[None, None], np.clip(g * .75 + .25 * edge, 0, 1)), .68 + (1 - fy) * .2 + edge * .12 + (f - .5) * .2), .95, 0
+def _t_scales(d, a, b):
+    n = 12; h, sh, e = d.one * -1, d.one * 0, d.one * 0
+    for k in (0, 1):
+        v = d.y * n + k * .5; u = d.x * n + k * .5; j, i = np.floor(v).astype(int), np.floor(u).astype(int); fx, fy = u % 1 - .5, v % 1; r = np.hypot(fx * 1.02, (fy - .62)); up = np.where(r < .52, 1 - fy * .9, -1) * 1.0; s = d.rng.random((n, n), np.float32)[j % n, i % n]; sh = np.where(up > h, s, sh); e = np.where(up > h, r / .52, e); h = np.maximum(h, up)
+    g = d.noise(24, 3); return np.clip(h, 0, 1), _shade(_mix(a[None, None], b[None, None], _step(.55, 1, e) * .8), .78 + sh * .34 + (g - .5) * .14), .42 + g * .12, 0
+def _t_panel(d, a, b):
+    in_, r, fx, fy, row = d.blocks(4, 3, .006, "any", None, .45); in2, r2, *_ = d.blocks(8, 6, .004, "any", None, .5); g = d.noise(30, 3); f = d.noise(4, 5); top = _step(0, .004, in_); small = _step(0, .003, in2) * (r > .55) + (r <= .55); bolt = _step(.0075, .004, np.hypot((fx * .33) % .29 - .02, (fy * .25) % .21 - .02)); return top * (.5 + r * .2) * (.75 + .25 * small) + bolt * .12, _shade(_mix(b[None, None], a[None, None], top * (.55 + .45 * small)), .84 + r * .2 + (f - .5) * .1 + g * .05), .4 + g * .14 + (f - .5) * .14, .55
+# name: how it is drawn, colour, second colour (joints, gaps, veins or shadows), studs before it repeats, how deep it is in studs, does it have a grain, the Roblox material
+LOOKS = {"brick": (_t_brick, "#a5523c", "#b8afa3", 8, .09, 0, "Brick"), "stone_wall": (_t_stone_wall, "#8d8a84", "#5e5a54", 9, .22, 0, "Slate"), "cobble": (_t_cobble, "#85827d", "#4b4843", 8, .2, 0, "Cobblestone"), "planks": (_t_planks, "#a3764a", "#33241a", 8, .09, 1, "WoodPlanks"), "wood": (_t_wood, "#a87a4c", "#6b4527", 5, .03, 1, "Wood"), "bark": (_t_bark, "#6b5140", "#2c2019", 5, .26, 1, "Wood"),
+    "shingles": (_t_shingles, "#5d6470", "#22252c", 9, .16, 0, "Slate"), "roof_tiles": (_t_roof_tiles, "#b45a3a", "#4d2217", 9, .3, 0, "Brick"), "thatch": (_t_thatch, "#c9a562", "#5f4526", 9, .24, 0, "Fabric"), "plaster": (_t_plaster, "#e6dccb", "#bdae98", 10, .05, 0, "Concrete"), "concrete": (_t_concrete, "#a2a29e", "#7e7e7b", 12, .05, 0, "Concrete"), "tiles": (_t_tiles, "#e4e8ea", "#8e9296", 6, .05, 0, "Marble"), "marble": (_t_marble, "#ece9e4", "#7d7a7c", 12, .01, 0, "Marble"),
+    "rock": (_t_rock, "#8a857d", "#4a4742", 11, .5, 0, "Slate"), "dirt": (_t_dirt, "#7b583b", "#4a3322", 9, .14, 0, "Ground"), "sand": (_t_sand, "#dcc08c", "#b8955f", 9, .12, 0, "Sand"), "grass": (_t_grass, "#6fa63c", "#2c5120", 7, .22, 0, "Grass"), "leaves": (_t_leaves, "#5f9a3a", "#1f3d18", 6, .4, 0, "LeafyGrass"), "snow": (_t_snow, "#f7fafd", "#cddbea", 12, .16, 0, "Snow"), "ice": (_t_ice, "#c4e6f4", "#6fb2d2", 11, .04, 0, "Ice"), "lava": (_t_lava, "#ff5a14", "#231a19", 10, .4, 0, "Basalt"),
+    "fabric": (_t_fabric, "#8a3b45", "#5d232c", 2.4, .02, 0, "Fabric"), "leather": (_t_leather, "#6d4128", "#321a10", 3, .025, 0, "Fabric"), "metal": (_t_metal, "#b9bec5", "#8a9099", 6, .008, 1, "Metal"), "painted_metal": (_t_painted_metal, "#3f6fa6", "#8f959b", 7, .015, 0, "Metal"), "rust": (_t_rust, "#a8562a", "#4b2a1d", 7, .05, 0, "CorrodedMetal"), "diamond_plate": (_t_diamond_plate, "#aeb4bb", "#7b8189", 4, .05, 0, "DiamondPlate"), "corrugated": (_t_corrugated, "#a3abb0", "#8a5a3c", 7, .22, 0, "Metal"),
+    "asphalt": (_t_asphalt, "#4a4b4f", "#8a8a88", 8, .04, 0, "Asphalt"), "scales": (_t_scales, "#4f8a52", "#1d3a24", 5, .12, 0, "SmoothPlastic"), "panel": (_t_panel, "#c3c9d2", "#4a515d", 10, .05, 0, "Metal")}
+ON_TOP = ("moss", "dirt", "snow", "rust", "cracks", "scratches", "stains", "chips", "wet")
+def _top(d, what, amount, color, m):  # something more on top of it
+    h, c, ro, me = m; k = max(0, min(1, amount)); g, f = d.noise(5, 6, .58), d.noise(44, 3); low = 1 - h; col = lambda x: np.array([_screen(v) for v in _rgb(color or x)], np.float32)[None, None]
+    if what in ("moss", "dirt", "snow", "rust"):
+        t = _step(1.06 - k, 1.24 - k, g * .62 + (h if what == "snow" else low) * (.38 if what in ("moss", "dirt") else .14) + (f - .5) * .12 + .12); skin = {"moss": "#5b7a34", "dirt": "#54412f", "snow": "#f4f8fc", "rust": "#8c4a25"}[what]
+        return h * (1 - t * .5) + t * (.55 if what in ("moss", "snow") else .3) * (.7 + f * .4), _mix(c, _shade(col(skin), .74 + f * .42 + (g - .5) * .2), t * (.92 if what != "dirt" else .75)), _mix(ro, .94 if what != "snow" else .74, t), me * (1 - t)
+    if what == "cracks":
+        near, edge, who, r = d.spots(3 + round(k * 4), None, 1, d.bend(.16, 6, 5)); t = _step(.02 + k * .03, 0, edge) * _step(.75 - k * .6, .95 - k * .6, d.noise(3, 3)); return h - t * .6, _mix(c, c * .28 if not color else np.broadcast_to(col("#222"), c.shape), t * .9), ro, me
+    if what == "scratches":
+        a = d.noise(5, 3, .7, 60); b = d.noise(4, 3, .7, .02); t = _step(1.02 - k * .16, 1.04 - k * .12, np.maximum(a, b)) * _step(.4, .7, g); return h - t * .15, _mix(c, np.clip(c * 1.5 + .12, 0, 1) if not color else np.broadcast_to(col("#ddd"), c.shape), t * .7), ro + t * .1, me
+    if what == "stains":
+        t = np.clip(d.noise(16, 4, .6, .12) * 1.4 - (1 - k) * 1.05, 0, 1) * (.55 + g * .45); return h, _mix(c, c * (col("#4a4038") * .9 + .12), t), ro + t * .06, me
+    if what == "chips":
+        t = _step(1.0 - k * .45, 1.04 - k * .45, g + (f - .5) * .16); return h - t * .3, _mix(c, _shade(col("#9a8f80"), .7 + f * .5), t), _mix(ro, .85, t), me * (1 - t)
+    if what == "wet": t = _step(.35 - k * .1, .8 - k * .35, low * .6 + g * .5); return h * (1 - t * .25), c * (1 - t * .45)[..., None], _mix(ro, .07, t), me
+    raise ValueError(f"{what} can't go on top. These can: {', '.join(ON_TOP)}.")
+def _pictures(look, color, color2, n, seed, basic, tile, deep, wear, top):  # the pictures: colour, bumps, roughness, metal and glow
+    d = _Draw(n, seed); a, b = (np.array([_screen(v) for v in _rgb(x)], np.float32) for x in (color, color2)); h, c, ro, me, *glow = LOOKS[look][0](d, a, b); c = np.broadcast_to(c, (n, n, 3)).astype(np.float32); ro, me = (np.broadcast_to(np.asarray(x, np.float32), (n, n)) for x in (ro, me))
+    for t in top: h, c, ro, me = _top(d, t["what"], t.get("amount", .5), t.get("color"), (h, c, ro, me))
+    h = np.clip(np.nan_to_num(h), 0, 1).astype(np.float32); near = d.soft(h, .006); wide = d.soft(h, .03)
+    calm = .25 if look in ("plaster", "concrete", "sand", "snow") else 1; wear *= max(calm, .5)  # soft dents there, not dark spots that look like mould
+    if wear: g = d.noise(3, 5); f = d.noise(30, 3); c = c * (1 - wear * .5 * np.clip((1 - g) * .7 + (wide - h) * 1.4, 0, 1))[..., None]; c = _mix(c, np.clip(c * 1.35 + .05, 0, 1), np.clip((h - wide) * 3.2 - f * .5, 0, 1) * wear * .8); ro = ro + (g - .5) * .24 * wear
+    step = 1 / n * tile; big = d.soft(h, .0012) if n > 400 else h; dx, dy = ((np.roll(big, -1, k) - np.roll(big, 1, k)) / (2 * step) * deep for k in (1, 0))
+    if basic: # one picture. The light is painted in, soft and clean, because nothing else gives it shape
+        flat = d.soft(np.stack([c[..., i] for i in range(3)], -1).mean(-1), .004)[..., None] / np.maximum(c.mean(-1, keepdims=True), .02); c = _mix(c, c * flat, .55); c = c * np.clip(1 + (-dx * .35 - dy * .6) * .35, .62, 1.3)[..., None] * (1 - np.clip(wide - h, 0, 1) * .45)[..., None]; return {"color": np.clip(c, 0, 1), **({"glow": np.repeat(np.clip(glow[0], 0, 1)[..., None], 3, 2)} if glow else {})}
+    c = c * (1 - np.clip((near - h) * 1.1 + (wide - h) * .55, 0, .6) * calm)[..., None]; long = np.sqrt(dx * dx + dy * dy + 1); out = {"color": np.clip(c, 0, 1), "normal": np.stack((-dx / long, -dy / long, 1 / long), -1) * .5 + .5, "rough": np.repeat(np.clip(ro, .04, 1)[..., None], 3, 2)}
+    if me.max() > .02: out["metal"] = np.repeat(np.clip(me, 0, 1)[..., None], 3, 2)
+    if glow: out["glow"] = np.repeat(np.clip(glow[0], 0, 1)[..., None], 3, 2)
+    return out
+UV = "Roshift UV"
+def texture(m, look="brick", color=None, color2=None, quality="high", tile=None, wear=.25, bump=1.0, top=(), turn=0, seed=1, size=None):
+    """Puts a texture on a material, on every piece that has it. look: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales or panel. None takes it off. quality "high" has bumps and shine, "basic" is one clean picture. tile: studs before it repeats. top: what lies on it, like [("moss", .4)]. turn: 90 turns it."""
+    if isinstance(m, str): m = bpy.data.materials.get(m) or mat(m)
+    old = _conf(m)
+    if look is None:
+        if old: _strip(m); base = _principled(m).inputs["Base Color"]; base.default_value = [*list(m.diffuse_color)[:3], 1]
+        return m
+    if look not in LOOKS: raise ValueError(f"There is no texture called {look}. These exist: {', '.join(LOOKS)}.")
+    if quality not in ("high", "basic"): raise ValueError('quality has to be "high" or "basic".')
+    _, a, b, t, deep, grain, roblox = LOOKS[look]; on = []
+    for x in ([top] if isinstance(top, (str, dict)) else top or ()):
+        x = {"what": x} if isinstance(x, str) else dict(x) if isinstance(x, dict) else dict(zip(("what", "amount", "color"), x))
+        if x.get("what") not in ON_TOP: raise ValueError(f"{x.get('what')} can't go on top. These can: {', '.join(ON_TOP)}.")
+        on.append(x)
+    hexed = lambda x: "#" + "".join(f"{round(_screen(v) * 255):02x}" for v in _rgb(x)); n = int(size) if size in (256, 512, 1024) else 1024 if quality == "high" else 512
+    want = {"look": look, "color": hexed(color or a), "color2": hexed(color2 or b), "quality": quality, "tile": max(.25, float(tile or t)), "wear": max(0, min(1, float(wear))), "bump": max(0, min(3, float(bump))), "top": on, "turn": float(turn), "seed": int(seed), "size": n}
+    if old and {k: v for k, v in old.items() if k != "maps"} == want and all(bpy.data.images.get(x) for x in old["maps"].values()): return m
+    made = _pictures(look, want["color"], want["color2"], n, want["seed"], quality == "basic", want["tile"], deep * want["bump"], want["wear"], on); _strip(m)
+    if not m.use_nodes: m.use_nodes = True
+    p, t = _principled(m), m.node_tree; maps = {}
+    if not p: raise ValueError(f"{m.name} has no Principled BSDF, so a texture can't go on it. Make a new material with rs.mat.")
+    def add(kind, x, y): k = t.nodes.new(kind); k.name = "Roshift"; k["roshift"] = True; k.location = (x, y); return k
+    where = add("ShaderNodeUVMap", -900, 0); where.uv_map = UV
+    def slot(*names): return next((p.inputs[x] for x in names if x in p.inputs), None)
+    for i, (k, px) in enumerate(made.items()):
+        im = bpy.data.images.new(f"{m.name} {k}", n, n, alpha=False); im["roshift"] = True
+        if k != "color": im.colorspace_settings.name = "Non-Color"
+        full = np.ones((n, n, 4), np.float32); full[..., :3] = px; im.pixels.foreach_set(full.ravel()); im.update(); im.pack(); maps[k] = im.name
+        pic = add("ShaderNodeTexImage", -620, 320 - i * 290); pic.image = im; t.links.new(where.outputs[0], pic.inputs[0])
+        if k == "normal": bend = add("ShaderNodeNormalMap", -300, 320 - i * 290); bend.uv_map = UV; t.links.new(pic.outputs[0], bend.inputs["Color"]); t.links.new(bend.outputs[0], p.inputs["Normal"])
+        else:
+            to = {"color": slot("Base Color"), "rough": slot("Roughness"), "metal": slot("Metallic"), "glow": slot("Emission Strength")}[k]; t.links.new(pic.outputs[0], to)
+            if k == "color": t.nodes.active = pic
+            if k == "glow" and slot("Emission Color", "Emission"): t.links.new(next(x for x in t.nodes if x.type == "TEX_IMAGE" and x.image.name == maps["color"]).outputs[0], slot("Emission Color", "Emission"))
+    if "rough" not in made: slot("Roughness").default_value = .85; slot("Metallic").default_value = 0
+    c = made["color"].reshape(-1, 3).mean(0); m.diffuse_color = [*(_linear(float(x)) for x in c), 1]; m.roughness, m.metallic = .7, 0; m["roblox"] = roblox; m["roshift_texture"] = json.dumps({**want, "maps": maps}); return m
+def _conf(m):
+    try: return json.loads(m["roshift_texture"]) if m and "roshift_texture" in m else None
+    except Exception: return None
+def _strip(m):  # takes our own texture off again
+    old = _conf(m)
+    if m.use_nodes and m.node_tree:
+        for x in [x for x in m.node_tree.nodes if x.get("roshift")]: m.node_tree.nodes.remove(x)
+    if old:
+        del m["roshift_texture"]
+        for x in old.get("maps", {}).values():
+            im = bpy.data.images.get(x)
+            if im and im.get("roshift") and im.users <= int(im.use_fake_user): bpy.data.images.remove(im)
+def _maps(m):  # the pictures on a material, ours or the person's own
+    c = _conf(m)
+    if c: return {k: bpy.data.images[x] for k, x in c["maps"].items() if x in bpy.data.images}
+    p, out = _principled(m), {}
+    def behind(*names):
+        s = next((p.inputs[x] for x in names if x in p.inputs and p.inputs[x].is_linked), None); n = s and s.links[0].from_node
+        if n and n.type == "NORMAL_MAP": n = n.inputs["Color"].is_linked and n.inputs["Color"].links[0].from_node
+        return n.image if n and n.type == "TEX_IMAGE" and n.image and n.image.size[0] and n.image.source != "TILED" else None
+    if p:
+        for k, names in (("color", ["Base Color"]), ("normal", ["Normal"]), ("rough", ["Roughness"]), ("metal", ["Metallic"])):
+            x = behind(*names)
+            if x: out[k] = x
+    return out if "color" in out else {}
+def _axis(o):  # the long side of a piece, for wood and brushed metal
+    s = sorted(((o.dimensions[i], i) for i in range(3)), reverse=True); return np.array(o.matrix_world.col[s[0][1]][:3], np.float64) if s[0][0] > s[1][0] * 1.25 else None
+def _wrap(p, conf, name, long):  # where every corner of every triangle lies on the picture. p: triangles, their 3 corners, x y z
+    e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); area = np.linalg.norm(e, axis=1); n = e / np.maximum(area, 1e-12)[:, None]; grain = LOOKS[conf["look"]][5]; tile = conf["tile"]; total = max(area.sum(), 1e-9); out = np.zeros((len(p), 3, 2)); done = np.zeros(len(p), bool)
+    long = long / max(np.linalg.norm(long), 1e-9) if long is not None and grain else None; mid = (p.reshape(-1, 3).min(0) + p.reshape(-1, 3).max(0)) / 2
+    keys, which = np.unique(np.round(n * 12), axis=0, return_inverse=True); which = which.reshape(-1); share = np.bincount(which, area) / total
+    def round_(a):  # is it turned around this line, like a pillar or a barrel?
+        along = n @ a; side = np.abs(along) < .92; k = area[side].sum()
+        if k < total * .3: return None
+        c = p[side].mean(1) - mid; c -= (c @ a)[:, None] * a; r = np.linalg.norm(c, axis=1); f = n[side] - along[side, None] * a; f /= np.maximum(np.linalg.norm(f, axis=1), 1e-9)[:, None]; fit = np.abs((c / np.maximum(r, 1e-9)[:, None] * f).sum(1)); s = np.bincount(which[side], area[side]) / k
+        if (area[side] * (fit > .955)).sum() < k * .93 or (s ** 2).sum() > .13: return None
+        return side, r, area[side] * fit
+    tries = [a for a in ([long] if long is not None else [])] + [np.array(a, float) for a in ((0, 0, 1), (1, 0, 0), (0, 1, 0))]
+    if long is None and conf.get("_long") is not None: tries.insert(0, conf["_long"] / np.linalg.norm(conf["_long"]))
+    for a in tries:
+        got = round_(a)
+        if not got: continue
+        side, r, w = got; u0 = np.cross(a, (0, 0, 1) if abs(a[2]) < .9 else (0, 1, 0)); u0 /= np.linalg.norm(u0); v0 = np.cross(a, u0); q = p[side] - mid; x, y, z = q @ u0, q @ v0, q @ a; m = q.mean(1); mt = np.arctan2(m @ v0, m @ u0); far = np.hypot(x, y); t = np.arctan2(y, x) - mt[:, None]; t = (t + math.pi) % math.tau - math.pi; t = np.where(far < 1e-4, 0, t) + mt[:, None]; wide = (r * area[side]).sum() / max(area[side].sum(), 1e-9) * math.tau / tile; wide = round(wide) if wide > .75 else wide
+        h, f = z.ravel(), far.ravel(); o = np.argsort(h, kind="stable"); hs = np.unique(np.round(h[o], 3)); fs = np.array([f[(np.abs(h - k) < 2e-3)].max() for k in hs]) if len(hs) < 200 else np.interp(hs, h[o], f[o]); run_ = np.concatenate(([0], np.cumsum(np.hypot(np.diff(hs), np.diff(fs))))); s = np.interp(z, hs, run_) / tile; turn = t / math.tau * wide
+        out[side] = np.stack((s, -turn), -1) if grain else np.stack((turn, s), -1); done |= side; break
+    if not done.all():
+        rest = ~done; flat = share > .06; big = share[flat].sum() > .5; ways = np.stack([n[which == i].mean(0) for i in np.flatnonzero(flat)]) if big and flat.any() else np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float); ways /= np.linalg.norm(ways, axis=1)[:, None]; dot = n[rest] @ ways.T
+        if big: ways = np.vstack((ways, [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)])); more = n[rest] @ ways.T; pick = np.where(dot.max(1) > .6, dot.argmax(1), more.argmax(1))
+        else: pick = dot.argmax(1)
+        us, vs = [], []
+        for w in ways:
+            if long is not None and abs(long @ w) < .85: u = long - w * (long @ w)
+            elif abs(w[2]) < .985: u = np.cross((0, 0, 1), w)
+            else: u = np.array((1., 0, 0)) - w * w[0]
+            u /= np.linalg.norm(u); v = np.cross(w, u)
+            if v[2] < -1e-3 or (abs(v[2]) <= 1e-3 and u.sum() < 0): u, v = -u, -v
+            us.append(u); vs.append(v)
+        us, vs = np.array(us)[pick], np.array(vs)[pick]; q = p[rest]; out[rest] = np.stack((np.einsum("tcx,tx->tc", q, us), np.einsum("tcx,tx->tc", q, vs)), -1) / tile
+    if conf.get("turn"): k = math.radians(conf["turn"]); c, s = math.cos(k), math.sin(k); out = np.stack((out[..., 0] * c - out[..., 1] * s, out[..., 0] * s + out[..., 1] * c), -1)
+    if grain: h = zlib.crc32(name.encode()); out += ((h & 255) / 255, (h >> 8 & 255) / 255)  # so two boards never look the same
+    return out - np.floor(out.reshape(-1, 2).min(0))
+def _lay(me, m, mats, name, long, all_=False):  # writes it into a mesh, so Blender shows the same as Roblox will
+    confs = [_conf(x) for x in mats]
+    if not any(confs) or not len(me.polygons): return False
+    me.calc_loop_triangles(); t, l = len(me.loop_triangles), len(me.loops)
+    def get(items, k, size, kind): a = np.empty(size, kind); items.foreach_get(k, a); return a
+    v = get(me.vertices, "co", len(me.vertices) * 3, np.float32).reshape(-1, 3).astype(np.float64); r = np.array(m, np.float64); v = v @ r[:3, :3].T + r[:3, 3]; corner = get(me.loop_triangles, "loops", t * 3, np.int32).reshape(-1, 3); at = get(me.loops, "vertex_index", l, np.int32); slot = get(me.loop_triangles, "material_index", t, np.int32)
+    if np.linalg.det(r[:3, :3]) < 0: corner = corner[:, ::-1]
+    had = me.uv_layers.get(UV); layer = had or me.uv_layers.new(name=UV, do_init=False)
+    if not layer: return False
+    uv = np.zeros((l, 2), np.float32); own = next((x for x in me.uv_layers if x.name != UV), None)
+    if own: own.data.foreach_get("uv", uv.reshape(-1))
+    for i, c in enumerate(confs):
+        pick = slot == i if len(confs) > 1 else np.ones(t, bool)
+        if c and pick.any(): uv[corner[pick].ravel()] = _wrap(v[at[corner[pick]]], {**c, "_long": long}, name, long).reshape(-1, 2)
+    layer.data.foreach_set("uv", uv.ravel())
+    if not own or all_: me.uv_layers.active = layer
+    return True
+def _dress():  # the pieces in your Blender window
+    seen = set()
+    if not any("roshift_texture" in x for x in bpy.data.materials): return
+    for o in [o for c in bpy.data.collections if c.get("roshift") for o in c.all_objects]:
+        if o.type == "MESH" and o.data.as_pointer() not in seen and any(_conf(s.material) for s in o.material_slots): seen.add(o.data.as_pointer()); _lay(o.data, o.matrix_world, [s.material for s in o.material_slots], o.name, _axis(o))
+def _png(im, most=1024):  # a picture as a PNG file, small enough for Roblox
+    w, h = im.size; px = np.empty(w * h * im.channels, np.float32); im.pixels.foreach_get(px); px = px.reshape(h, w, im.channels)
+    if im.channels < 3: px = np.repeat(px[..., :1], 3, 2)
+    px = px[..., :4 if im.channels == 4 and px[..., 3:].min() < .99 else 3]
+    if im.is_float and im.colorspace_settings.name != "Non-Color": k = np.clip(px[..., :3], 0, 1); px[..., :3] = np.where(k <= .0031308, k * 12.92, 1.055 * k ** (1 / 2.4) - .055)
+    k = math.ceil(max(w, h) / most)
+    if k > 1: h, w = h // k, w // k; px = px[:h * k, :w * k].reshape(h, k, w, k, -1).mean((1, 3))
+    d = np.clip(px[::-1] * 255 + .5, 0, 255).astype(np.uint8); d = np.ascontiguousarray(d); row = d.reshape(h, -1); up = np.vstack((row[:1], row[1:] - row[:-1])); raw = np.empty((h, row.shape[1] + 1), np.uint8); raw[:, 0] = 2; raw[0, 0] = 0; raw[:, 1:] = up
+    part_ = lambda k, x: struct.pack(">I", len(x)) + k + x + struct.pack(">I", zlib.crc32(k + x)); return base64.b64encode(b"\x89PNG\r\n\x1a\n" + part_(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if d.shape[2] == 4 else 2, 0, 0, 0)) + part_(b"IDAT", zlib.compress(raw.tobytes(), 4)) + part_(b"IEND", b"")).decode()
+def maps(args):  # the pictures of one material, for Roblox
+    m = bpy.data.materials.get(args["material"])
+    if not m: raise ValueError(f"There is no material called {args['material']} in Blender.")
+    found = _maps(m); c = _conf(m) or {}
+    if not found: raise ValueError(f"{m.name} has no texture yet. Use texture_blender first.")
+    return {"material": m.name, "maps": {k: _png(x) for k, x in found.items()}, "tile": c.get("tile"), "look": c.get("look"), "roblox": m.get("roblox") or _read(m)["material"], "color": _read(m)["color"]}
+def textures(args):  # the tool texture_blender
+    done = {}
+    for x in args["items"]:
+        name = x.pop("material"); m = bpy.data.materials.get(name)
+        if not m: raise ValueError(f"There is no material called {name}. These are in the model: {', '.join(info().get('materials', [])) or 'none yet'}.")
+        if x.get("look") == "none": x = {"look": None}
+        texture(m, **x); c = _conf(m); done[name] = {k: c[k] for k in ("look", "quality", "tile", "size")} if c else "plain again"
+    _dress()
+    with contextlib.suppress(Exception), _stage(): bpy.ops.ed.undo_push(message="Roshift")
+    with contextlib.suppress(Exception): _show()
+    return {"textured": done, "still_plain": [x for x in info().get("materials", []) if not _maps(bpy.data.materials[x])]}
+
+
+HELP = [start, mat, texture, box, cyl, lathe, ball, tube, plate, cut, copy, mirror, row, ring, rough, part, move, light]
 rs = types.SimpleNamespace(**{f.__name__: f for f in HELP}, smooth=_smooth, info=lambda: info())
 
 
@@ -267,7 +588,7 @@ def info(names=None):
     if len(mats) < 3 and len(found) > 3: notes.append("It has fewer than 3 materials, so it can look plain. Give trim, metal and dark parts their own.")
     bare = [o.name for o in found if not any(s.material for s in o.material_slots)]
     if bare: notes.append(f"No material yet: {', '.join(bare[:10])}.")
-    if out["triangles"] > 40000: notes.append("That is a lot of triangles for a game. Use fewer sides, bevel segments or detail.")
+    if out["triangles"] > 60000: notes.append("That is a lot of triangles for a game. Use fewer sides, bevel segments or detail.")
     if notes: out["notes"] = notes
     return out
 
@@ -354,6 +675,7 @@ def run(args):
     if r is not None: result["result"] = r if isinstance(r, (str, int, float, bool)) else str(r)[:4000]
     with contextlib.suppress(ValueError):
         x = info(); x.pop("objects"); result.update(x)
+    with contextlib.suppress(Exception): _dress()
     with contextlib.suppress(Exception): _show()
     return result
 def _yours():  # everything Roshift didn't make. A new file's cube, light and camera don't count
@@ -366,48 +688,72 @@ def _show():  # turns your view to what was just built
         for a in w.screen.areas:
             if a.type == "VIEW_3D":
                 s = a.spaces.active; s.region_3d.view_location = [(low[i] + high[i]) / 2 for i in range(3)]; s.region_3d.view_distance = max(3, (Vector(high) - Vector(low)).length * 1.5)
-                if s.shading.type == "SOLID": s.shading.color_type = "MATERIAL"
+                if s.shading.type == "SOLID": s.shading.color_type = "TEXTURE" if any(_conf(x.material) for o in found for x in o.material_slots) else "MATERIAL"
                 a.tag_redraw()
 
 
 # ---------------------------------------------------------------- pictures
 ANGLES = {"front": (0, -1, .12), "back": (0, 1, .12), "left": (-1, 0, .12), "right": (1, 0, .12), "top": (0, -.02, 1), "corner": (.8, -1, .55), "back corner": (-.8, 1, .55), "low": (.6, -1, .08)}
+def _nice(scene, extra, size):  # sun and sky, so bumps and shine can be seen
+    for x in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try: scene.render.engine = x; break
+        except TypeError: pass
+    e = scene.eevee
+    for k, v in (("taa_render_samples", 24), ("use_gtao", True), ("gtao_distance", size * .04), ("use_soft_shadows", True), ("use_ssr", False), ("shadow_cascade_size", "4096")):
+        with contextlib.suppress(Exception): setattr(e, k, v)
+    w = bpy.data.worlds.new("Roshift Look"); w.color = (.5, .56, .66); scene.world = w
+    if not w.use_nodes: w.use_nodes = True
+    for n in w.node_tree.nodes:
+        if n.type == "BACKGROUND": n.inputs[0].default_value = (.5, .57, .68, 1); n.inputs[1].default_value = .75
+    for at, power, tint in (((.75, -.55, .8), 3.2, (1, .93, .82)), ((-.8, .5, .45), .9, (.75, .85, 1))):
+        l = bpy.data.lights.new("Roshift Look", "SUN"); l.energy, l.color, l.angle = power, tint, .05; o = extra(bpy.data.objects.new("Roshift Look", l)); o.rotation_euler = Vector(at).to_track_quat("Z", "Y").to_euler()
+    return w
 def look(args):
     found = pieces(args.get("objects")); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); b = [_bounds(o, dg) for o in found]
     low, high = Vector([min(x[0][i] for x in b) for i in range(3)]), Vector([max(x[1][i] for x in b) for i in range(3)]); mid, size = (low + high) / 2, max((high - low).length, .1)
-    views = [args["angle"]] if args.get("angle") else ["corner", "back corner", "right", "top"]
-    old = bpy.context.scene; scene = bpy.data.scenes.new("Roshift Look"); made = []; folder = tempfile.mkdtemp(prefix="roshift-")
+    eye = args.get("from"); views = ["from inside"] if eye else [args["angle"]] if args.get("angle") else ["corner", "back corner", "right", "top"]
+    old = bpy.context.scene; scene = bpy.data.scenes.new("Roshift Look"); made = []; folder = tempfile.mkdtemp(prefix="roshift-"); skin = any(_maps(s.material) for o in found for s in o.material_slots if s.material); keep, world = [], None
     try:
         for o in found:
+            if skin: # copies with their texture laid on exactly as Roblox gets it
+                me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg); x = bpy.data.objects.new("Roshift Look", me); x.matrix_world = o.matrix_world; keep.append(x); _lay(me, o.matrix_world, [s.material for s in o.material_slots] or [None], o.name, _axis(o), True); scene.collection.objects.link(x); continue
             scene.collection.objects.link(o)
             for s in o.material_slots:
                 if s.material and _principled(s.material) and not s.material.get("roshift_seen"): # so materials made another way show their colour too
                     c = _read(s.material); s.material.diffuse_color = [*_rgb(c["color"]), 1 - c["transparency"]]
         def extra(o): scene.collection.objects.link(o); made.append(o); return o
-        if not args.get("angle") and .5 < high.z - low.z < 60: # a player next to it, so sizes can be judged
+        if len(views) == 4 and .5 < high.z - low.z < 60: # a player next to it, so sizes can be judged
             grey = bpy.data.materials.new("Roshift Player"); grey.diffuse_color = (.35, .45, .6, 1)
             for n, sx, sy, sz, x, z in (("legs", 1.9, .9, 2, 0, 1), ("body", 2, 1, 2, 0, 3), ("head", 1.2, 1.2, 1, 0, 4.5), ("arm", .9, .9, 2, 1.5, 3), ("arm", .9, .9, 2, -1.5, 3)):
                 me = bpy.data.meshes.new("Roshift Player"); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((high.x + 3.2 + x, mid.y, low.z + z)) @ Matrix.Diagonal((sx, sy, sz, 1))); bm.to_mesh(me); bm.free(); me.materials.append(grey); extra(bpy.data.objects.new("Roshift Player", me))
         cam = extra(bpy.data.objects.new("Roshift Look", bpy.data.cameras.new("Roshift Look"))); cam.data.lens = 45; cam.data.clip_end = size * 40 + 100; cam.data.clip_start = .02; scene.camera = cam
-        w, h = (960, 720) if len(views) == 1 else (640, 480); corners = [Vector([(low, high)[k][i] for i, k in enumerate(c)]) - mid for c in itertools.product((0, 1), repeat=3)]; r = scene.render; r.engine = "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"
+        w, h = (960, 720) if len(views) == 1 else (640, 480); corners = [x.evaluated_get(dg).matrix_world @ Vector(c) - mid for x in found for c in x.evaluated_get(dg).bound_box]; man = [o.matrix_world @ Vector(c) - mid for o in made if o.type == 'MESH' for c in o.data.vertices for c in [c.co]]; r = scene.render; skin = _nice(scene, extra, size) if skin else None; world = skin; r.engine = r.engine if skin else "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"
         d = scene.display.shading; d.light, d.color_type, d.show_cavity, d.show_shadows = "STUDIO", "MATERIAL", True, False; d.cavity_type = "BOTH"; scene.display.shadow_focus = .3; scene.view_settings.view_transform = "Standard"
+        lamps = _lights(args.get("objects")) if skin else []
+        for o, x in lamps: l = bpy.data.lights.new("Roshift Look", "POINT"); l.energy, l.color, l.shadow_soft_size = x["brightness"] * x["range"] * 14, _rgb(x["color"])[:3], .3; extra(bpy.data.objects.new("Roshift Look", l)).location = o.matrix_world.translation
         sheet = []
         for i, v in enumerate(views):
             way = Vector(ANGLES.get(v, ANGLES["corner"])).normalized(); turn = (-way).to_track_quat("-Z", "Y"); side, up = turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))
-            far = max(c.dot(way) + max(abs(c.dot(side)) / .35, abs(c.dot(up)) / .26) for c in corners)  # as close as it can be with everything in the picture
             if len(views) == 4:
                 for o in made: o.hide_render = o.type == "MESH" and i > 1
-                if i < 2 and len(made) > 1: far *= 1.2
-            cam.location, cam.rotation_euler = mid + way * far, turn.to_euler()
+            there = corners + (man if len(views) == 4 and i < 2 else []); far, off = .1, []
+            for d, t in ((side, .382), (up, .286)):  # as close as it can be with everything in the picture, and the middle of what you see in the middle
+                a, b = max(c.dot(d) + t * c.dot(way) for c in there), max(t * c.dot(way) - c.dot(d) for c in there); far = max(far, (a + b) / 2 / t); off.append((a, b, t, d))
+            shift = sum((d * ((a - b) / 2) for a, b, t, d in off), Vector((0, 0, 0)))
+            cam.location, cam.rotation_euler = mid + way * far + shift, turn.to_euler()
+            if eye:  # standing in a room, with a lamp in the hand
+                here = Vector(eye); to = Vector(args.get("to") or (mid.x, mid.y, here.z)) - here; to = to if to.length > .01 else Vector((0, 1, 0)); cam.location, cam.rotation_euler, cam.data.lens = here, to.to_track_quat("-Z", "Y").to_euler(), 22
+                l = bpy.data.lights.new("Roshift Look", "POINT"); l.energy, l.color, l.shadow_soft_size = 700 if lamps else 2600, (1, .82, .62), 1.2; extra(bpy.data.objects.new("Roshift Look", l)).location = here + Vector((0, 0, 1.6))
             r.filepath = os.path.join(folder, f"{i}.png"); bpy.ops.render.render(write_still=True, scene=scene.name)
-            p = bpy.data.images.load(r.filepath); px = np.empty(w * h * 4, np.float32); p.pixels.foreach_get(px); bpy.data.images.remove(p); px = px.reshape(h, w, 4); px[..., :3] = np.minimum(px[..., :3] * 1.45, 1) * px[..., 3:] + np.array((.27, .28, .31), np.float32) * (1 - px[..., 3:]); px[..., 3] = 1; sheet.append(px)
+            p = bpy.data.images.load(r.filepath); px = np.empty(w * h * 4, np.float32); p.pixels.foreach_get(px); bpy.data.images.remove(p); px = px.reshape(h, w, 4); px[..., :3] = np.minimum(px[..., :3] * (1 if skin else 1.45), 1) * px[..., 3:] + np.array((.27, .28, .31), np.float32) * (1 - px[..., 3:]); px[..., 3] = 1; sheet.append(px)
         if len(sheet) == 4: px = np.vstack((np.hstack((sheet[2], sheet[3])), np.hstack((sheet[0], sheet[1])))); w, h = w * 2, h * 2 # Blender counts rows from the bottom
         else: px = sheet[0]
         out = bpy.data.images.new("Roshift Sheet", w, h); out.pixels.foreach_set(px.ravel()); out.filepath_raw = os.path.join(folder, "sheet.png"); out.file_format = "PNG"; out.save(); bpy.data.images.remove(out)
         with open(os.path.join(folder, "sheet.png"), "rb") as f: png = base64.b64encode(f.read()).decode()
     finally:
-        for o in made:
-            d = o.data; bpy.data.objects.remove(o, do_unlink=True); (bpy.data.meshes if isinstance(d, bpy.types.Mesh) else bpy.data.cameras).remove(d)
+        for o in made + keep:
+            d = o.data; bpy.data.objects.remove(o, do_unlink=True); (bpy.data.meshes if isinstance(d, bpy.types.Mesh) else bpy.data.lights if isinstance(d, bpy.types.Light) else bpy.data.cameras).remove(d)
+        if world: bpy.data.worlds.remove(world)
         m = bpy.data.materials.get("Roshift Player"); m and bpy.data.materials.remove(m); bpy.data.scenes.remove(scene)
         for f in os.listdir(folder): os.remove(os.path.join(folder, f))
         os.rmdir(folder)
@@ -416,7 +762,7 @@ def look(args):
 
 # ---------------------------------------------------------------- to Roblox. One mesh for every material, because a Roblox mesh has one colour
 FLIP = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], np.float64)  # Blender's up is Z and its front is -Y. Roblox's up is Y and its front is -Z
-def _mesh(o, dg):
+def _mesh(o, dg):  # its points, triangles, directions, materials and where they lie on their picture
     e = o.evaluated_get(dg); me = e.to_mesh()
     try:
         if hasattr(me, "calc_normals_split"): me.calc_normals_split()
@@ -425,9 +771,14 @@ def _mesh(o, dg):
         def get(items, name, size, kind): a = np.empty(size, kind); items.foreach_get(name, a); return a
         v = get(me.vertices, "co", n * 3, np.float32).reshape(-1, 3); corner = get(me.loop_triangles, "loops", t * 3, np.int32).reshape(-1, 3); slot = get(me.loop_triangles, "material_index", t, np.int32); at = get(me.loops, "vertex_index", l, np.int32)
         nor = get(me.corner_normals, "vector", l * 3, np.float32).reshape(-1, 3) if hasattr(me, "corner_normals") else get(me.loops, "normal", l * 3, np.float32).reshape(-1, 3)
-        m = np.array(e.matrix_world, np.float64); r = m[:3, :3]; v = (v @ r.T + m[:3, 3]) @ FLIP.T; nor = nor @ np.linalg.inv(r) @ FLIP.T; nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-9)
+        m = np.array(e.matrix_world, np.float64); r = m[:3, :3]; world = v @ r.T + m[:3, 3]; v = world @ FLIP.T; nor = nor @ np.linalg.inv(r) @ FLIP.T; nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-9)
         if np.linalg.det(r) < 0: corner = corner[:, ::-1]
-        return v, at[corner], nor[corner], slot
+        uv = np.zeros((t, 3, 2)); own = next((x for x in me.uv_layers if x.active_render and x.name != UV), None) or next((x for x in me.uv_layers if x.name != UV), None); has = False; mats = [s.material for s in o.material_slots] or [None]
+        for i in np.unique(slot):
+            x = mats[min(i, len(mats) - 1)]; c, pick = _conf(x), slot == i
+            if c: long = _axis(o); uv[pick] = _wrap(world[at[corner[pick]]], {**c, "_long": long}, o.name, long); has = True
+            elif own and x and _maps(x): uv[pick] = get(own.data, "uv", l * 2, np.float32).reshape(-1, 2)[corner[pick]]; has = True
+        return v, at[corner], nor[corner], slot, uv if has else None
     finally: e.to_mesh_clear()
 def send(args):
     found = pieces(args.get("objects")); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); extra, notes = [], []
@@ -439,34 +790,36 @@ def send(args):
             n = _count(o, dg); k = (o.get("roshift_part", ""), o.material_slots[0].material.name if o.material_slots and o.material_slots[0].material else ""); many.setdefault(k, []).append((o, n))
         for k, list_ in many.items():
             total = sum(n for _, n in list_)
-            if total > MOST:
-                notes.append(f"{k[1] or 'A mesh'} had {total} triangles, so it was made simpler to fit Roblox.")
+            if total > MOST * 4:  # up to there it is split into a few meshes instead, so nothing is lost
+                notes.append(f"{k[1] or 'A mesh'} had {total} triangles, so it was made simpler. Under {MOST * 4} nothing is lost.")
                 for o, n in list_:
-                    if o.type == "MESH" and n > 60: m = o.modifiers.new("Roshift Simple", "DECIMATE"); m.ratio = MOST / total * .97; extra.append((o, m))
+                    if o.type == "MESH" and n > 60: m = o.modifiers.new("Roshift Simple", "DECIMATE"); m.ratio = MOST * 4 / total * .97; extra.append((o, m))
         if extra: dg = bpy.context.evaluated_depsgraph_get(); dg.update()
         for o in found:
             x = _mesh(o, dg)
             if x is None: continue
-            v, f, n, slot = x
-            for i in np.unique(slot): pick = slot == i; groups.setdefault(key(o, int(i)), []).append((v, f[pick], n[pick]))
+            v, f, n, slot, uv = x
+            for i in np.unique(slot): pick = slot == i; groups.setdefault(key(o, int(i)), []).append((v, f[pick], n[pick], uv[pick] if uv is not None else np.zeros((int(pick.sum()), 3, 2))))
     finally:
         for o, m in extra: o.modifiers.remove(m)
     if not groups: raise ValueError("Nothing in that model has a surface.")
-    flat = np.vstack([v[np.unique(f)] for g in groups.values() for v, f, _ in g]); low, high = flat.min(0), flat.max(0); base = np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2]); k = float(args.get("scale") or 1); out = []
+    flat = np.vstack([v[np.unique(f)] for g in groups.values() for v, f, *_ in g]); low, high = flat.min(0), flat.max(0); base = np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2]); k = float(args.get("scale") or 1); out = []
     for (piece, mat_), list_ in groups.items():
         info_ = _read(bpy.data.materials.get(mat_) if mat_ else None)
-        if info_.pop("picture", None): notes.append(f"{mat_} uses a picture, which doesn't come along. It gets one colour in Roblox.")
-        v, f, n, off = [], [], [], 0
-        for a, b, c in list_:
+        if info_.pop("picture", None): notes.append(f"{mat_} uses a picture, which doesn't come along. It gets one colour in Roblox. texture_blender can give it a texture that does.")
+        v, f, n, t, off = [], [], [], [], 0; skin = "texture" in info_
+        for a, b, c, d in list_:
+            t.append(d)
             use, back = np.unique(b, return_inverse=True); v.append(a[use]); f.append(back.reshape(-1, 3) + off); n.append(c.reshape(-1, 3)); off += len(use)
         v, f, n = (np.vstack(v) - base) * k, np.vstack(f), np.vstack(n)
-        v, same = np.unique(np.round(v, 4), axis=0, return_inverse=True); f = same.reshape(-1)[f]; ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, n = f[ok], n.reshape(-1, 3, 3)[ok]
+        v, same = np.unique(np.round(v, 4), axis=0, return_inverse=True); f = same.reshape(-1)[f]; ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, n, t = f[ok], n.reshape(-1, 3, 3)[ok], np.vstack(t)[ok]
         if not len(f): continue
         for i in range(0, len(f), MOST):
             part_f, part_n = f[i:i + MOST], n[i:i + MOST]; use, back = np.unique(part_f, return_inverse=True); pv = v[use]; mid = (pv.min(0) + pv.max(0)) / 2; dirs, where = np.unique(np.round(part_n.reshape(-1, 3), 3) + 0.0, axis=0, return_inverse=True)
             out.append({**info_, "part": piece, "position": np.round(mid, 4).tolist(), "size": np.round(pv.max(0) - pv.min(0), 4).tolist(), "v": np.round(pv - mid, 4).tolist(), "f": (back.reshape(-1, 3) + 1).tolist(), "n": dirs.tolist(), "fn": (where.reshape(-1, 3) + 1).tolist()})
+            if skin: part_t = t[i:i + MOST].reshape(-1, 2) * (1, -1) + (0, 1); spots, on = np.unique(np.round(part_t, 4) + 0.0, axis=0, return_inverse=True); out[-1].update(uv=spots.tolist(), fuv=(on.reshape(-1, 3) + 1).tolist())  # Roblox counts a picture from its top
     if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials or parts.")
-    return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "notes": notes}
+    return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "lights": [{**x, "name": re.sub(r"\.\d+$", "", o.name), "part": o.get("roshift_part", ""), "position": np.round((FLIP @ np.array(o.matrix_world.translation) - base) * k, 3).tolist(), "range": min(60, x["range"] * k)} for o, x in _lights(args.get("objects"))], "zero": np.round(-base * k, 3).tolist(), "notes": notes}
 
 # ---------------------------------------------------------------- animation. A Roblox R15 character in a scene of its own. Every bone points up, so its angles are exactly the angles Roblox uses
 ANIM = "Roshift Animation"
@@ -918,7 +1271,7 @@ def bake(args):  # what is in Blender now, also what was changed by hand, as key
 def _calm(job):
     def go(args): _back(); return job(args)
     return go
-JOBS = {"run": _calm(run), "look": _calm(look), "send": _calm(send), "animate": animate, "bake": bake}
+JOBS = {"run": _calm(run), "look": _calm(look), "send": _calm(send), "texture": _calm(textures), "maps": _calm(maps), "animate": animate, "bake": bake}
 
 
 # ---------------------------------------------------------------- the connection. Blender calls Roshift, so nothing on this computer has to be opened

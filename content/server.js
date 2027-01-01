@@ -17,7 +17,7 @@ const connected = () => wanted && !!peer('Edit');
 function release(p, extra) { // answers the request a Studio window has open
   const res = p.held; if (!res) return; p.held = null; clearTimeout(p.timer); p.seen = Date.now();
   const list = wanted ? p.queue.splice(0) : []; list.forEach(c => { c.sent = true; });
-  send(res, 200, { calls: list.map(c => ({ call: c.id, tool: c.tool, args: c.args })), paused: !wanted, ...extra });
+  send(res, 200, { calls: list.map(c => ({ call: c.id, tool: c.tool, args: c.args, reply: c.reply })), paused: !wanted, ...extra });
 }
 function poll(body, res) {
   let p = peers.get(body.id);
@@ -36,11 +36,12 @@ function leave(id) {
 }
 setInterval(() => { for (const p of peers.values()) if (!online(p)) leave(p.id); }, 1000).unref();
 
+const answering = new (require('async_hooks').AsyncLocalStorage)(); // which answer of the AI the work belongs to, so undo knows what to take back
 function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
   if (!connected()) return Promise.reject(Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'));
   const p = peer(dm); if (!p) return Promise.reject(Error(`${dm} only exists during a playtest. Use start_stop_play first.`));
   return new Promise((done, stop) => {
-    const c = { id: crypto.randomUUID(), tool, args, peer: p, frames: [] }, end = f => x => { clearTimeout(timer); calls.delete(c.id); const i = p.queue.indexOf(c); if (i >= 0) p.queue.splice(i, 1); f(x); };
+    const c = { id: crypto.randomUUID(), tool, args, peer: p, frames: [], reply: answering.getStore()?.mark }, end = f => x => { clearTimeout(timer); calls.delete(c.id); const i = p.queue.indexOf(c); if (i >= 0) p.queue.splice(i, 1); f(x); };
     const timer = setTimeout(() => c.fail(Error(`${tool} took longer than ${seconds} seconds.`)), seconds * 1000);
     c.done = end(done); c.fail = end(stop); calls.set(c.id, c); p.queue.push(c); release(p);
   });
@@ -48,20 +49,32 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 3), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 4), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
 
-/* ---- pictures the tools made. Kept in memory, newest 60 ---- */
+/* ---- pictures the tools made. The newest 60 are in memory, the rest only on disk ---- */
 const media = new Map(), stored = new Map(), blobs = new Map();
 const limit = (map, most) => { while (map.size > most) map.delete(map.keys().next().value); };
-function keep(png, more) { const id = crypto.randomUUID(); media.set(id, png); limit(media, 60); return { url: `/media/${id}.png`, bytes: png.length, ...more }; }
+// pictures in a chat are still there after the app was closed. The oldest go when there are more than 400 or 200 MB
+const PICTURES = path.join(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), 'pictures');
+function store(id, png) {
+  fs.mkdir(PICTURES, { recursive: true }, e => e || fs.writeFile(path.join(PICTURES, id + '.png'), png, async () => { try {
+    const all = (await Promise.all((await fs.promises.readdir(PICTURES)).filter(f => /^[\w-]+\.png$/.test(f)).map(async f => { const s = await fs.promises.stat(path.join(PICTURES, f)).catch(() => null); return s && { f, size: s.size, at: s.mtimeMs }; }))).filter(Boolean).sort((a, b) => b.at - a.at);
+    let size = 0; for (const [i, x] of all.entries()) if ((size += x.size) > 2e8 || i >= 400) await fs.promises.unlink(path.join(PICTURES, x.f)).catch(() => {});
+  } catch {} }));
+}
+function dropPictures({ all, pictures }) { // the chats they were in are deleted
+  const gone = async ids => { for (const id of ids) if (/^[\w-]+$/.test(id)) { media.delete(id); await fs.promises.unlink(path.join(PICTURES, id + '.png')).catch(() => {}); } };
+  if (all) fs.promises.readdir(PICTURES).then(l => gone(l.map(f => f.replace(/\.png$/, ''))), () => {}); else if (Array.isArray(pictures)) gone(pictures.slice(0, 2000).map(String));
+}
+function keep(png, more) { const id = crypto.randomUUID(); store(id, png); media.set(id, png); limit(media, 60); return { url: `/media/${id}.png`, bytes: png.length, ...more }; }
 function blob(data) { const id = crypto.randomUUID(); blobs.set(id, data); limit(blobs, 150); return id; }
 function readBlob(body) {
   const b = blobs.get(body.blob); if (!b) throw Error('That picture is gone. Start again.');
   const at = Math.max(0, body.from | 0);
-  if (b.v) return { data: (['f', 'n', 'fn'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
+  if (b.v) return { data: (['f', 'n', 'fn', 'uv', 'fuv'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
   const row = b.width * 4; return { data: b.data.subarray(body.row * row, (body.row + body.rows) * row).toString('base64') };
 }
 
@@ -167,9 +180,28 @@ const own = {
   },
   async blender_to_studio({ position, parent, ...args }) {
     if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'))) throw Error(REOPEN);
-    const { meshes, notes, ...r } = await BLENDER.use('send', args, 180);
-    const made = await ask('Edit', 'import_model', { name: r.name, position, parent, meshes: meshes.map(({ v, f, n, fn, ...m }) => ({ ...m, blob: blob({ v, f, n, fn }), vertices: v.length, triangles: f.length, normals: n.length })) }, 400);
-    return { ...made, size: r.size, triangles: r.triangles, notes: [...notes, ...(made.notes || [])] };
+    const { meshes, notes, lights = [], zero = [0, 0, 0], ...r } = await BLENDER.use('send', args, 180), skins = [...new Set(meshes.map(m => m.texture).filter(Boolean))], textures = {};
+    if (skins.length && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN);
+    for (const name of skins) textures[name] = (await skin(name)).spec;
+    const made = await ask('Edit', 'import_model', { name: r.name, position, parent, textures, lights, zero, meshes: meshes.map(({ v, f, n, fn, uv, fuv, ...m }) => ({ ...m, blob: blob({ v, f, n, fn, uv, fuv }), vertices: v.length, triangles: f.length, normals: n.length, spots: uv?.length || 0 })) }, 600);
+    for (const [name, maps] of Object.entries(made.textures || {})) for (const [map, uri] of Object.entries(maps)) remember(textures[name]?.maps[map], uri);
+    return { ...made, textures: skins.length ? skins : undefined, size: r.size, triangles: r.triangles, notes: [...notes, ...(made.notes || [])] };
+  },
+  async undo_redo({ replies, ...args }) {
+    const from = answering.getStore(); if (replies) { if (!from?.marks) throw Error('replies only works in a chat. Use steps.'); if (connected() && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN); }
+    return ask('Edit', 'undo_redo', { ...args, ...(replies && { replies, mark: from.mark, marks: [from.mark, ...from.marks] }) }, 120);
+  },
+  search_memory: async args => MEMORY.search(args, '', state()), remember: async args => MEMORY.remember(args, '', state()),
+  async texture_blender({ look = true, ...args }) {
+    let r; try { r = await BLENDER.use('texture', args, 200); } catch (e) { throw /^KeyError: 'texture'/.test(e.message) ? Error(OLD_BLENDER) : e; } if (!look) return r;
+    try { const { png, width, height, views } = await BLENDER.use('look', {}, 200); return { ...r, views, width, height, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { ...r, look: 'No picture: ' + e.message }; }
+  },
+  async texture_to_studio({ material, name, studs_per_tile, apply_to }) { // so the same texture works on normal parts
+    if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.');
+    const s = await skin(material), need = Object.entries(s.spec.maps).filter(([map, p]) => map !== 'glow' && !p.uri).map(([map, p]) => ({ ...p, name: `${material} ${map}`.slice(0, 50), from: map })), ids = {};
+    if (need.length) for (const [map, uri] of Object.entries((await ask('Edit', 'upload_image', { images: need }, 300)).images)) { if (typeof uri !== 'string') throw Error(uri.error); remember(s.spec.maps[map], uri); }
+    for (const [map, p] of Object.entries(s.spec.maps)) if (p.uri) ids[{ color: 'color_map', normal: 'normal_map', rough: 'roughness_map', metal: 'metalness_map' }[map]] = p.uri; delete ids.undefined;
+    return ask('Edit', 'generate_material', { name: name || material, base_material: s.roblox, studs_per_tile: studs_per_tile || s.tile || 8, apply_to, ...ids }, 90);
   },
   async check_usage({ which = 'both' }) { // asks Roshift's server, because only that one counts
     const u = await ACCOUNT.usage(); if (u.error) throw Error(u.error); const { hours, models, ...now } = u; newest(now);
@@ -200,7 +232,14 @@ const own = {
     return { passed: !errors.length && log.every(l => l.ok), steps: log, errors, media };
   },
 };
-const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’t animate yet. Ask the person to save their work, close Blender, and connect it again.';
+const uploaded = new Map(); // pictures that are already on Roblox, for this place. Sending a model again doesn't upload them again
+const remember = (p, uri) => { if (p?.key) { p.uri = uri; uploaded.set(p.key, uri); limit(uploaded, 500); } };
+async function skin(material) { // the pictures of one Blender material
+  let r; try { r = await BLENDER.use('maps', { material }, 120); } catch (e) { throw /^KeyError: 'maps'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+  const maps = {}; for (const [map, png] of Object.entries(r.maps)) { const data = Buffer.from(png, 'base64'), key = crypto.createHash('sha1').update(String(peer('Edit')?.info.placeId || 0)).update(data).digest('hex'), uri = uploaded.get(key); maps[map] = uri ? { uri, key } : { ...picture(data, `${material} ${map}`), key }; }
+  return { ...r, spec: { maps, ...(r.look === 'lava' ? { glow: 3 } : {}) } };
+}
+const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’t do this yet. Ask the person to save their work, close Blender, and connect it again.';
 const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.own);
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
@@ -217,7 +256,8 @@ function check(schema, value, at = '') { // is this what the tool can take? Says
     for (const k in value) { if (!Object.hasOwn(schema.properties, k)) throw Error(`${at ? at + '.' : ''}${k} isn’t something this tool takes.`); check(schema.properties[k], value[k], (at ? at + '.' : '') + k); }
   }
 }
-async function use(name, args = {}) { // runs one tool, whoever asks for it
+function use(name, args, from) { return from ? answering.run(from, () => run(name, args)) : run(name, args); } // from: the answer of the AI it belongs to
+async function run(name, args = {}) { // runs one tool, whoever asks for it
   const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`);
   check(t.input_schema, args);
   if (own[name]) return own[name](args);
@@ -235,7 +275,8 @@ async function use(name, args = {}) { // runs one tool, whoever asks for it
 
 /* ---- the AI. Everything about it is in ai.js ---- */
 let usage = null; const newest = u => { usage = { ...u, at: Date.now() }; tell(); }; // the newest usage, as the server counted it
-const AI = require('./ai.js')({ use, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
+const MEMORY = require('./memory.js')(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'));
+const AI = require('./ai.js')({ use, memory: MEMORY, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
 
 /* ---- the import test in the dashboard. Adds a small sample house and an animation, clearly named as samples ---- */
 const box = (name, size, position, color, material, more) => ({ name, size, position, color, material, ...more });
@@ -291,7 +332,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/auth/done') return send(res, 302, '', 'text/plain', { Location: await ACCOUNT.finish(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Google
       if (at === '/paid') return send(res, 302, '', 'text/plain', { Location: ACCOUNT.paid(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Stripe
       const run = /^\/api\/ai\/run\/([\w-]+)$/.exec(at); if (run) return AI.watch(run[1], res) || send(res, 404, { error: 'That reply is gone.' });
-      const pic = /^\/media\/([\w-]+)\.png$/.exec(at); if (pic && media.has(pic[1])) return send(res, 200, media.get(pic[1]), 'image/png');
+      const pic = /^\/media\/([\w-]+)\.png$/.exec(at); if (pic) { const png = media.get(pic[1]) || await fs.promises.readFile(path.join(PICTURES, pic[1] + '.png')).catch(() => null); if (png) return send(res, 200, png, 'image/png'); }
       const song = /^\/media\/([\w-]+)\.mp3$/.exec(at), tune = song && CONNECT.soundAt(song[1]);
       if (tune) { const part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), from = part ? +part[1] : 0, to = Math.min(tune.length - 1, part?.[2] ? +part[2] : Infinity); if (from > to) return send(res, 416, ''); return send(res, part ? 206 : 200, tune.subarray(from, to + 1), 'audio/mpeg', { 'Accept-Ranges': 'bytes', ...(part && { 'Content-Range': `bytes ${from}-${to}/${tune.length}` }) }); } // in parts, so you can jump around in it
       return send(res, 404, { error: 'Nothing here.' });
@@ -311,7 +352,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/plugin/result') { if (mine) { c.peer.seen = Date.now(); if (body.ok) c.done(c.frames.length ? { ...body.result, pictures: c.frames } : body.result ?? {}); else c.fail(Error(body.error || 'Studio couldn’t do that.')); } return send(res, 200, {}); }
     } else {
       if (at === '/api/tool') { const t = Date.now(); try { return send(res, 200, { ok: true, result: await use(body.name, body.args), ms: Date.now() - t }); } catch (e) { return send(res, 200, { ok: false, error: e.message, ms: Date.now() - t }); } }
-      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/link': () => CONNECT.connect(body), '/api/unlink': () => CONNECT.disconnect(body), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
+      const ai = { '/api/account/login': () => ACCOUNT.login(), '/api/account/cancel': () => ACCOUNT.cancel(), '/api/account/logout': () => ACCOUNT.logout(), '/api/account/buy': () => ACCOUNT.buy(body), '/api/account/manage': () => ACCOUNT.manage(), '/api/feedback': () => ACCOUNT.feedback(body), '/api/memory': () => { dropPictures(body); return MEMORY.change(body); }, '/api/blender/connect': () => BLENDER.connect(), '/api/blender/disconnect': () => BLENDER.disconnect(), '/api/link': () => CONNECT.connect(body), '/api/unlink': () => CONNECT.disconnect(body), '/api/plugin/add': () => require('./studio.js').add(), '/api/ai/start': () => AI.start(body), '/api/ai/stop': () => AI.stop(body.run), '/api/ai/answer': () => ({ found: AI.answer(body.run, body.i, body.said) }) }[at];
       if (ai) { try { return send(res, 200, { ok: true, ...await ai() }); } catch (e) { if (!e.plain) console.error(e.message); return send(res, 200, { ok: false, error: e.plain ? e.message : 'Something went wrong. Try again.', missing: e.missing }); } }
       if (at === '/api/connect' || at === '/api/disconnect') { wanted = at === '/api/connect'; for (const p of peers.values()) release(p); tell(); return send(res, 200, state()); }
       if (at === '/api/import-test') { try { return send(res, 200, { ok: true, ...await ask('Edit', 'import_assets', SAMPLE, 60) }); } catch (e) { return send(res, 200, { ok: false, error: e.message }); } }

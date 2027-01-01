@@ -53,7 +53,7 @@ local function set(state: string)
 end
 
 local function answer(call: any, tools: any)
-	local ok, result = pcall(tools.run, call.tool, call.args or {}, call.call)
+	local ok, result = pcall(tools.run, call.tool, call.args or {}, call.call, call.reply)
 	for try = 1, 3 do -- the result matters, so a short hiccup shouldn't lose it
 		local sent = pcall(Link.post, "/plugin/result", { call = call.call, ok = ok, result = if ok then result else nil, error = if ok then nil else Util.why(result) })
 		if sent then

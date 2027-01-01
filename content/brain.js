@@ -15,6 +15,8 @@ module.exports = function setup({ use, state }) {
   }
   function memo(chat, fresh) { if (fresh || !chats.has(chat)) { chats.delete(chat); chats.set(chat, { cards: new Set(), map: '', code: new Map(), guides: new Set() }); } while (chats.size > 40) chats.delete(chats.keys().next().value); return chats.get(chat); }
 
+  const again = chat => { memo(chat, true); }; // it can't see its guides any more, so it may read them again
+
   /* ---- with every message: the game as it is now, and what is worth knowing for this ---- */
   function finder(text) { // how well a script fits what somebody wrote
     const ask = new Set(LIB.terms(text)); return s => { const name = new Set(LIB.terms(P.nameOf(s.path))), body = new Set(LIB.terms(s.source.slice(0, 20000))); let n = 0, in_ = 0; for (const w of ask) { if (name.has(w)) n += 4; if (body.has(w)) in_++; } return n + (in_ > 1 || n ? in_ : 0); };
@@ -73,5 +75,5 @@ module.exports = function setup({ use, state }) {
     },
     look_up: ({ query }) => LIB.lookUp(query),
   };
-  return { before, begin, after, finished, readBefore, own };
+  return { before, again, begin, after, finished, readBefore, own };
 };

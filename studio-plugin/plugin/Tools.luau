@@ -29,12 +29,22 @@ local tool: { [string]: (Args, string) -> any } = {}
 -- These change the place, so each one becomes a single undo step
 local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true }
 
-function Tools.run(name: string, args: Args, call: string): any
+-- Every step is named after the answer it belongs to, like "Roshift mk3f9a 12 edit_instances". So only Roshift's own steps are undone, and never yours by accident
+local stepped = 0
+local function ours(name: any): string? -- which answer made this step. nil when it isn't from Roshift
+	if type(name) ~= "string" then
+		return nil
+	end
+	return string.match(name, "^Roshift (%S+) %d+ ") or if string.find(name, "^Roshift") then "" else nil
+end
+
+function Tools.run(name: string, args: Args, call: string, reply: string?): any
 	local job = tool[name]
 	if not job then
 		error(`This plugin has no tool called {name}. Get the newest plugin from your dashboard.`, 0)
 	end
-	local step = if CHANGES[name] and Util.dataModel() == "Edit" then ChangeHistoryService:TryBeginRecording("Roshift " .. name, "Roshift: " .. string.gsub(name, "_", " ")) else nil
+	stepped += 1
+	local step = if CHANGES[name] and Util.dataModel() == "Edit" then ChangeHistoryService:TryBeginRecording(`Roshift {reply or "-"} {stepped} {name}`, "Roshift: " .. string.gsub(name, "_", " ")) else nil
 	local ok, result = pcall(job, args, call)
 	if step then
 		-- a failed tool puts everything back the way it was
@@ -479,22 +489,56 @@ function tool.edit_instances(args)
 			return Util.path(inst)
 		end)
 		if not ok then -- Tools.run undoes the changes before this one
-			error(`Change {i} ({tostring(spec.action)}): {Util.why(result)} Nothing was changed.`, 0)
+			error(`Change {i} ({tostring(spec.action)}): {string.gsub(Util.why(result), "%.$", "")}. Nothing was changed.`, 0)
 		end
 		table.insert(out, { action = spec.action, path = result })
 	end
 	return { changes = out }
 end
 
-function tool.undo_redo(args)
-	for _ = 1, args.steps or 1 do
-		if args.action == "redo" then
+function tool.undo_redo(args) -- replies: everything from the last answers of this chat. marks: the names of all answers in this chat. Without them, the last steps
+	local redo = args.action == "redo"
+	local able = if redo then ChangeHistoryService.GetCanRedo else ChangeHistoryService.GetCanUndo
+	local most = if args.replies then 300 else args.steps or 1
+	local done: { string }, stopped = {}, nil :: string?
+	local seen, count = {} :: { [string]: boolean }, 0
+	while #done < most do
+		local can, name = (able :: any)(ChangeHistoryService)
+		if not can then
+			stopped = if redo then "There is nothing more to redo." else "There is nothing more to undo."
+			break
+		end
+		local from = ours(name)
+		if not from and not args.also_theirs then
+			stopped = `The next step, "{name}", isn't from Roshift. The person probably made it themselves, so it was left alone. Ask before you undo it, then use also_theirs.`
+			break
+		elseif args.replies and from then
+			if not table.find(args.marks, from) then
+				stopped = if #done == 0 then "The last step is from another chat with Roshift. It was left alone. Ask before you undo it, then use steps." else nil
+				break
+			elseif from ~= args.mark and not seen[from] then
+				if count == args.replies then
+					break -- everything from those answers is done
+				end
+				seen[from], count = true, count + 1
+			end
+		end
+		if redo then
 			ChangeHistoryService:Redo()
 		else
 			ChangeHistoryService:Undo()
 		end
+		local after, left = (able :: any)(ChangeHistoryService)
+		if after and left == name and string.find(tostring(name), "^Roshift %S+ %d+ ") then
+			stopped = "Studio didn't go back any further."
+			break
+		end
+		table.insert(done, if from then (string.gsub(string.gsub(name, "^Roshift%s*%S*%s*%d*%s*", ""), "_", " ")) else tostring(name))
 	end
-	return { done = args.action or "undo", steps = args.steps or 1 }
+	if #done == 0 and not stopped then
+		stopped = "Those answers didn't change anything that can be undone here."
+	end
+	return { done = if redo then "redo" else "undo", steps = #done, changes = done, stopped = stopped }
 end
 
 ---------------------------------------------------------------- playtests
@@ -1457,14 +1501,67 @@ local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here:
 			end)
 		end)
 	end
+	if (item.spots or 0) > 0 then -- where each corner lies on the picture
+		local spots, i = {}, 0
+		each("uv", item.spots, function(uv)
+			table.insert(spots, (mesh :: any):AddUV(Vector2.new(uv[1], uv[2])))
+		end)
+		each("fuv", item.triangles, function(f)
+			i += 1;
+			(mesh :: any):SetFaceUVs(faces[i], { spots[f[1]], spots[f[2]], spots[f[3]] })
+		end)
+	end
 	local ok, uri = false, here :: any
 	if not here then
 		ok, uri = pcall(Tools.publish, mesh, Enum.AssetType.Mesh, item.name)
 	end
-	local part = AssetService:CreateMeshPartAsync(if ok then Content.fromUri(uri) else Content.fromObject(mesh))
+	-- big things like houses get exact collisions, so doors and rooms are really open
+	local big = item.size and math.max(item.size[1], item.size[3]) >= 9 and item.size[2] >= 7
+	local part = AssetService:CreateMeshPartAsync(if ok then Content.fromUri(uri) else Content.fromObject(mesh), { CollisionFidelity = if big then Enum.CollisionFidelity.PreciseConvexDecomposition else Enum.CollisionFidelity.Default })
 	return part, if ok then nil else Util.why(uri)
 end
 local GONE = "Only here until Studio closes, because it couldn't be uploaded: "
+local MAPS = { color = "ColorMap", normal = "NormalMap", rough = "RoughnessMap", metal = "MetalnessMap", glow = "EmissiveMask" }
+local function skin(spec: Args, name: string, stuck: string?): ((MeshPart) -> (), { [string]: string }, string?) -- the pictures of one material, ready to go on every piece that has it
+	local content, uris = {} :: { [string]: Content }, {}
+	for map, blob in spec.maps do
+		if blob.uri then
+			content[map], uris[map] = Content.fromUri(blob.uri), blob.uri
+			continue
+		end
+		local image = pixels(blob)
+		local ok, uri = false, stuck :: any
+		if not stuck then
+			ok, uri = pcall(Tools.publish, image, Enum.AssetType.Image, string.sub(`{name} {map}`, 1, 50))
+		end
+		if ok then
+			content[map], uris[map] = Content.fromUri(uri), uri
+		else
+			stuck = stuck or Util.why(uri)
+			content[map] = Content.fromObject(image)
+		end
+	end
+	if not (content.normal or content.rough or content.metal or content.glow) then -- one clean picture
+		return function(part)
+			(part :: any).TextureContent = content.color
+			part.Material = Enum.Material.SmoothPlastic
+		end, uris, stuck
+	end
+	local maps = {}
+	for map, key in MAPS do
+		maps[key] = content[map]
+	end
+	local surface = (AssetService :: any):CreateSurfaceAppearanceAsync(maps)
+	surface.Name = string.sub(name, 1, 50)
+	if content.glow then
+		pcall(function()
+			surface.EmissiveStrength = spec.glow or 2
+		end)
+	end
+	return function(part)
+		surface:Clone().Parent = part
+	end, uris, stuck
+end
 function tool.import_model(args) -- a model from Blender: one mesh for each colour, and a model inside for each piece that moves
 	local parent = if args.parent then Util.need(args.parent) else workspace
 	local old = parent:FindFirstChild(args.name)
@@ -1474,9 +1571,18 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	local model, pieces, stuck = Instance.new("Model"), {} :: { [string]: Model }, nil :: string?
 	model.Name = args.name
 	model:SetAttribute("Source", "Blender")
+	local skins, saved, plain = {} :: { [string]: (MeshPart) -> () }, {} :: { [string]: any }, {}
+	for name, spec in args.textures or {} do
+		local ok, put_, uris, why = pcall(skin, spec, `{args.name} {name}`, stuck)
+		if ok then
+			skins[name], saved[name], stuck = put_, uris, stuck or why
+		else -- the model still comes, in its colours
+			table.insert(plain, `The texture {name} couldn't be made, so it has one colour: {Util.why(put_)}`)
+		end
+	end
 	for _, item in args.meshes do
 		local label = if item.part ~= "" then item.part else args.name
-		local part, why = meshFrom({ name = string.sub(`{label} {item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals }, stuck)
+		local part, why = meshFrom({ name = string.sub(`{label} {item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals, spots = item.spots }, stuck)
 		stuck = stuck or why
 		part.Name = item.name
 		part.Anchored = true
@@ -1484,6 +1590,9 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 		part.Color = Util.color(item.color)
 		part.Material = Util.unpack(item.material, Enum.Material.SmoothPlastic)
 		part.Transparency = item.transparency or 0
+		if item.texture and skins[item.texture] then
+			skins[item.texture](part)
+		end
 		local home = model
 		if item.part ~= "" then
 			home = pieces[item.part]
@@ -1501,6 +1610,17 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 		piece.WorldPivot = box
 		table.insert(names, name)
 	end
+	local first = model:FindFirstChildWhichIsA("BasePart", true)
+	for _, item in args.lights or {} do -- a light hangs on a point of the piece it belongs to
+		local home = if item.part ~= "" and pieces[item.part] then pieces[item.part]:FindFirstChildWhichIsA("BasePart") else first
+		if home then
+			local spot, light = Instance.new("Attachment"), Instance.new("PointLight")
+			spot.Name, spot.Parent = item.name, home
+			spot.WorldPosition = Util.vec(item.position)
+			light.Color, light.Range, light.Brightness, light.Shadows = Color3.new(item.color[1], item.color[2], item.color[3]), item.range, item.brightness, item.shadows == true
+			light.Parent = spot
+		end
+	end
 	model.WorldPivot = CFrame.identity -- the middle of its bottom
 	local at = if args.position then CFrame.new(Util.vec(args.position)) elseif old then (old :: Model):GetPivot() else CFrame.identity
 	model:PivotTo(at)
@@ -1516,7 +1636,11 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 		old.Parent = nil
 	end
 	model.Parent = parent
-	return { path = Util.path(model), meshes = #args.meshes, pieces = names, replaced = old ~= nil, notes = if stuck then { GONE .. (stuck :: string) } else nil }
+	local zero = at * Util.vec(args.zero or { 0, 0, 0 })
+	if stuck then
+		table.insert(plain, GONE .. (stuck :: string))
+	end
+	return { path = Util.path(model), meshes = #args.meshes, pieces = names, replaced = old ~= nil, lights = #(args.lights or {}), blender_zero = { zero.X, zero.Y, zero.Z }, textures = saved, notes = if #plain > 0 then plain else nil }
 end
 local FIT = [[
 -- Keeps the design the right size on every screen. It was made for WIDTHxHEIGHT

@@ -93,6 +93,7 @@ function fix(schema, args, notes = []) {
       if (!plainObject(v)) return v;
       return s.properties ? object(s, v) : Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).map(([k, x]) => [k, loosen(k, x)]));
     }
+    if (s.type === 'number' && Array.isArray(v) && v.length === 1) v = v[0]; // [3] for 3
     if (s.type === 'number') return typeof v === 'string' && v.trim() && Number.isFinite(+v) ? +v : v;
     if (s.type === 'boolean') return typeof v === 'string' && /^(true|false|yes|no|1|0)$/i.test(v.trim()) ? /^(true|yes|1)$/i.test(v.trim()) : v === 1 ? true : v === 0 ? false : v;
     if (s.type === 'string') {
@@ -124,9 +125,10 @@ function fix(schema, args, notes = []) {
   }
   return object(schema, args);
 }
-function example(s, key) { // the smallest thing that would be right, to show the model
+function example(s, key, sent = []) { // sent: what the model filled in itself, so it sees how those should look too
+  // the smallest thing that would be right, to show the model
   if (s.type === 'array') return s.minItems === 3 && s.items.type === 'number' ? [0, 0, 0] : [example(s.items || {}, key)];
-  if (s.type === 'object') { const need = [...(s.required || [])]; if (s.properties?.old_string) need.unshift('old_string'); return Object.fromEntries(need.map(k => [k, example(s.properties[k], k)])); }
+  if (s.type === 'object') { const need = [...new Set([...(s.required || []), ...sent.filter(k => s.properties?.[k])])]; if (s.properties?.old_string) need.unshift('old_string'); return Object.fromEntries(need.map(k => [k, example(s.properties[k], k)])); }
   return s.enum ? s.enum[0] : s.type === 'number' ? 1 : s.type === 'boolean' ? true : key === 'path' ? 'game.ServerScriptService.Main' : '…';
 }
 function toolName(name, all) { // functions.multi_edit, multiEdit and Multi-Edit all mean multi_edit

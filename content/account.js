@@ -67,6 +67,11 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
       if (!row) return { ...base, known: false, offline: late };
       return { ...base, known: true, plan: row.plan || 'none', paid: !!row.paid_plan, late: row.status === 'past_due', renews: row.renews_at || '', cancels: !!row.cancels, launch: !!row.launch_spot, bought: { total: (row.extra_bought_cents || 0) / 100, used: (row.extra_used_cents || 0) / 100 } };
     },
+    async feedback({ stars, message = '', asked = '', answer = '', model = '', version = '' }) { // what somebody thinks of an answer. Only the makers of Roshift can read it
+      if (![1, 2, 3, 4, 5].includes(stars)) throw plain('Pick 1 to 5 stars first.'); const cut = (t, n) => String(t).slice(0, n) || null;
+      const { code, data } = await ask('/rest/v1/feedback', { stars, message: cut(message, 2000), asked: cut(asked, 4000), answer: cut(answer, 8000), model: cut(model, 60), app_version: cut(version, 20) }, { ...await mine(), Prefer: 'return=minimal' });
+      if (code !== 201) throw plain(data?.message === 'Too much feedback' ? 'That’s a lot of feedback for one day. Thank you! Try again tomorrow.' : 'Your feedback couldn’t be sent right now. Try again in a minute.'); return {};
+    },
     buy: b => pay({ do: 'buy', agreed: b.agreed === true, ...(b.plan ? { plan: String(b.plan) } : { dollars: +b.dollars }) }),
     manage: () => pay({ do: 'manage' }),
   };
