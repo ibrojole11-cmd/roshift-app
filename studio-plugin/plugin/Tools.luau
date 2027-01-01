@@ -27,7 +27,7 @@ Tools.plugin = nil :: Plugin?
 local tool: { [string]: (Args, string) -> any } = {}
 
 -- These change the place, so each one becomes a single undo step
-local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true }
+local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true }
 
 -- Every step is named after the answer it belongs to, like "Roshift mk3f9a 12 edit_instances". So only Roshift's own steps are undone, and never yours by accident
 local stepped = 0
@@ -1513,6 +1513,23 @@ local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here:
 			(mesh :: any):SetFaceUVs(faces[i], { spots[f[1]], spots[f[2]], spots[f[3]] })
 		end)
 	end
+	if item.bones then -- skin that bends. Every point follows up to four bones
+		local made: { number } = {}
+		for i, bone in item.bones do
+			made[i] = (mesh :: any):AddBone({ Name = bone.name, ParentId = made[bone.up], CFrame = bone.at, Virtual = false })
+		end
+		local i = 0
+		each("w", item.vertices, function(row)
+			i += 1
+			local who, much = {}, {}
+			for k = 1, #row, 2 do
+				table.insert(who, made[item.slots[row[k]]])
+				table.insert(much, row[k + 1])
+			end
+			(mesh :: any):SetVertexBones(ids[i], who);
+			(mesh :: any):SetVertexBoneWeights(ids[i], much)
+		end)
+	end
 	local ok, uri = false, here :: any
 	if not here then
 		ok, uri = pcall(Tools.publish, mesh, Enum.AssetType.Mesh, item.name)
@@ -1543,14 +1560,14 @@ local function skin(spec: Args, name: string, stuck: string?): ((MeshPart) -> ()
 			content[map] = Content.fromObject(image)
 		end
 	end
-	if not (content.normal or content.rough or content.metal or content.glow) then -- one clean picture
+	if not (content.normal or content.rough or content.metal or content.glow or spec.alpha) then -- one clean picture
 		return function(part)
 			(part :: any).TextureContent = content.color
 			part.Material = Enum.Material.SmoothPlastic
 		end, uris, stuck
 	end
-	local maps = {}
-	for map, key in MAPS do
+	local maps: { [string]: any } = {}
+	for map, key in MAPS :: { [string]: string } do
 		maps[key] = content[map]
 	end
 	local surface = (AssetService :: any):CreateSurfaceAppearanceAsync(maps)
@@ -1560,9 +1577,41 @@ local function skin(spec: Args, name: string, stuck: string?): ((MeshPart) -> ()
 			surface.EmissiveStrength = spec.glow or 2
 		end)
 	end
+	if spec.alpha then -- holes, like in a fence
+		surface.AlphaMode = Enum.AlphaMode.Transparency
+	end
 	return function(part)
 		surface:Clone().Parent = part
 	end, uris, stuck
+end
+local function skinsFor(args: Args): ({ [string]: (MeshPart) -> () }, { [string]: any }, { string }, string?)
+	local skins, saved, plain, stuck = {}, {}, {}, nil :: string?
+	for name, spec in args.textures or {} do
+		local ok, put_, uris, why = pcall(skin, spec, `{args.name} {name}`, stuck)
+		if ok then
+			skins[name], saved[name], stuck = put_, uris, stuck or why
+		else -- the model still comes, in its colours
+			table.insert(plain, `The texture {name} couldn't be made, so it has one colour: {Util.why(put_)}`)
+		end
+	end
+	return skins, saved, plain, stuck
+end
+local function clothe(part: MeshPart, item: Args, skins: { [string]: (MeshPart) -> () })
+	part.Name = item.name
+	part.Size, part.CFrame = Util.vec(item.size):Max(Vector3.one * .001), CFrame.new(Util.vec(item.position))
+	part.Color = Util.color(item.color)
+	part.Material = Util.unpack(item.material, Enum.Material.SmoothPlastic)
+	part.Transparency = item.transparency or 0
+	if item.texture and skins[item.texture] then
+		skins[item.texture](part)
+	end
+end
+local function turned(at: { number }, turn: { { number } }?): CFrame
+	if not turn then
+		return CFrame.new(at[1], at[2], at[3])
+	end
+	local a, b, c = turn[1], turn[2], turn[3]
+	return CFrame.new(at[1], at[2], at[3], a[1], a[2], a[3], b[1], b[2], b[3], c[1], c[2], c[3])
 end
 function tool.import_model(args) -- a model from Blender: one mesh for each colour, and a model inside for each piece that moves
 	local parent = if args.parent then Util.need(args.parent) else workspace
@@ -1573,28 +1622,14 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	local model, pieces, stuck = Instance.new("Model"), {} :: { [string]: Model }, nil :: string?
 	model.Name = args.name
 	model:SetAttribute("Source", "Blender")
-	local skins, saved, plain = {} :: { [string]: (MeshPart) -> () }, {} :: { [string]: any }, {}
-	for name, spec in args.textures or {} do
-		local ok, put_, uris, why = pcall(skin, spec, `{args.name} {name}`, stuck)
-		if ok then
-			skins[name], saved[name], stuck = put_, uris, stuck or why
-		else -- the model still comes, in its colours
-			table.insert(plain, `The texture {name} couldn't be made, so it has one colour: {Util.why(put_)}`)
-		end
-	end
+	local skins, saved, plain
+	skins, saved, plain, stuck = skinsFor(args)
 	for _, item in args.meshes do
 		local label = if item.part ~= "" then item.part else args.name
 		local part, why = meshFrom({ name = string.sub(`{label} {item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals, spots = item.spots }, stuck)
 		stuck = stuck or why
-		part.Name = item.name
+		clothe(part, item, skins)
 		part.Anchored = true
-		part.Size, part.CFrame = Util.vec(item.size):Max(Vector3.one * .001), CFrame.new(Util.vec(item.position))
-		part.Color = Util.color(item.color)
-		part.Material = Util.unpack(item.material, Enum.Material.SmoothPlastic)
-		part.Transparency = item.transparency or 0
-		if item.texture and skins[item.texture] then
-			skins[item.texture](part)
-		end
 		local home = model
 		if item.part ~= "" then
 			home = pieces[item.part]
@@ -1612,6 +1647,13 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 		piece.WorldPivot = box
 		table.insert(names, name)
 	end
+	for _, item in args.pivots or {} do -- unless Blender already knows where it turns
+		local piece = pieces[item.part]
+		if piece then
+			piece.WorldPivot = CFrame.new(Util.vec(item.position))
+			piece:SetAttribute("Axis", Util.vec(item.axis))
+		end
+	end
 	local first = model:FindFirstChildWhichIsA("BasePart", true)
 	for _, item in args.lights or {} do -- a light hangs on a point of the piece it belongs to
 		local home = if item.part ~= "" and pieces[item.part] then pieces[item.part]:FindFirstChildWhichIsA("BasePart") else first
@@ -1621,6 +1663,14 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 			spot.WorldPosition = Util.vec(item.position)
 			light.Color, light.Range, light.Brightness, light.Shadows = Color3.new(item.color[1], item.color[2], item.color[3]), item.range, item.brightness, item.shadows == true
 			light.Parent = spot
+		end
+	end
+	for _, item in args.points or {} do -- named places, like Muzzle or Seat
+		local home = if item.part ~= "" and pieces[item.part] then pieces[item.part]:FindFirstChildWhichIsA("BasePart") else first
+		if home then
+			local spot = Instance.new("Attachment")
+			spot.Name, spot.Parent = item.name, home
+			spot.CFrame = (home :: BasePart).CFrame:Inverse() * turned(item.position, item.turn)
 		end
 	end
 	model.WorldPivot = CFrame.identity -- the middle of its bottom
@@ -1644,6 +1694,238 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	end
 	return { path = Util.path(model), meshes = #args.meshes, pieces = names, replaced = old ~= nil, lights = #(args.lights or {}), blender_zero = { zero.X, zero.Y, zero.Z }, textures = saved, notes = if #plain > 0 then plain else nil }
 end
+
+---- models with bones ----
+local function folder(path: string): Instance -- like ReplicatedStorage.Rigs. Makes what isn't there yet
+	local at: Instance? = nil
+	for name in string.gmatch(path, "[^%.]+") do
+		if not at then
+			at = game:GetService(name :: any)
+		else
+			local kid: Instance? = at:FindFirstChild(name)
+			if not kid then
+				kid = Instance.new("Folder");
+				(kid :: Instance).Name = name;
+				(kid :: Instance).Parent = at
+			end
+			at = kid
+		end
+	end
+	return at :: Instance
+end
+-- Solid pieces hang on Motor6Ds, skin has Bones. Both have the name of the bone, and with no animation the model looks as it was made
+function tool.import_rig(args)
+	local parent = if args.parent then Util.need(args.parent) else folder(args.folder or "Workspace")
+	local body = args.body or "prop"
+	local old = parent:FindFirstChild(args.name)
+	if old and not (old:IsA("Model") and old:GetAttribute("Source") == "Blender") then
+		old = nil
+	end
+	local skins, saved, plain, stuck = skinsFor(args)
+	local model = Instance.new("Model")
+	model.Name = args.name
+	model:SetAttribute("Source", "Blender")
+	model:SetAttribute("Rig", args.kind)
+	local low, high = Util.vec(args.low), Util.vec(args.high)
+	local size = high - low
+
+	local root = Instance.new("Part")
+	root.Transparency, root.CanCollide, root.CanTouch, root.CanQuery = 1, false, false, false
+	root.Name, root.Size, root.CFrame = "RootPart", Vector3.one * .2, CFrame.identity
+	if body == "character" then
+		root.Name = "HumanoidRootPart"
+		root.Size = Vector3.new(math.clamp(size.X * .45, .5, 12), math.max(.5, size.Y * .45), math.clamp(size.Z * .45, .5, 12))
+		root.CFrame = CFrame.new((low.X + high.X) / 2, low.Y + size.Y * .6, (low.Z + high.Z) / 2)
+		root.CanCollide = true
+	end
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local rest, up = {} :: { [string]: CFrame }, {} :: { [string]: string } -- where each bone is in the model, and what it hangs on
+	for _, bone in args.bones do
+		rest[bone.name], up[bone.name] = turned(bone.at, bone.turn), bone.parent
+	end
+	local holds: { [string]: BasePart } = {} -- the solid part of each bone
+	local function add(item: Args, bones: { any }?, slots: { number }?): MeshPart
+		local part, why = meshFrom({ name = string.sub(`{args.name} {item.bone ~= "" and item.bone .. " " or ""}{item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals, spots = item.spots, bones = bones, slots = slots }, stuck)
+		stuck = stuck or why
+		clothe(part, item, skins)
+		part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = body == "prop", body == "prop", body ~= "viewmodel", body ~= "prop"
+		if body == "viewmodel" then
+			part.CastShadow = false
+		end
+		return part
+	end
+	local function weld(part: BasePart, to: BasePart)
+		local joint = Instance.new("Weld")
+		joint.Name, joint.Part0, joint.Part1 = "Hold", to, part
+		joint.C0 = to.CFrame:Inverse() * part.CFrame
+		joint.Parent = part
+	end
+	local solid, soft = {}, {}
+	for _, item in args.meshes do
+		table.insert(if item.bone ~= "" then solid else soft, item)
+	end
+	for _, item in solid do
+		local part = add(item)
+		local first = holds[item.bone]
+		if first then
+			weld(part, first)
+		else
+			holds[item.bone] = part
+			part:SetAttribute("Bone", item.bone)
+		end
+		part.Parent = model
+	end
+	if #solid > 0 then
+		for name in table.clone(holds) do -- a bone without a mesh that carries one still needs something to hang on
+			local at = up[name]
+			while at and at ~= "" and not holds[at] do
+				local part = Instance.new("Part")
+				part.Name, part.Size, part.CFrame, part.Transparency = at, Vector3.one * .1, rest[at], 1
+				part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
+				part:SetAttribute("Bone", at)
+				part.Parent, holds[at] = model, part
+				at = up[at]
+			end
+		end
+	end
+	for name, part in holds do
+		local to = holds[up[name]] or root
+		local motor = Instance.new("Motor6D")
+		motor.Name, motor.Part0, motor.Part1 = name, to, part
+		motor.C0, motor.C1 = to.CFrame:Inverse() * rest[name], part.CFrame:Inverse() * rest[name]
+		motor.Parent = to
+	end
+	local bends, skinned = {} :: { [string]: Bone }, 0
+	for _, item in soft do
+		local used, list, slots = {} :: { [string]: boolean }, {}, {} :: { [number]: number }
+		for _, i in item.uses do
+			local name = args.bones[i].name
+			while name and name ~= "" and not used[name] do
+				used[name] = true
+				name = up[name]
+			end
+		end
+		local here, index = CFrame.new(Util.vec(item.position)):Inverse(), {} :: { [string]: number }
+		for i, bone in args.bones do
+			if used[bone.name] then
+				table.insert(list, { name = bone.name, up = index[bone.parent], at = here * rest[bone.name] })
+				index[bone.name], slots[i] = #list, #list
+			end
+		end
+		local ok, part = pcall(add, item, list, slots)
+		if not ok then -- better stiff than not there at all
+			table.insert(plain, `{item.name} came without bones, so it can't bend: {Util.why(part)}`)
+			part = add(item)
+		else
+			skinned += 1
+			for _, bone in list do -- Studio makes these by itself for an uploaded mesh. Not for one that couldn't be uploaded
+				local found = (part :: MeshPart):FindFirstChild(bone.name, true) :: any
+				if not found then
+					found = Instance.new("Bone")
+					found.Name = bone.name
+					found.Parent = if bone.up then (part :: MeshPart):FindFirstChild(list[bone.up].name, true) else part
+				end
+				found.CFrame = if bone.up then list[bone.up].at:Inverse() * bone.at else bone.at
+				bends[bone.name] = bends[bone.name] or found
+			end
+		end
+		part.Parent = model
+		weld(part, root)
+	end
+	for _, item in args.points or {} do
+		local at = turned(item.position, item.turn)
+		local part = holds[item.bone]
+		local spot = Instance.new(if part or not bends[item.bone] then "Attachment" else "Bone") :: Attachment
+		spot.Name = item.name
+		spot.CFrame = if part then part.CFrame:Inverse() * at elseif bends[item.bone] then rest[item.bone]:Inverse() * at else root.CFrame:Inverse() * at
+		spot.Parent = part or bends[item.bone] or root
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = part == root and body ~= "character"
+		end
+	end
+	if body == "character" then
+		local human = Instance.new("Humanoid")
+		human.RigType, human.RequiresNeck, human.BreakJointsOnDeath = Enum.HumanoidRigType.R15, false, false
+		human.AutomaticScalingEnabled = false
+		human.HipHeight = root.CFrame.Position.Y - root.Size.Y / 2 - low.Y
+		human.Parent = model
+		model:AddTag("RoshiftRig")
+	end
+	local floor = CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
+	root.PivotOffset = root.CFrame:Inverse() * (if body == "viewmodel" then CFrame.identity else floor)
+	local at = if args.position then CFrame.new(Util.vec(args.position)) elseif old then (old :: Model):GetPivot() else CFrame.identity
+	model:PivotTo(at)
+	if old then
+		for name, value in old:GetAttributes() do
+			if model:GetAttribute(name) == nil then
+				model:SetAttribute(name, value)
+			end
+		end
+		for _, child in old:GetChildren() do
+			if not child:IsA("PVInstance") and not child:IsA("Humanoid") then
+				child.Parent = model
+			end
+		end
+		old.Parent = nil
+	end
+	model.Parent = parent
+	if stuck then
+		table.insert(plain, GONE .. (stuck :: string))
+	end
+	local joints = 0
+	for _ in holds do
+		joints += 1
+	end
+	return { path = Util.path(model), body = body, meshes = #args.meshes, skinned_meshes = skinned, motors = joints, bones = #args.bones, points = #(args.points or {}), replaced = old ~= nil, textures = saved, notes = if #plain > 0 then plain else nil }
+end
+
+-- The animations of a rig as ModuleScripts, and what plays them. What the person changed stays as it is
+function tool.import_kit(args)
+	local made, kept, same = {}, {}, 0
+	local function sum(text: string): number
+		local n = 5381
+		for i = 1, #text do
+			n = (n * 33 + string.byte(text, i)) % 4294967296
+		end
+		return n
+	end
+	for _, item in args.items do
+		local parent = folder(item.folder)
+		local there = parent:FindFirstChild(item.name)
+		if there and there.ClassName ~= item.class then
+			table.insert(kept, `{Util.path(there)}: something else with that name is there`)
+			continue
+		end
+		local inst: any = there or Instance.new(item.class)
+		inst.Name = item.name
+		if item.props and not there then
+			Util.set(inst, item.props)
+		end
+		if item.source then
+			local now, mark = if there then inst.Source else nil, inst:GetAttribute("Kit")
+			if now == item.source then
+				same += 1
+				continue
+			elseif there and mark ~= sum(now :: string) and not args.replace then
+				table.insert(kept, `{Util.path(inst)}: it was changed by hand, so it stays. replace puts the new one there`)
+				continue
+			end
+			inst.Source = item.source
+			inst:SetAttribute("Kit", sum(item.source))
+		elseif there then
+			same += 1
+			continue
+		end
+		inst.Parent = parent
+		table.insert(made, Util.path(inst))
+	end
+	return { made = if #made > 40 then { table.unpack(made, 1, 40) } else made, count = #made, unchanged = same, kept = if #kept > 0 then kept else nil }
+end
+
 local FIT = [[
 -- Keeps the design the right size on every screen. It was made for WIDTHxHEIGHT
 local camera = workspace.CurrentCamera

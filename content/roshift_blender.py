@@ -92,6 +92,7 @@ def start(name):
     """Starts a model with this name. If it was there already, its pieces are taken out so it can be built again."""
     _now["name"] = name; c = _home()
     for o in list(c.all_objects): bpy.data.objects.remove(o, do_unlink=True)
+    _forget(name)
     cube = bpy.data.objects.get("Cube")  # the cube every new Blender file starts with. Only hidden, never deleted
     if not bpy.data.filepath and cube and cube.type == "MESH" and len(cube.data.vertices) == 8 and not cube.get("roshift"): cube.hide_set(True); cube.hide_render = True
     return c
@@ -164,6 +165,45 @@ def tube(name, points, r, mat=None, sides=10, closed=False, curve=True, r2=None)
         if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return _put(name, _bm(name, fill), (0, 0, 0), (0, 0, 0), mat, 0, 2, 50)
+def sweep(name, points, profile, mat=None, closed=False, smooth=30, bevel=0):
+    """Pushes a flat outline along a path, with clean corners: crown mouldings, skirting boards, picture and window frames, rims, gutters, bumpers, curbs, rails that aren't round. profile: [(out, up), ...] in studs, where out is to the right of the way it goes. closed joins the end to the start."""
+    p = [Vector(x) for x in points]; n = len(p)
+    if n < 2 or len(profile) < 3: raise ValueError("sweep needs a path of at least 2 points and a profile of at least 3.")
+    def fill(bm):
+        rings, up = [], Vector((0, 0, 1))
+        for i in range(n):
+            a = (p[i] - p[i - 1]) if i or closed else (p[1] - p[0]); b = (p[(i + 1) % n] - p[i]) if i < n - 1 or closed else a; a, b = a.normalized(), b.normalized(); way = (a + b).normalized() if (a + b).length > 1e-4 else a
+            if abs(way.z) > .98: up = Vector((0, -1, 0))
+            side = way.cross(up); side = side.normalized() if side.length > 1e-4 else way.orthogonal().normalized(); u = side.cross(way).normalized(); turn = a - b; wide = 1 / max(.3, (a + b).length / 2)  # a corner is wider, so the sides keep their thickness
+            ks = wide if abs(turn.normalized().dot(side)) > .5 and turn.length > 1e-4 else 1; ku = wide if turn.length > 1e-4 and ks == 1 else 1; rings.append([bm.verts.new(p[i] + side * (x * ks) + u * (y * ku)) for x, y in profile])
+        for a, b in zip(rings, rings[1:] + ([rings[0]] if closed else [])):
+            for j in range(len(a)): k = (j + 1) % len(a); bm.faces.new((a[j], a[k], b[k], b[j]))
+        if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), (0, 0, 0), (0, 0, 0), mat, bevel, 2, smooth)
+def warp(o, bend=0, twist=0, taper=0, axis="Z", to="X", cuts=14):
+    """Bends, twists or tapers a finished piece along one of its axes: horns, blades, claws, leaves, banners, bent planks, twisted columns, leaning trees. bend and twist in degrees over the whole length, taper from 0 to 1 (a point). It bends toward to, and the low end stays where it is. Use to="-X" for the other way."""
+    if isinstance(o, (list, tuple)): return [warp(x, bend, twist, taper, axis, to, cuts) for x in o]
+    way = {k: Vector(v) for k, v in {"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}.items()}; a = way[axis.upper()]; c = way[to.upper().strip("+-")] * (-1 if to.startswith("-") else 1)
+    if abs(a.dot(c)) > .5: raise ValueError("to has to be another axis than the one it goes along.")
+    b = a.cross(c); _flat(o); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); m = o.matrix_world.copy(); back = m.inverted(); bm = bmesh.new(); bm.from_mesh(o.data); bm.transform(m); z = [v.co.dot(a) for v in bm.verts]; low, high = min(z), max(z); long = max(high - low, 1e-6); mid = [(min(v.co.dot(x) for v in bm.verts) + max(v.co.dot(x) for v in bm.verts)) / 2 for x in (b, c)]
+    for i in range(1, max(2, min(64, int(cuts)))): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=a * (low + long * i / cuts), plane_no=a, dist=1e-5)
+    k = math.radians(bend)
+    for v in bm.verts:
+        z, x, y = v.co.dot(a) - low, v.co.dot(b) - mid[0], v.co.dot(c) - mid[1]; t = z / long; f = 1 - max(0, min(1, taper)) * t; x, y = x * f, y * f; w = math.radians(twist) * t; x, y = x * math.cos(w) - y * math.sin(w), x * math.sin(w) + y * math.cos(w)
+        if abs(k) > 1e-4: r = long / k; z, y = (r - y) * math.sin(k * t), r - (r - y) * math.cos(k * t)
+        v.co = a * (low + z) + b * (mid[0] + x) + c * (mid[1] + y)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bm.transform(back); bm.normal_update(); bm.to_mesh(o.data); bm.free(); o.data.update(); _smooth(o, o.get("roshift_smooth", 35)); _even(o); return o
+def scatter(o, count, over, size=(.8, 1.25), tilt=8, flat=.5, seed=1, sink=0.0):
+    """Puts count copies of a piece (or a list, mixed) at random on the surface of another piece: rocks, grass, leaves, mushrooms, rivets, rubble. Each one gets its own turn and size. flat: only on faces that look up at least this much, -1 for everywhere. tilt: degrees they lean. sink: studs into the ground. The first ones are moved too, and all are given back."""
+    of = _all([o]); rng = random.Random(seed); me, _ = _joined("Roshift Scatter", _all([over]), keep=True); me.calc_loop_triangles(); v = [x.co.copy() for x in me.vertices]; tris = [(t.area, [v[i] for i in t.vertices], t.normal.copy()) for t in me.loop_triangles if t.normal.z >= flat and t.area > 1e-8]; bpy.data.meshes.remove(me)
+    if not tris: raise ValueError("There is no face on it that looks up enough. Use a smaller flat.")
+    out = []; foot = [min(c[2] for c in x.bound_box) * x.scale.z for x in of]
+    for i, (area, p, n) in enumerate(rng.choices(tris, [t[0] for t in tris], k=max(1, min(2000, int(count))))):
+        a, b = sorted((rng.random(), rng.random())); at = p[0] * a + p[1] * (b - a) + p[2] * (1 - b); src_ = of[i % len(of)]; x = src_ if i < len(of) else copy(src_); k = rng.uniform(*size); up = (Vector((0, 0, 1)).lerp(n, .6) if flat > -.5 else n).normalized(); turn = up.to_track_quat("Z", "Y").to_matrix() @ Matrix.Rotation(rng.uniform(0, math.tau), 3, "Z") @ Matrix.Rotation(math.radians(rng.uniform(-tilt, tilt)), 3, "X"); out.append((x, at - up * (foot[i % len(of)] * k + sink), turn, k))
+    base = [x.scale.copy() for x in of]
+    for (x, at, turn, k), i in zip(out, range(len(out))): x.location, x.rotation_euler, x.scale = at, turn.to_euler(), base[i % len(of)] * k
+    return [x[0] for x in out]
 def plate(name, outline, h, at=(0, 0, 0), mat=None, bevel=.04, rot=(0, 0, 0)):
     """A flat shape with this outline [(x, y), ...], h thick. For gears, signs, blades, roofs and car sides. rot=(90, 0, 0) stands it up, with the outline seen from the front."""
     def fill(bm):
@@ -226,9 +266,174 @@ def rough(o, amount=.2, size=1.5, seed=0, detail=2):
     bm.to_mesh(o.data); bm.free(); return _smooth(o, o.get("roshift_smooth", 30))
 def part(name, *pieces):
     """Keeps these pieces apart in Roblox as one thing with this name, so a script can move it: a wheel, a door, a blade, a turret."""
+    if not pieces: raise ValueError(f'rs.part needs the pieces too: rs.part("{name}", piece1, piece2)')
     for p in pieces:
         for o in (p if isinstance(p, (list, tuple)) else [p]): o["roshift_part"] = name
     return pieces
+def loft(name, sections, mat=None, sides=24, smooth=40, bevel=0):
+    """A smooth skin over slices, for stocks, grips, receivers, limbs, boats, car bodies and bottles that aren't round. sections: [((x, y, z), (width, height), round, turn), ...] along the shape. round 0 is a box with hard corners, 1 is fully round. turn is degrees around the way it goes."""
+    if len(sections) < 2: raise ValueError("loft needs at least 2 slices")
+    at = [Vector(s[0]) for s in sections]; n = max(1, int(sides) // 4); up = None
+    def fill(bm):
+        nonlocal up
+        rings = []
+        for i, s in enumerate(sections):
+            way = at[min(len(at) - 1, i + 1)] - at[max(0, i - 1)]; way = way.normalized() if way.length > 1e-6 else Vector((0, 0, 1)); w, h = (s[1], s[1]) if isinstance(s[1], (int, float)) else s[1]; round_ = float(s[2]) if len(s) > 2 and s[2] is not None else .5
+            if up is None: want = Vector((0, 0, 1)) if abs(way.z) < .8 else Vector((0, -1, 0)); up = want
+            u = up - way * up.dot(way); u = u.normalized() if u.length > 1e-4 else way.orthogonal().normalized(); up = u; x = way.cross(u) * -1
+            if len(s) > 3 and s[3]: k = Matrix.Rotation(math.radians(s[3]), 3, way); x, u = k @ x, k @ u
+            r = min(w, h) / 2 * max(.02, min(1, round_)); ring_ = []
+            for q, (a, b) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+                for j in range(n): t = (q + (j / (n - 1) if n > 1 else .5)) * math.pi / 2; ring_.append(bm.verts.new(at[i] + x * (a * (w / 2 - r) + r * math.cos(t)) + u * (b * (h / 2 - r) + r * math.sin(t))))
+            rings.append(ring_)
+        for a, b in zip(rings, rings[1:]):
+            for j in range(len(a)): k = (j + 1) % len(a); bm.faces.new((a[j], a[k], b[k], b[j]))
+        bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1]); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), (0, 0, 0), (0, 0, 0), mat, bevel, 2, smooth)
+def _joined(name, pieces_, keep=False):  # the finished pieces as one mesh, in the place where they stand
+    dg = bpy.context.evaluated_depsgraph_get(); dg.update(); bm = bmesh.new(); mats = []
+    for o in pieces_:
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg); me.transform(o.matrix_world); own = [s.material for s in o.material_slots] or [None]
+        if o.matrix_world.determinant() < 0: me.flip_normals()
+        for m in own: m in mats or mats.append(m)
+        where = np.array([mats.index(m) for m in own], np.int32); k = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("material_index", k); me.polygons.foreach_set("material_index", where[np.minimum(k, len(own) - 1)]); bm.from_mesh(me); bpy.data.meshes.remove(me)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    if not keep:
+        for o in pieces_: bpy.data.objects.remove(o, do_unlink=True)
+    return me, mats
+def _all(pieces_): return [o for p in pieces_ for o in (_all(p) if isinstance(p, (list, tuple)) else [p])]
+def fuse(name, *pieces, detail=.06, smooth=4, triangles=6000, clean=True):
+    """Melts pieces into one skin without seams, for bodies, creatures, hands, statues and soft shapes. Let them overlap. detail: how fine, in studs. Every spot keeps the material of the piece it was. clean gives it even four-sided faces, so it bends well."""
+    me, mats = _joined(name, _all(pieces)); old = _skin_of(me); size = max((max(v.co[i] for v in me.vertices) - min(v.co[i] for v in me.vertices) for i in range(3))); o = bpy.data.objects.new(name, me); _home().objects.link(o)
+    m = o.modifiers.new("Melt", "REMESH"); m.mode, m.voxel_size, m.adaptivity = "VOXEL", max(float(detail), size / 260), 0
+    _flat(o); _soften(o.data, int(smooth or 0)); o.data.calc_loop_triangles(); n = len(o.data.loop_triangles)
+    if not n: raise ValueError(f"{name} came out empty. Use a smaller detail.")
+    if n > triangles and not (clean and _quads(o, triangles // 2)): k = o.modifiers.new("Fewer", "DECIMATE"); k.ratio = triangles / n; _flat(o)
+    o.data.materials.clear(); [o.data.materials.append(x) for x in mats]; _skin_back(o, old); o.name = name; return _smooth(o, 180)
+def _soften(me, rounds):  # smooth without getting thinner: every step in is followed by one out, so paws, tails and fingers keep their size
+    n, e = len(me.vertices), len(me.edges)
+    if not rounds or not e: return
+    v, k = np.empty(n * 3, np.float32), np.empty(e * 2, np.int32); me.vertices.foreach_get("co", v); me.edges.foreach_get("vertices", k); v = v.reshape(-1, 3).astype(np.float64); a, b = k[::2], k[1::2]; many = np.maximum(np.bincount(k, minlength=n), 1)[:, None]
+    for _ in range(rounds * 2):
+        for f in (.5, -.53): near = np.stack([np.bincount(a, v[b, i], n) + np.bincount(b, v[a, i], n) for i in range(3)], 1) / many; v += (near - v) * f
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel()); me.update()
+def _skin_of(me):  # remembers which spot had which material
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new(); bm.from_mesh(me); tree = BVHTree.FromBMesh(bm); bm.faces.ensure_lookup_table(); was = [f.material_index for f in bm.faces]; bm.free(); return tree, was
+def _skin_back(o, old):  # and gives it back to new faces, with a neat line where two materials meet
+    from mathutils.bvhtree import BVHTree
+    tree, was = old; me = o.data
+    for f in me.polygons: hit = tree.find_nearest(f.center); f.material_index = was[hit[2]] if hit[2] is not None else 0
+    if len(set(was)) < 2: return
+    bm = bmesh.new(); bm.from_mesh(me); own = BVHTree.FromBMesh(bm)
+    for _ in range(2):  # single teeth go to the side most of their neighbours are on
+        new = {}
+        for f in bm.faces:
+            near = [g.material_index for e in f.edges for g in e.link_faces if g is not f]; best = max(set(near), key=near.count) if near else f.material_index
+            if near.count(best) >= 3 and best != f.material_index: new[f] = best
+        for f, m in new.items(): f.material_index = m
+    line = [e for e in bm.edges if len(e.link_faces) == 2 and e.link_faces[0].material_index != e.link_faces[1].material_index]; near = {}
+    for e in line:
+        for a, b in (e.verts, reversed(e.verts)): near.setdefault(a, []).append(b)
+    for _ in range(8):
+        new = {v: v.co.lerp(sum((n.co for n in ns), Vector()) / len(ns), .5) for v, ns in near.items() if len(ns) == 2}
+        for v, c in new.items(): hit = own.find_nearest(c); v.co = hit[0] or c
+    bm.to_mesh(me); bm.free(); me.update()
+def _quads(o, faces):  # new, even, four-sided faces. False when the shape isn't closed, or when thin places would be lost
+    from mathutils.bvhtree import BVHTree
+    def loose(me):
+        up = list(range(len(me.vertices)))
+        def top(i):
+            while up[i] != i: up[i] = up[up[i]]; i = up[i]
+            return i
+        for e in me.edges: a, b = (top(i) for i in e.vertices); up[a] = b
+        return sum(up[i] == i for i in range(len(up)))
+    with contextlib.suppress(Exception):
+        bm = bmesh.new(); bm.from_mesh(o.data); closed = all(e.is_manifold for e in bm.edges); bm.free()
+        if not closed: return False
+        keep = o.data.copy(); pts = [v.co for v in keep.vertices]; size = max(max(p[i] for p in pts) - min(p[i] for p in pts) for i in range(3)); many = loose(keep)
+        for more in (1, 1.5):
+            for x in bpy.context.view_layer.objects: x.select_set(False)
+            o.select_set(True); bpy.context.view_layer.objects.active = o; good = bpy.ops.object.quadriflow_remesh(target_faces=int(faces * more), use_preserve_sharp=False) == {"FINISHED"} and len(o.data.polygons) > max(20, faces * .3)
+            if good:
+                bm = bmesh.new(); bm.from_mesh(o.data); tree = BVHTree.FromBMesh(bm); good = all(e.is_manifold for e in bm.edges); bm.free(); gap = np.array([tree.find_nearest(p)[3] or 0 for p in pts[::max(1, len(pts) // 4000)]]); good = good and loose(o.data) == many and gap.max() < size * .03 and np.percentile(gap, 97) < size * .006
+            if good: bpy.data.meshes.remove(keep); return True
+            bad = o.data; o.data = keep.copy(); bpy.data.meshes.remove(bad)
+        bpy.data.meshes.remove(keep)
+    return False
+def retopo(o, faces=1500):
+    """Gives a messy or too heavy mesh new, even, four-sided faces that flow along its shape, and keeps its materials. For organic shapes that have to bend."""
+    _flat(o); before = len(o.data.polygons); old, mats = _skin_of(o.data), list(o.data.materials)
+    if _quads(o, faces): o.data.materials.clear(); [o.data.materials.append(x) for x in mats]; _skin_back(o, old)
+    elif before > faces: m = o.modifiers.new("Fewer", "DECIMATE"); m.ratio = faces / before; _flat(o)
+    return _smooth(o, o.get("roshift_smooth", 60))
+def bolt(name, r, at=(0, 0, 0), mat=None, rot=(0, 0, 0)):
+    """A screw head with a hole for the key. It sits on the surface and looks up. rot turns it: (0, 90, 0) looks to +x, (90, 0, 0) to -y."""
+    return lathe(name, [(0, r * .12), (r * .48, r * .12), (r * .5, r * .5), (r * .86, r * .5), (r, r * .34), (r, -r * .2)], at, mat, 12, rot, smooth=30)
+def rail(name, start, length, width=.2, mat=None, way="-Y"):
+    """A mounting rail with teeth, as on top of a rifle. It starts at start and goes along way: X, -X, Y or -Y. Things with a clamp look right on it."""
+    w, h, step = width, width * .42, width * .48; n = max(1, int(length / step)); long = step * n
+    def fill(bm):
+        def slab(a, b, low, high, wl, wh):
+            v = [bm.verts.new(p) for z, k in ((low, wl), (high, wh)) for p in ((-k / 2, -a, z), (k / 2, -a, z), (k / 2, -b, z), (-k / 2, -b, z))]
+            for f in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([v[i] for i in f])
+        slab(0, long, 0, h * .45, w * .72, w * .72)
+        for i in range(n): a = i * step + step * .1; slab(a, a + step * .62, h * .4, h * .72, w * .72, w); slab(a, a + step * .62, h * .72, h, w, w * .78)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _put(name, _bm(name, fill), start, (0, 0, {"-Y": 0, "X": 90, "Y": 180, "-X": -90}[way.upper()]), mat, 0, 1, 20)
+def point(name, at, rot=(0, 0, 0), on=None):
+    """A named spot that comes along to Roblox as an Attachment: Muzzle, Eject, RightGrip, LeftGrip, Sight, Seat. It looks to -y, turned by rot. on: the rs.part it moves with."""
+    o = bpy.data.objects.new(name, None); o.empty_display_type, o.empty_display_size = "ARROWS", .2; _home().objects.link(o); o.location, o.rotation_euler = at, _deg(rot); o["roshift_point"] = name; o["roshift_part"] = on or ""; return o
+def pivot(part, at, axis="X"):
+    """Where a moving part turns or slides, and around which line: a hinge, an axle, a bolt. X, Y or Z, or (x, y, z)."""
+    for o in [o for o in _home().objects if o.get("roshift_pivot") == part]: bpy.data.objects.remove(o, do_unlink=True)
+    a = Vector({"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[axis.upper()] if isinstance(axis, str) else axis).normalized(); o = bpy.data.objects.new(f"{part} pivot", None); o.empty_display_type, o.empty_display_size = "SINGLE_ARROW", .4; _home().objects.link(o); o.location = at; o.rotation_euler = a.to_track_quat("Z", "Y").to_euler(); o["roshift_pivot"] = part; o["roshift_axis"] = json.dumps(list(a)); return o
+FINGERS = {"Index": (.105, .33, (.15, .088, .072), 10, .033), "Middle": (.037, .345, (.165, .1, .078), 3, .034), "Ring": (-.036, .33, (.152, .095, .076), -5, .032), "Little": (-.104, .3, (.12, .068, .064), -14, .028)}  # at the height, this far from the wrist, its three bones, how far it points aside, how thick
+def _arm_bones(side, k=1.0, glove=0.0):  # the joints of one first-person arm. Forward is -y, the thumb is up and the palm looks inward
+    x = -side * .62; out = []; at = lambda f, n, u: Vector((x + side * n * k, WRIST - f * k, -.62 + u * k)); n = "Right" if side > 0 else "Left"; sh, el, wr = Vector((x, .55, -.6)), Vector((x - side * .02, -.52, -.66)), Vector((x, WRIST, -.62))
+    out += [(n + "UpperArm", "", sh, el, .2), (n + "LowerArm", n + "UpperArm", el, wr, .17), (n + "Hand", n + "LowerArm", wr, at(.3, 0, 0), .11 * k)]
+    for f, (u, far, parts_, aside, r) in FINGERS.items():
+        p, up, a = at(far, .004, u), n + "Hand", math.radians(aside); bend = 0
+        for i, l in enumerate(parts_): bend += math.radians((9, 15, 11)[i]); d = Vector((side * math.sin(bend), -math.cos(bend) * math.cos(a), math.sin(a) * math.cos(bend))); q = p + d * l * k; out.append((f"{n}{f}{i + 1}", up, p, q, (r + glove) * k * (1 - i * .07))); p, up = q, f"{n}{f}{i + 1}"
+    p, up = at(.07, .045, .07), n + "Hand"
+    for i, (l, d) in enumerate(((.15, (.3, .74, .6)), (.115, (.24, .88, .4)), (.085, (.34, .9, .24)))): d = Vector((side * d[0], -d[1], d[2])).normalized(); q = p + d * l * k; out.append((f"{n}Thumb{i + 1}", up, p, q, ((.046, .038, .035)[i] + glove) * k)); p, up = q, f"{n}Thumb{i + 1}"
+    return out
+WRIST = -1.45
+def arms(name="Arms", gloves="full", sleeves=True, glove=None, palm=None, sleeve=None, skin=None, pad=None, size=1.0, start=True):
+    """Two first-person arms with real hands: palm, thumb and four fingers with three joints each, ready for rig_blender and animate_fps. gloves: full, fingerless or none. Give materials from rs.mat to change the looks. It makes its own model."""
+    if gloves not in ("full", "fingerless", "none", None, False): raise ValueError("gloves is full, fingerless or none.")
+    if start: globals()["start"](name)
+    def made(m, n, c, look, **o):
+        if m: return m
+        m = mat(n, c, .8); texture(m, look, **o); return m
+    gl = made(glove, "Glove", "#2e3236", "canvas", tile=.5, color="#34383c", color2="#25282b") if gloves in ("full", "fingerless") else None; pa = made(palm, "Glove Palm", "#4a4238", "leather", tile=.6, color="#4b4338", color2="#352f27") if gl else None; sl = made(sleeve, "Sleeve", "#56604a", "canvas", tile=.7, color="#5a6450", color2="#454d3c") if sleeves else None; pd = made(pad, "Knuckles", "#1e2022", "rubber", tile=.5) if gl else None
+    sk = made(skin, "Skin", "#c98f6e", "skin", tile=.8) if gloves != "full" or not sleeves else None; fat = .004 if gl else 0; lines = []; k = float(size)
+    for side, n in ((-1, "Left"), (1, "Right")):
+        b = {x[0]: x for x in _arm_bones(side, k, fat)}; lines += b.values()
+        if n == "Left": continue  # the left arm is the mirror of the right one
+        wr = b[n + "Hand"][2]; x = wr.x; main = gl or sk; fore = sl or sk; at = lambda f, m, u: (x + side * m * k, WRIST - f * k, wr.z + u * k); P = []
+        el, sh = b[n + "LowerArm"][2], b[n + "UpperArm"][2]; lerp = lambda a, c, t: tuple(a.lerp(c, t)); wave = lambda i: 1 + (.045 * math.sin(i * 2.4) if sl else 0)
+        P.append(loft(n + " upper", [(lerp(sh, el, t), (w * wave(i), w * 1.06 * wave(i + 1)), 1) for i, (t, w) in enumerate(((-.05, .43), (.12, .46), (.3, .45), (.5, .43), (.7, .41), (.85, .42), (1.04, .4)))], fore)); end = .8 if sl else 1.0
+        P.append(loft(n + " fore", [(lerp(el, wr, t), (w * (1 if t > .7 else wave(i * 1.3)), w * 1.07), 1) for i, (t, w) in enumerate(((-.05, .41), (.1, .42), (.24, .42), (.38, .395), (.52, .36), (.64, .33), (.74, .3), (end, .28 if sl else .2)))], fore))
+        if sl: P.append(loft(n + " cuff", [(lerp(el, wr, t), (w, w * 1.07), 1) for t, w in ((.73, .29), (.745, .335), (.79, .34), (.81, .325), (.812, .25))], fore))
+        P.append(loft(n + " wrist", [(lerp(el, wr, .68), (.2, .22), 1), (lerp(el, wr, .86), (.185 * k + fat * 2, .215 * k + fat * 2), 1), (at(0, 0, 0), (.165 * k + fat * 2, .215 * k + fat * 2), .95), (at(.06, 0, 0), (.165 * k, .23 * k), .9)], main))
+        P.append(loft(n + " palm", [(at(-.03, 0, 0), (.15 * k, .2 * k), .95), (at(.07, .004, .004), (.158 * k, .25 * k), .85), (at(.17, .004, .006), (.15 * k, .29 * k), .8), (at(.27, 0, .006), (.135 * k, .298 * k), .75), (at(.335, .004, .004), (.105 * k, .275 * k), .8), (at(.362, .008, .002), (.07 * k, .24 * k), .9)], main))
+        P.append(ball(n + " heel", (.13 * k, .24 * k, .15 * k), at(.13, .05, .07), pa or main, detail=3)); P.append(ball(n + " heel 2", (.1 * k, .25 * k, .13 * k), at(.12, .045, -.075), pa or main, detail=3))
+        for f in (*FINGERS, "Thumb"):
+            for i in range(3): _, _, a, c, r_ = b[f"{n}{f}{i + 1}"]; bare = gloves == "fingerless" and i > 0; last = i == 2; d = c - a; P.append(loft(f"{n} {f} {i}", [(tuple(a - d * .12), (r_ * 1.9,) * 2, 1), (tuple(a + d * .12), (r_ * 2.06,) * 2, 1), (tuple(a + d * .5), (r_ * 1.94,) * 2, 1), (tuple(a + d * (.82 if last else .95)), (r_ * (1.84 if last else 1.96),) * 2, 1), *([(tuple(a + d * .95), (r_ * 1.35,) * 2, 1), (tuple(c), (r_ * .6,) * 2, 1)] if last else [])], sk if bare else main, sides=16))
+            if gloves == "fingerless": _, _, a, c, r_ = b[f"{n}{f}2"]; d = (c - a).normalized(); P.append(loft(f"{n} {f} hem", [(tuple(a - d * .03 * k), (r_ * 2.0,) * 2, 1), (tuple(a - d * .02 * k), (r_ * 2.3,) * 2, 1), (tuple(a + d * .012 * k), (r_ * 2.3,) * 2, 1), (tuple(a + d * .018 * k), (r_ * 1.9,) * 2, 1)], main, sides=16))
+            if gloves != "full": _, _, a, c, r_ = b[f"{n}{f}3"]; d = (c - a).normalized(); out = Vector((-side, 0, 0)) if f != "Thumb" else Vector((-side * .55, .1, .8)); out = (out - d * out.dot(d)).normalized(); nail = ball(f"{n} {f} nail", (.034 * k, .05 * k, .014 * k), (0, 0, 0), made(None, "Nail", "#e8c3ae", "plastic", tile=1, color="#e8c3ae", color2="#dcae97") if not bpy.data.materials.get("Nail") else bpy.data.materials["Nail"], detail=2); q = Matrix((d.cross(out), d, out)).transposed(); nail.matrix_world = Matrix.Translation(a + d * (c - a).length * .68 + out * r_ * .86) @ q.to_4x4()
+        body = fuse(n + " Arm", *P, detail=.0115 * k, smooth=2, triangles=7600)
+        if gl:  # the whole inside of the glove is leather
+            me = body.data; i = list(me.materials).index(pa); j = list(me.materials).index(gl); lo = wr.y - .03 * k
+            for f in me.polygons: f.material_index = i if f.material_index in (i, j) and f.center.y < lo and f.normal.x * side > .3 else j if f.material_index == i else f.material_index
+        if gl:  # hard pieces on top: knuckles, finger guards and the strap on the wrist
+            k_ = [at(FINGERS[f][1] - .012, -.064, FINGERS[f][0]) for f in FINGERS]
+            for i, (f, p) in enumerate(zip(FINGERS, k_)): g = ball(f"{n} knuckle {f}", (.045 * k, .085 * k, .062 * k), p, pd, detail=2)
+            loft(n + " strap", [(at(f, 0, 0), (w * k, h * k), .95) for f, w, h in ((-.1, .19, .225), (-.095, .205, .245), (-.035, .2, .245), (-.03, .185, .225))], pd, sides=28); plate(n + " strap tab", [(-.035, -.05), (.035, -.05), (.035, .05), (-.035, .05)], .018, at(-.065, -.104, .01), pa, .005, (0, 90, 0))
+    for o in [o for o in _home().objects if o.type == "MESH"]:
+        _flat(o); o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4); o["roshift_arm"] = "Right"; c = o.copy(); c.data = o.data.copy(); c.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); c.data.flip_normals(); c.name = o.name.replace("Right", "Left"); c["roshift_arm"] = "Left"; _home().objects.link(c)
+    _home()["roshift_arm_bones"] = json.dumps([{"name": a, "parent": b, "at": list(c), "tip": list(d), "r": e} for a, b, c, d, e in lines]); return _home()
 def light(name, at, color="#ffb866", range=16, brightness=1.5, shadows=False):
     """A real light that comes along to Roblox: at a lantern, a candle, a fire, a screen. range is in studs, up to 60."""
     o = bpy.data.objects.new(name, None); o.empty_display_type, o.empty_display_size = "SPHERE", .4; _home().objects.link(o); o.location = at
@@ -272,6 +477,21 @@ class _Draw:  # one square that repeats. x goes right and y goes up, both from 0
             for a in (-1, 0, 1):
                 u, v = (i + a) % count, (j + b) % count; dx, dy, w = x - i - a - px[v, u], y - j - b - py[v, u], turn[v, u] * math.tau; k, l = np.cos(w), np.sin(w); p, q = (dx * k + dy * l) * size, (dy * k - dx * l) * size; up = shape(p, q, shade[v, u]); up = np.where(up > 0, up * .6 + tall[v, u] * .4, -1); hit = up > h; h = np.where(hit, up, h); c = np.where(hit, shade[v, u], c); t = np.where(hit, q, t)
         return h, c, t
+    def step(s, a, b, x): return _step(a, b, x)
+    def mix(s, a, b, t): return _mix(np.asarray(a, np.float32), np.asarray(b, np.float32), t)
+    def shade(s, c, k): return _shade(c if np.ndim(c) == 3 else np.asarray(c, np.float32)[None, None], np.broadcast_to(np.asarray(k, np.float32), (s.n, s.n)))
+    def rgb(s, c): return np.array([_screen(v) for v in _rgb(c)], np.float32)[None, None]
+    def sin(s, x): return np.sin(x)
+    def cos(s, x): return np.cos(x)
+    def abs(s, x): return np.abs(x)
+    def sqrt(s, x): return np.sqrt(np.maximum(x, 0))
+    def floor(s, x): return np.floor(x)
+    def low(s, a, b): return np.minimum(a, b)
+    def high(s, a, b): return np.maximum(a, b)
+    def where(s, c, a, b): return np.where(c, a, b)
+    def dot(s, x, y, r, soft=.006): return _step(r + soft, r - soft, np.hypot((s.x - x + .5) % 1 - .5, (s.y - y + .5) % 1 - .5))  # a round spot, 1 inside
+    def rect(s, x, y, w, h, soft=.004, round=0): a, b = np.abs((s.x - x + .5) % 1 - .5) - w / 2 + round, np.abs((s.y - y + .5) % 1 - .5) - h / 2 + round; return _step(soft, -soft, np.hypot(np.maximum(a, 0), np.maximum(b, 0)) + np.minimum(np.maximum(a, b), 0) - round)
+    def line(s, x1, y1, x2, y2, width, soft=.003): dx, dy = x2 - x1, y2 - y1; px, py = (s.x - (x1 + x2) / 2 + .5) % 1 - .5 + dx / 2, (s.y - (y1 + y2) / 2 + .5) % 1 - .5 + dy / 2; t = np.clip((px * dx + py * dy) / max(dx * dx + dy * dy, 1e-9), 0, 1); return _step(width / 2 + soft, width / 2 - soft, np.hypot(px - t * dx, py - t * dy))
     def soft(s, a, size):  # blurs, and still repeats
         k = np.fft.fftfreq(s.n); w = np.exp(-2 * (math.pi * size * s.n) ** 2 * k * k).astype(np.float32); return np.fft.irfft2(np.fft.rfft2(a) * w[:, None] * w[None, :s.n // 2 + 1], (s.n, s.n)).astype(np.float32)
 def _step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -293,8 +513,9 @@ def _t_planks(d, a, b):
     in_, r, fx, fy, row = d.blocks(8, 1, .006, "any"); s2 = d.rng.random(8, np.float32)[row]; y = d.y * 8; g = d.noise(5, 5, .6, 14); fine = d.noise(10, 3, .6, 22); gx = (d.x + s2) % 1; ring = np.sin((y + g * 1.7 + s2 * 9) * 11) * .5 + .5; top = _step(0, .004, np.minimum(fy, 1 - fy) / 8 - .003) * _step(0, .002, np.minimum(fx, 1 - fx) - .0015)
     h = top * (.72 + s2 * .12 + fine * .1 + ring * .06); return h, _mix(b[None, None], _hue(d, _shade(a[None, None], .72 + s2 * .36 + (g - .5) * .3 + (ring - .5) * .12 + (fine - .5) * .22), s2, .14), top), .62 + fine * .24, 0
 def _t_wood(d, a, b):
-    x = d.x; y = d.y * 6 + (d.noise(2, 3, .5, 2) - .5) * 1.5; fine = d.noise(7, 4, .62, 30); long = d.noise(2, 3, .6, 12); kx, ky = (d.rng.random(2) * .6 + .2); dx, dy = (x - kx), (d.y - ky); dx -= np.round(dx); dy -= np.round(dy); knot = np.exp(-((dx * 7) ** 2 + (dy * 15) ** 2)); eye = np.exp(-((dx * 26) ** 2 + (dy * 40) ** 2)); w = np.sin((y + knot * 1.6 * np.sign(dy)) * math.tau) * .5 + .5; ring = _step(.35, 1, w) * (.55 + long * .45)
-    dark = np.clip(ring * .6 + (1 - fine) * .24 + eye * .9, 0, 1); return .6 + fine * .18 - ring * .14 - eye * .2, _shade(_mix(a[None, None], b[None, None], dark), .9 + long * .14 + (fine - .5) * .12), .52 + (1 - fine) * .2, 0
+    x = d.x; slow = d.noise(1, 3, .45, 3); fine, pores = d.noise(6, 4, .66, 34), d.noise(16, 2, .5, 18); kx, ky = (d.rng.random(2) * .6 + .2); dx, dy = x - kx, d.y - ky; dx -= np.round(dx); dy -= np.round(dy); knot = np.exp(-((dx * 6.5) ** 2 + (dy * 13) ** 2)); eye = np.exp(-((dx * 24) ** 2 + (dy * 36) ** 2))
+    w = (d.y * 9 + (slow - .5) * 3.6 + knot * 2.2 * np.sign(dy) * (1 - eye) + (fine - .5) * .22) % 1; ring = np.where(w < .86, (w / .86) ** 2.6, 1 - _step(.86, 1, w)); pore = _step(.78, .95, pores) * (.3 + ring * .7); tone = d.noise(2, 3, .5, 4)
+    dark = np.clip(ring * .55 + (1 - fine) * .2 + eye * .85 + pore * .3, 0, 1); return .6 + fine * .16 - ring * .12 - eye * .2 - pore * .16, _hue(d, _shade(_mix(a[None, None], b[None, None], dark), .9 + (tone - .5) * .22 + (fine - .5) * .14), tone, .1), .5 + (1 - fine) * .16 + pore * .12, 0
 def _t_bark(d, a, b):
     x, y = d.bend(.05, 4); near, edge, who, r = d.spots(4, 15, 1, (x, y)); g = d.noise(16, 5, .55, 3); top = _step(.02, .4, edge); h = top * .7 + g * .3; return h, _mix(b[None, None], _shade(a[None, None], .66 + g * .55 + r * .14), top), .9 + g * .08, 0
 def _t_shingles(d, a, b):
@@ -321,10 +542,10 @@ def _t_dirt(d, a, b):
 def _t_sand(d, a, b):
     x, y = d.bend(.09, 4, 3); w = (np.sin((y * 13) * math.tau) * .5 + .5) ** 1.5; g, big = d.noise(d.n // 5, 2), d.noise(3, 4); return w * .55 + g * .2 + big * .2, _mix(b[None, None], a[None, None], np.clip(.35 + w * .4 + big * .3, 0, 1)) * (.88 + g * .2)[..., None], .92, 0
 def _t_grass(d, a, b):
-    big, g = d.noise(3, 3), d.noise(30, 3); h, c = d.one * 0, d.one * .5
-    for k in range(5):
-        s, r, _ = d.stamp(17, lambda p, q, w: (1 - (p / 1.25) ** 2) * _step(.1, .02, np.abs(q + p * p * .22 * (w - .5)) + np.abs(p) * .05), 1); up = np.where(s > 0, s * .75 + k * .05, 0); hit = up > h; c = np.where(hit, r, c); h = np.maximum(h, up)
-    return np.clip(h, 0, 1), _hue(d, _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.15, 0, 1)), .72 + c * .4 + (big - .5) * .2 + (g - .5) * .1), c, .3), .86, 0
+    big, g = d.noise(3, 4), d.noise(40, 3); h, c, e = d.one * .06 + g * .06, d.one * .4, d.one * 0
+    for k in range(7):  # layers of blades, each one thin at its tip, with a light line in the middle
+        s, r, q = d.stamp(27, lambda p, q, w: np.where(np.abs(p) < 1.15, 1 - np.abs(q + p * p * .3 * (w - .5)) / np.maximum(.085 * (1.15 - p) / 1.6 + .012, 1e-3), -1), 1.05); up = np.where(s > 0, .12 + k * .085 + s * .28, 0); hit = up > h; c = np.where(hit, r, c); e = np.where(hit, np.clip(s, 0, 1), e); h = np.maximum(h, up)
+    dry = np.array((1.16, 1.02, .62), np.float32); col = _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.15 + .08, 0, 1)), .7 + c * .3 + e * .16 + (big - .5) * .26); return np.clip(h, 0, 1), _mix(col, col * dry, _step(.72, .98, c) * .6 + _step(.55, .95, big) * .25), .84 - e * .1, 0
 def _t_leaves(d, a, b):
     h, c, v, g = d.one * 0, d.one * .3, d.one * 0, d.noise(4, 3)
     for k in range(4):
@@ -361,12 +582,60 @@ def _t_scales(d, a, b):
     g = d.noise(24, 3); return np.clip(h, 0, 1), _shade(_mix(a[None, None], b[None, None], _step(.55, 1, e) * .8), .78 + sh * .34 + (g - .5) * .14), .42 + g * .12, 0
 def _t_panel(d, a, b):
     in_, r, fx, fy, row = d.blocks(4, 3, .006, "any", None, .45); in2, r2, *_ = d.blocks(8, 6, .004, "any", None, .5); g = d.noise(30, 3); f = d.noise(4, 5); top = _step(0, .004, in_); small = _step(0, .003, in2) * (r > .55) + (r <= .55); bolt = _step(.0075, .004, np.hypot((fx * .33) % .29 - .02, (fy * .25) % .21 - .02)); return top * (.5 + r * .2) * (.75 + .25 * small) + bolt * .12, _shade(_mix(b[None, None], a[None, None], top * (.55 + .45 * small)), .84 + r * .2 + (f - .5) * .1 + g * .05), .4 + g * .14 + (f - .5) * .14, .55
+def _t_brushed_metal(d, a, b):
+    g, f, s = d.noise(3, 5, .78, 130), d.noise(3, 4), d.noise(2, 3, .6, 200); return .5 + (g - .5) * .16, _shade(_mix(a[None, None], b[None, None], np.clip(f * .35 + (s - .5) * .25, 0, 1)), .9 + (g - .5) * .2), .24 + g * .18 + (f - .5) * .14, .98
+def _t_anodized(d, a, b):
+    g, f = d.noise(110, 2), d.noise(3, 4); return .5 + (g - .5) * .08, _shade(_mix(a[None, None], b[None, None], np.clip((f - .45) * .5, 0, 1)), .96 + (g - .5) * .07), .36 + (f - .5) * .14 + (g - .5) * .05, .86
+def _t_gunmetal(d, a, b):
+    g, f, w = d.noise(80, 3), d.noise(4, 5, .6), d.noise(9, 4); return .5 + (g - .5) * .1, _hue(d, _shade(_mix(a[None, None], b[None, None], np.clip(f * .6 - .1, 0, 1)), .9 + (w - .5) * .14 + (g - .5) * .08), f, .08), .4 + (f - .5) * .2 + (g - .5) * .07, .9
+def _t_galvanized(d, a, b):
+    near, edge, who, r = d.spots(15, 15, 1, d.bend(.05, 9)); g, f = d.noise(60, 3), d.noise(4, 4); return .5 + (r - .5) * .12 + (g - .5) * .1, _shade(_mix(a[None, None], b[None, None], r * .55), .92 + (f - .5) * .1 + (g - .5) * .05), .34 + r * .18 + (f - .5) * .1, .92
+def _t_polymer(d, a, b):
+    near, edge, who, r = d.spots(96, 96, .9); g, f = d.noise(50, 3), d.noise(4, 4); top = _step(.52, .1, near); return .5 + top * (.12 + r * .08) + g * .04, _shade(_mix(a[None, None], b[None, None], np.clip(f * .3 + top * .12, 0, 1)), .93 + (g - .5) * .08), .6 + (f - .5) * .14 - top * .08, 0
+def _t_rubber(d, a, b):
+    g, f, h2 = d.noise(70, 3), d.noise(4, 5), d.noise(22, 4); return .5 + (g - .5) * .12 + (h2 - .5) * .08, _shade(_mix(a[None, None], b[None, None], np.clip((f - .35) * .55, 0, 1)), .94 + (g - .5) * .1), .86 + (f - .5) * .12, 0
+def _t_plastic(d, a, b):
+    g, f = d.noise(46, 2), d.noise(3, 4); return .5 + (g - .5) * .14, _shade(_mix(a[None, None], b[None, None], np.clip((f - .5) * .3, 0, 1)), .985 + (g - .5) * .02), .32 + (f - .5) * .12 + (g - .5) * .03, 0
+def _t_carbon_fiber(d, a, b):
+    n = 32; u, v = d.x * n, d.y * n; over = (np.floor(u) + np.floor(v)).astype(int) % 4 < 2; k = np.where(over, np.sin((v % 1) * math.pi), np.sin((u % 1) * math.pi)); thread = np.where(over, d.noise(8, 3, .6, 30), d.noise(8, 3, .6, 30).T); f = d.noise(3, 4); return k * .7 + thread * .15, _shade(_mix(a[None, None], b[None, None], np.where(over, .75, .15) * (.5 + k * .5)), .86 + thread * .24), .2 + (1 - k) * .16 + (f - .5) * .08, .25
+def _t_canvas(d, a, b):
+    n = 72; u, v = d.x * n, d.y * n; over = (np.floor(u) + np.floor(v)).astype(int) % 2 == 0; k = np.where(over, np.sin((v % 1) * math.pi) * (.6 + .4 * np.sin((u % 1) * math.pi)), np.sin((u % 1) * math.pi) * (.6 + .4 * np.sin((v % 1) * math.pi))); rip = np.maximum(_step(.06, .02, np.abs(d.x * 9 % 1 - .5)), _step(.06, .02, np.abs(d.y * 9 % 1 - .5))); g, f = d.noise(40, 3), d.noise(4, 5); return k * .6 + rip * .3 + g * .08, _shade(_mix(b[None, None], a[None, None], np.clip(.35 + k * .55 + rip * .1, 0, 1)), .86 + (f - .5) * .2 + (g - .5) * .1), .9 - k * .06 + (f - .5) * .05, 0
+def _t_skin(d, a, b):
+    near, edge, who, r = d.spots(84, 84, 1, d.bend(.01, 30)); f, g, w = d.noise(4, 5, .6), d.noise(26, 4), d.noise(60, 2, .5, .5); pore = _step(.26, .05, near) * (r > .45); return .6 + _step(0, .25, edge) * .16 - pore * .16 + (w - .5) * .1, _shade(_mix(a[None, None], b[None, None], np.clip((f - .42) * .75 + pore * .08, 0, 1)), .97 + (g - .5) * .08), .5 + (f - .5) * .14 + pore * .1, 0
+def _t_varnished_wood(d, a, b):
+    h, c, ro, me = _t_wood(d, a, b); f = d.noise(4, 4); return .5 + (h - .5) * .35, c * np.array((1.02, .97, .9), np.float32), .2 + (1 - h) * .1 + (f - .5) * .12, 0
+def _t_glass(d, a, b):
+    f, g, s = d.noise(4, 5, .6), d.noise(40, 3), d.noise(5, 3, .7, .05); smear = _step(.55, .95, f * .7 + s * .3); return .5 + (g - .5) * .02, _shade(_mix(a[None, None], b[None, None], smear * .12), .98 + (g - .5) * .02), .05 + smear * .22 + (g - .5) * .03, 0
+def _t_hazard(d, a, b):
+    h, c, ro, me = _t_painted_metal(d, a, b); k = _step(.49, .51, np.abs(((d.x + d.y) * 6) % 1 - .5) * 2); paint = np.clip(me * 1.25, 0, 1); two = _mix(a[None, None], b[None, None], k); f = d.noise(20, 3); return h, _mix(_shade(two, .88 + f * .16), c, paint), ro, me
+def _t_chain_fence(d, a, b):
+    n = 6; p, q = ((d.x + d.y) * n) % 1, ((d.x - d.y) * n) % 1; i = (np.floor((d.x + d.y) * n) + np.floor((d.x - d.y) * n)).astype(int) % 2 == 0; u, v = np.abs(p - .5), np.abs(q - .5); near = np.minimum(u, v); up = np.where(u < v, i, ~i); g = d.noise(30, 3); rod = np.sqrt(np.clip(1 - (near / .085) ** 2, 0, 1)); return rod * (.7 + up * .3), _shade(_mix(b[None, None], a[None, None], rod), .85 + g * .25), .38 + g * .2, .9, None, _step(.095, .075, near)
+def _t_grate(d, a, b):
+    n = 8; u, v = np.abs((d.x * n) % 1 - .5), np.abs((d.y * n / 2) % 1 - .5) / 2; bar = np.maximum(_step(.36, .4, u), _step(.22, .235, v)); g = d.noise(30, 3); f = d.noise(4, 4); return bar * (.7 + .3 * _step(.4, .46, u)), _shade(_mix(b[None, None], a[None, None], bar * (.6 + f * .4)), .85 + g * .22), .42 + g * .2, .88, None, bar
+def _t_gravel(d, a, b):
+    h, c, r2 = d.one * .1, d.one * .4, d.one * 0; g, f = d.noise(40, 4), d.noise(5, 4)
+    for k, n in enumerate((30, 22, 22)): s, r, _ = d.stamp(n, lambda p, q, w: 1 - np.hypot(p, q * (1.1 + w * .5)) ** 2 / (.22 + w * .2), 1); up = np.where(s > 0, .12 + k * .16 + np.sqrt(np.clip(s, 0, 1)) * .42, 0); hit = up > h; c = np.where(hit, r, c); h = np.maximum(h, up)
+    return np.clip(h + (g - .5) * .05, 0, 1), _hue(d, _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.4, 0, 1)), .62 + c * .5 + (g - .5) * .2 + (f - .5) * .12), c, .2), .86 + g * .1, 0
+def _t_fur(d, a, b):
+    f = d.noise(3, 3); way = (d.noise(3, 3) - .5) * .5; h, c = d.one * .1, d.one * .5
+    for k in range(6):
+        x, y = d.x + way * .1 + k * .137, d.y + way * .16 + k * .211; row = np.floor(y * 9); t = (y * 9) % 1; n = 120; i = np.floor(x * n).astype(int) % n; rnd = d.rng.random((9, n), np.float32); z = rnd[row.astype(int) % 9, i]; u = (x * n) % 1 - .5; tip = np.clip(1 - np.abs(u) * 2 / np.maximum(.25, t * 1.3), 0, 1) * _step(0, .1, (t + z * .5) % 1); up = tip * (.3 + .6 * ((t + z * .5) % 1)) * (.7 + .3 * z); hit = up > h; c = np.where(hit, z, c); h = np.maximum(h, up)
+    return np.clip(h, 0, 1), _shade(_mix(b[None, None], a[None, None], np.clip(h * 1.2, 0, 1)), .78 + c * .3 + (f - .5) * .3), .92, 0
+def _t_crystal(d, a, b):
+    near, edge, who, r = d.spots(5, 5, 1); n2, e2, w2, r2 = d.spots(11, 11, 1); f, g = d.noise(3, 4), d.noise(30, 3); line, thin = _step(.05, 0, edge), _step(.06, 0, e2); tilt = (f - .5) * np.sign(r - .5) * 1.4; return .45 + (r - .5) * .5 + tilt * .4, _mix(_shade(_mix(b[None, None], a[None, None], np.clip(r * .7 + f * .5, 0, 1)), .75 + r2 * .4 + tilt * .4), np.ones(3, np.float32)[None, None], np.clip(line * .55 + thin * .2, 0, 1)), .08 + g * .06 + line * .2, 0, np.clip(_step(.5, 1, r) * .5 + line * .3, 0, 1)
+def _t_parquet(d, a, b):
+    n, k = 4, 4; u, v = d.x * n, d.y * n; i, j = np.floor(u).astype(int) % n, np.floor(v).astype(int) % n; side = (i + j) % 2 == 0; p, q = np.where(side, u % 1, v % 1), np.where(side, v % 1, u % 1); s = np.floor(q * k).astype(int); r = d.rng.random((n, n, k), np.float32)[j, i, np.clip(s, 0, k - 1)]; t = (q * k) % 1; gap = np.minimum(np.minimum(t, 1 - t) / k, np.minimum(p, 1 - p)); top = _step(.004, .014, gap); one, two = d.noise(6, 4, .66, 22), d.noise(6, 4, .66, 22).T; g = np.where(side, one, two); ring = (np.sin((q * 11 + g * 2.4 + r * 9) * math.tau) * .5 + .5) ** 2
+    return top * (.7 + r * .08 + g * .08), _mix(b[None, None], _hue(d, _shade(a[None, None], .74 + r * .34 + (g - .5) * .24 - ring * .1), r, .14), top), .36 + g * .18 + (1 - top) * .4, 0
 # name: how it is drawn, colour, second colour (joints, gaps, veins or shadows), studs before it repeats, how deep it is in studs, does it have a grain, the Roblox material
 LOOKS = {"brick": (_t_brick, "#a5523c", "#b8afa3", 8, .09, 0, "Brick"), "stone_wall": (_t_stone_wall, "#8d8a84", "#5e5a54", 9, .22, 0, "Slate"), "cobble": (_t_cobble, "#85827d", "#4b4843", 8, .2, 0, "Cobblestone"), "planks": (_t_planks, "#a3764a", "#33241a", 8, .09, 1, "WoodPlanks"), "wood": (_t_wood, "#a87a4c", "#6b4527", 5, .03, 1, "Wood"), "bark": (_t_bark, "#6b5140", "#2c2019", 5, .26, 1, "Wood"),
     "shingles": (_t_shingles, "#5d6470", "#22252c", 9, .16, 0, "Slate"), "roof_tiles": (_t_roof_tiles, "#b45a3a", "#4d2217", 9, .3, 0, "Brick"), "thatch": (_t_thatch, "#c9a562", "#5f4526", 9, .24, 0, "Fabric"), "plaster": (_t_plaster, "#e6dccb", "#bdae98", 10, .05, 0, "Concrete"), "concrete": (_t_concrete, "#a2a29e", "#7e7e7b", 12, .05, 0, "Concrete"), "tiles": (_t_tiles, "#e4e8ea", "#8e9296", 6, .05, 0, "Marble"), "marble": (_t_marble, "#ece9e4", "#7d7a7c", 12, .01, 0, "Marble"),
     "rock": (_t_rock, "#8a857d", "#4a4742", 11, .5, 0, "Slate"), "dirt": (_t_dirt, "#7b583b", "#4a3322", 9, .14, 0, "Ground"), "sand": (_t_sand, "#dcc08c", "#b8955f", 9, .12, 0, "Sand"), "grass": (_t_grass, "#6fa63c", "#2c5120", 7, .22, 0, "Grass"), "leaves": (_t_leaves, "#5f9a3a", "#1f3d18", 6, .4, 0, "LeafyGrass"), "snow": (_t_snow, "#f7fafd", "#cddbea", 12, .16, 0, "Snow"), "ice": (_t_ice, "#c4e6f4", "#6fb2d2", 11, .04, 0, "Ice"), "lava": (_t_lava, "#ff5a14", "#231a19", 10, .4, 0, "Basalt"),
     "fabric": (_t_fabric, "#8a3b45", "#5d232c", 2.4, .02, 0, "Fabric"), "leather": (_t_leather, "#6d4128", "#321a10", 3, .025, 0, "Fabric"), "metal": (_t_metal, "#b9bec5", "#8a9099", 6, .008, 1, "Metal"), "painted_metal": (_t_painted_metal, "#3f6fa6", "#8f959b", 7, .015, 0, "Metal"), "rust": (_t_rust, "#a8562a", "#4b2a1d", 7, .05, 0, "CorrodedMetal"), "diamond_plate": (_t_diamond_plate, "#aeb4bb", "#7b8189", 4, .05, 0, "DiamondPlate"), "corrugated": (_t_corrugated, "#a3abb0", "#8a5a3c", 7, .22, 0, "Metal"),
-    "asphalt": (_t_asphalt, "#4a4b4f", "#8a8a88", 8, .04, 0, "Asphalt"), "scales": (_t_scales, "#4f8a52", "#1d3a24", 5, .12, 0, "SmoothPlastic"), "panel": (_t_panel, "#c3c9d2", "#4a515d", 10, .05, 0, "Metal")}
+    "asphalt": (_t_asphalt, "#4a4b4f", "#8a8a88", 8, .04, 0, "Asphalt"), "scales": (_t_scales, "#4f8a52", "#1d3a24", 5, .12, 0, "SmoothPlastic"), "panel": (_t_panel, "#c3c9d2", "#4a515d", 10, .05, 0, "Metal"),
+    "brushed_metal": (_t_brushed_metal, "#c3c7cd", "#8d939c", 3, .007, 1, "Metal"), "anodized": (_t_anodized, "#2c3139", "#454c57", 2, .008, 0, "Metal"), "gunmetal": (_t_gunmetal, "#3b3e44", "#22242a", 2.5, .009, 0, "Metal"), "galvanized": (_t_galvanized, "#b4bac0", "#8c939a", 5, .006, 0, "Metal"), "polymer": (_t_polymer, "#2b2d31", "#3c3f44", 1, .011, 0, "SmoothPlastic"), "rubber": (_t_rubber, "#202124", "#3a3a3b", 2, .016, 0, "SmoothPlastic"), "plastic": (_t_plastic, "#d8402f", "#b02c20", 4, .003, 0, "SmoothPlastic"),
+    "carbon_fiber": (_t_carbon_fiber, "#17181b", "#4b4f57", 1, .004, 0, "SmoothPlastic"), "canvas": (_t_canvas, "#6b6a4c", "#3b3b29", 1.6, .012, 0, "Fabric"), "skin": (_t_skin, "#d79b76", "#b9694f", 1.6, .005, 0, "SmoothPlastic"), "varnished_wood": (_t_varnished_wood, "#8a4f2a", "#43210f", 4, .008, 1, "Wood"), "glass": (_t_glass, "#c4dbe4", "#eef5f8", 6, .002, 0, "Glass"), "hazard": (_t_hazard, "#e8b71c", "#1f2023", 5, .012, 0, "Metal"),
+    "chain_fence": (_t_chain_fence, "#b6bcc2", "#6d747b", 4, .08, 0, "Metal"), "grate": (_t_grate, "#9aa1a8", "#3d4248", 4, .12, 0, "Metal"),
+    "gravel": (_t_gravel, "#9a948b", "#4c4740", 7, .2, 0, "Pebble"), "fur": (_t_fur, "#9a6b42", "#3e2717", 2.4, .05, 0, "Fabric"), "crystal": (_t_crystal, "#9d6bff", "#3a1d8f", 5, .2, 0, "Glass"), "parquet": (_t_parquet, "#a8703f", "#3a2414", 6, .02, 0, "WoodPlanks")}
 ON_TOP = ("moss", "dirt", "snow", "rust", "cracks", "scratches", "stains", "chips", "wet")
 def _top(d, what, amount, color, m):  # something more on top of it
     h, c, ro, me = m; k = max(0, min(1, amount)); g, f = d.noise(5, 6, .58), d.noise(44, 3); low = 1 - h; col = lambda x: np.array([_screen(v) for v in _rgb(color or x)], np.float32)[None, None]
@@ -383,28 +652,32 @@ def _top(d, what, amount, color, m):  # something more on top of it
         t = _step(1.0 - k * .45, 1.04 - k * .45, g + (f - .5) * .16); return h - t * .3, _mix(c, _shade(col("#9a8f80"), .7 + f * .5), t), _mix(ro, .85, t), me * (1 - t)
     if what == "wet": t = _step(.35 - k * .1, .8 - k * .35, low * .6 + g * .5); return h * (1 - t * .25), c * (1 - t * .45)[..., None], _mix(ro, .07, t), me
     raise ValueError(f"{what} can't go on top. These can: {', '.join(ON_TOP)}.")
-def _pictures(look, color, color2, n, seed, basic, tile, deep, wear, top):  # the pictures: colour, bumps, roughness, metal and glow
-    d = _Draw(n, seed); a, b = (np.array([_screen(v) for v in _rgb(x)], np.float32) for x in (color, color2)); h, c, ro, me, *glow = LOOKS[look][0](d, a, b); c = np.broadcast_to(c, (n, n, 3)).astype(np.float32); ro, me = (np.broadcast_to(np.asarray(x, np.float32), (n, n)) for x in (ro, me))
+def _grain(conf): return conf["grain"] if "grain" in conf else LOOKS[conf["look"]][5] if conf["look"] in LOOKS else 0
+def _deep_of(conf): return LOOKS[conf["look"]][4] if conf["look"] in LOOKS else .05
+def _pictures(look, color, color2, n, seed, basic, tile, deep, wear, top, more=False):  # the pictures: colour, bumps, roughness, metal and glow
+    d = _Draw(n, seed); a, b = (np.array([_screen(v) for v in _rgb(x)], np.float32) for x in (color, color2)); h, c, ro, me, *rest = LOOKS[look][0](d, a, b); glow = rest[:1] if rest and rest[0] is not None else []; hole = rest[1] if len(rest) > 1 else None; c = np.broadcast_to(c, (n, n, 3)).astype(np.float32); ro, me = (np.broadcast_to(np.asarray(x, np.float32), (n, n)) for x in (ro, me))
     for t in top: h, c, ro, me = _top(d, t["what"], t.get("amount", .5), t.get("color"), (h, c, ro, me))
     h = np.clip(np.nan_to_num(h), 0, 1).astype(np.float32); near = d.soft(h, .006); wide = d.soft(h, .03)
     calm = .25 if look in ("plaster", "concrete", "sand", "snow") else 1; wear *= max(calm, .5)  # soft dents there, not dark spots that look like mould
     if wear: g = d.noise(3, 5); f = d.noise(30, 3); c = c * (1 - wear * .5 * np.clip((1 - g) * .7 + (wide - h) * 1.4, 0, 1))[..., None]; c = _mix(c, np.clip(c * 1.35 + .05, 0, 1), np.clip((h - wide) * 3.2 - f * .5, 0, 1) * wear * .8); ro = ro + (g - .5) * .24 * wear
     step = 1 / n * tile; big = d.soft(h, .0012) if n > 400 else h; dx, dy = ((np.roll(big, -1, k) - np.roll(big, 1, k)) / (2 * step) * deep for k in (1, 0))
     if basic: # one picture. The light is painted in, soft and clean, because nothing else gives it shape
-        flat = d.soft(np.stack([c[..., i] for i in range(3)], -1).mean(-1), .004)[..., None] / np.maximum(c.mean(-1, keepdims=True), .02); c = _mix(c, c * flat, .55); c = c * np.clip(1 + (-dx * .35 - dy * .6) * .35, .62, 1.3)[..., None] * (1 - np.clip(wide - h, 0, 1) * .45)[..., None]; return {"color": np.clip(c, 0, 1), **({"glow": np.repeat(np.clip(glow[0], 0, 1)[..., None], 3, 2)} if glow else {})}
+        flat = d.soft(np.stack([c[..., i] for i in range(3)], -1).mean(-1), .004)[..., None] / np.maximum(c.mean(-1, keepdims=True), .02); c = _mix(c, c * flat, .55); c = c * np.clip(1 + (-dx * .35 - dy * .6) * .35, .62, 1.3)[..., None] * (1 - np.clip(wide - h, 0, 1) * .45)[..., None]; return {"color": np.clip(c, 0, 1), **({"alpha": np.clip(hole, 0, 1)} if hole is not None else {}), **({"glow": np.repeat(np.clip(glow[0], 0, 1)[..., None], 3, 2)} if glow else {})}
     c = c * (1 - np.clip((near - h) * 1.1 + (wide - h) * .55, 0, .6) * calm)[..., None]; long = np.sqrt(dx * dx + dy * dy + 1); out = {"color": np.clip(c, 0, 1), "normal": np.stack((-dx / long, -dy / long, 1 / long), -1) * .5 + .5, "rough": np.repeat(np.clip(ro, .04, 1)[..., None], 3, 2)}
     if me.max() > .02: out["metal"] = np.repeat(np.clip(me, 0, 1)[..., None], 3, 2)
     if glow: out["glow"] = np.repeat(np.clip(glow[0], 0, 1)[..., None], 3, 2)
+    if hole is not None: out["alpha"] = np.clip(hole, 0, 1)
+    if more: out["height"] = np.repeat(h[..., None], 3, 2); out["ao"] = np.repeat(np.clip(1 - np.clip((near - h) * 1.6 + (wide - h) * 1.1, 0, .85), 0, 1)[..., None], 3, 2)
     return out
 UV = "Roshift UV"
 def texture(m, look="brick", color=None, color2=None, quality="high", tile=None, wear=.25, bump=1.0, top=(), turn=0, seed=1, size=None):
-    """Puts a texture on a material, on every piece that has it. look: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales or panel. None takes it off. quality "high" has bumps and shine, "basic" is one clean picture. tile: studs before it repeats. top: what lies on it, like [("moss", .4)]. turn: 90 turns it."""
+    """Puts a texture on a material, on every piece that has it. look: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales, panel, brushed_metal, anodized, gunmetal, galvanized, polymer, rubber, plastic, carbon_fiber, canvas, skin, varnished_wood, glass, hazard, gravel, fur, crystal (glows a little), parquet, chain_fence or grate (the last two have real holes). None takes it off. quality "high" has bumps and shine, "basic" is one clean picture. tile: studs before it repeats. top: what lies on it, like [("moss", .4)]. turn: 90 turns it."""
     if isinstance(m, str): m = bpy.data.materials.get(m) or mat(m)
     old = _conf(m)
     if look is None:
         if old: _strip(m); base = _principled(m).inputs["Base Color"]; base.default_value = [*list(m.diffuse_color)[:3], 1]
         return m
-    if look not in LOOKS: raise ValueError(f"There is no texture called {look}. These exist: {', '.join(LOOKS)}.")
+    if look not in LOOKS: raise ValueError(f"There is no texture called {look}. These exist: {', '.join(k for k in LOOKS if not k.startswith('own '))}. Draw your own with rs.paint.")
     if quality not in ("high", "basic"): raise ValueError('quality has to be "high" or "basic".')
     _, a, b, t, deep, grain, roblox = LOOKS[look]; on = []
     for x in ([top] if isinstance(top, (str, dict)) else top or ()):
@@ -412,9 +685,9 @@ def texture(m, look="brick", color=None, color2=None, quality="high", tile=None,
         if x.get("what") not in ON_TOP: raise ValueError(f"{x.get('what')} can't go on top. These can: {', '.join(ON_TOP)}.")
         on.append(x)
     hexed = lambda x: "#" + "".join(f"{round(_screen(v) * 255):02x}" for v in _rgb(x)); n = int(size) if size in (256, 512, 1024) else 1024 if quality == "high" else 512
-    want = {"look": look, "color": hexed(color or a), "color2": hexed(color2 or b), "quality": quality, "tile": max(.25, float(tile or t)), "wear": max(0, min(1, float(wear))), "bump": max(0, min(3, float(bump))), "top": on, "turn": float(turn), "seed": int(seed), "size": n}
+    want = {"look": look, "color": hexed(color or a), "color2": hexed(color2 or b), "quality": quality, "tile": max(.25, float(tile or t)), "wear": max(0, min(1, float(wear))), "bump": max(0, min(3, float(bump))), "top": on, "turn": float(turn), "seed": int(seed), "size": n, **({"grain": grain} if look.startswith("own ") else {})}
     if old and {k: v for k, v in old.items() if k != "maps"} == want and all(bpy.data.images.get(x) for x in old["maps"].values()): return m
-    made = _pictures(look, want["color"], want["color2"], n, want["seed"], quality == "basic", want["tile"], deep * want["bump"], want["wear"], on); _strip(m)
+    made = _pictures(look, want["color"], want["color2"], n, want["seed"], quality == "basic", want["tile"], deep * want["bump"], want["wear"], on); hole = made.pop("alpha", None); _strip(m)
     if not m.use_nodes: m.use_nodes = True
     p, t = _principled(m), m.node_tree; maps = {}
     if not p: raise ValueError(f"{m.name} has no Principled BSDF, so a texture can't go on it. Make a new material with rs.mat.")
@@ -422,17 +695,39 @@ def texture(m, look="brick", color=None, color2=None, quality="high", tile=None,
     where = add("ShaderNodeUVMap", -900, 0); where.uv_map = UV
     def slot(*names): return next((p.inputs[x] for x in names if x in p.inputs), None)
     for i, (k, px) in enumerate(made.items()):
-        im = bpy.data.images.new(f"{m.name} {k}", n, n, alpha=False); im["roshift"] = True
+        see = hole is not None and k == "color"; im = bpy.data.images.new(f"{m.name} {k}", n, n, alpha=see); im["roshift"] = True
         if k != "color": im.colorspace_settings.name = "Non-Color"
-        full = np.ones((n, n, 4), np.float32); full[..., :3] = px; im.pixels.foreach_set(full.ravel()); im.update(); im.pack(); maps[k] = im.name
+        full = np.ones((n, n, 4), np.float32); full[..., :3] = px
+        if see: im.alpha_mode = "CHANNEL_PACKED"; full[..., 3] = hole
+        im.pixels.foreach_set(full.ravel()); im.update(); im.pack(); maps[k] = im.name
         pic = add("ShaderNodeTexImage", -620, 320 - i * 290); pic.image = im; t.links.new(where.outputs[0], pic.inputs[0])
         if k == "normal": bend = add("ShaderNodeNormalMap", -300, 320 - i * 290); bend.uv_map = UV; t.links.new(pic.outputs[0], bend.inputs["Color"]); t.links.new(bend.outputs[0], p.inputs["Normal"])
         else:
             to = {"color": slot("Base Color"), "rough": slot("Roughness"), "metal": slot("Metallic"), "glow": slot("Emission Strength")}[k]; t.links.new(pic.outputs[0], to)
             if k == "color": t.nodes.active = pic
+            if see and slot("Alpha"): t.links.new(pic.outputs[1], slot("Alpha"))
             if k == "glow" and slot("Emission Color", "Emission"): t.links.new(next(x for x in t.nodes if x.type == "TEX_IMAGE" and x.image.name == maps["color"]).outputs[0], slot("Emission Color", "Emission"))
     if "rough" not in made: slot("Roughness").default_value = .85; slot("Metallic").default_value = 0
     c = made["color"].reshape(-1, 3).mean(0); m.diffuse_color = [*(_linear(float(x)) for x in c), 1]; m.roughness, m.metallic = .7, 0; m["roblox"] = roblox; m["roshift_texture"] = json.dumps({**want, "maps": maps}); return m
+def paint(m, draw, color="#9a9a9a", color2="#4a4a4a", tile=4, deep=.04, grain=False, roblox=None, **more):
+    """A texture of your own, when none of the looks fits: a pattern, a painted design, strange skin. draw(d, a, b) gives back (height, colour, roughness, metal) and, if you want, glow. Each is a number or a picture with values 0 to 1. d.x and d.y go from 0 to 1 over the tile. d has noise(cells, detail), bend, spots, blocks(rows, cols, gap), stamp, dot(x, y, r), rect(x, y, w, h, round=), line(x1, y1, x2, y2, width), step(a, b, x), mix(c1, c2, t), shade(colour, k), rgb("#hex"), sin, cos, abs, sqrt, floor, low, high, where. a and b are color and color2. deep: how deep the bumps are in studs. quality, top, wear, turn, seed and size work as in rs.texture."""
+    if isinstance(m, str): m = bpy.data.materials.get(m) or mat(m)
+    def checked(d, a, b):
+        got = draw(d, a, b)
+        if not isinstance(got, tuple) or not 3 <= len(got) <= 5: raise ValueError("draw has to give back (height, colour, roughness, metal) or (height, colour, roughness, metal, glow).")
+        h, c, ro, me, *glow = [np.nan_to_num(np.asarray(x, np.float32)) for x in (*got, 0)[:max(4, len(got))]]
+        if c.ndim == 1 and c.size == 3: c = c[None, None]
+        if c.ndim == 2: c = _mix(b[None, None], a[None, None], np.clip(c, 0, 1))
+        for what, x in (("height", h), ("roughness", ro), ("metal", me), *(("glow", g) for g in glow)):
+            if x.ndim and x.shape != (d.n, d.n): raise ValueError(f"{what} has to be one number or a picture of {d.n} by {d.n}, not {x.shape}.")
+        if c.ndim != 3 or c.shape[-1] != 3: raise ValueError("colour has to come from d.rgb, a, b, d.mix or d.shade, or be a picture from 0 (color2) to 1 (color).")
+        return (np.broadcast_to(h, (d.n, d.n)), c, ro, me, *(np.broadcast_to(g, (d.n, d.n)) for g in glow))
+    _own[0] += 1; look = f"own {m.name} {_own[0]}"; had = {k for k in LOOKS if k.startswith("own ") and (k.startswith(f"own {m.name} "))}; LOOKS[look] = (checked, color, color2, tile, deep, int(bool(grain)), roblox or "SmoothPlastic")
+    try: texture(m, look, **more)
+    except Exception: LOOKS.pop(look, None); raise
+    for k in had: LOOKS.pop(k, None)
+    return m
+_own = [0]
 def _conf(m):
     try: return json.loads(m["roshift_texture"]) if m and "roshift_texture" in m else None
     except Exception: return None
@@ -458,10 +753,12 @@ def _maps(m):  # the pictures on a material, ours or the person's own
             x = behind(*names)
             if x: out[k] = x
     return out if "color" in out else {}
+def _see(m):  # does its picture have holes in it?
+    p = _principled(m); return bool(p and p.inputs["Alpha"].is_linked)
 def _axis(o):  # the long side of a piece, for wood and brushed metal
     s = sorted(((o.dimensions[i], i) for i in range(3)), reverse=True); return np.array(o.matrix_world.col[s[0][1]][:3], np.float64) if s[0][0] > s[1][0] * 1.25 else None
 def _wrap(p, conf, name, long):  # where every corner of every triangle lies on the picture. p: triangles, their 3 corners, x y z
-    e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); area = np.linalg.norm(e, axis=1); n = e / np.maximum(area, 1e-12)[:, None]; grain = LOOKS[conf["look"]][5]; tile = conf["tile"]; total = max(area.sum(), 1e-9); out = np.zeros((len(p), 3, 2)); done = np.zeros(len(p), bool)
+    e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); area = np.linalg.norm(e, axis=1); n = e / np.maximum(area, 1e-12)[:, None]; grain = _grain(conf); tile = conf["tile"]; total = max(area.sum(), 1e-9); out = np.zeros((len(p), 3, 2)); done = np.zeros(len(p), bool)
     long = long / max(np.linalg.norm(long), 1e-9) if long is not None and grain else None; mid = (p.reshape(-1, 3).min(0) + p.reshape(-1, 3).max(0)) / 2
     keys, which = np.unique(np.round(n * 12), axis=0, return_inverse=True); which = which.reshape(-1); share = np.bincount(which, area) / total
     def round_(a):  # is it turned around this line, like a pillar or a barrel?
@@ -530,7 +827,7 @@ def maps(args):  # the pictures of one material, for Roblox
     if not m: raise ValueError(f"There is no material called {args['material']} in Blender.")
     found = _maps(m); c = _conf(m) or {}
     if not found: raise ValueError(f"{m.name} has no texture yet. Use texture_blender first.")
-    return {"material": m.name, "maps": {k: _png(x) for k, x in found.items()}, "tile": c.get("tile"), "look": c.get("look"), "roblox": m.get("roblox") or _read(m)["material"], "color": _read(m)["color"]}
+    return {"material": m.name, "maps": {k: _png(x) for k, x in found.items()}, "alpha": _see(m), "tile": c.get("tile"), "look": c.get("look"), "roblox": m.get("roblox") or _read(m)["material"], "color": _read(m)["color"]}
 def textures(args):  # the tool texture_blender
     done = {}
     for x in args["items"]:
@@ -544,7 +841,7 @@ def textures(args):  # the tool texture_blender
     return {"textured": done, "still_plain": [x for x in info().get("materials", []) if not _maps(bpy.data.materials[x])]}
 
 
-HELP = [start, mat, texture, box, cyl, lathe, ball, tube, plate, cut, copy, mirror, row, ring, rough, part, move, light]
+HELP = [start, mat, texture, paint, sweep, warp, scatter, box, cyl, lathe, ball, tube, plate, loft, fuse, retopo, arms, bolt, rail, cut, copy, mirror, row, ring, rough, part, pivot, point, move, light]
 rs = types.SimpleNamespace(**{f.__name__: f for f in HELP}, smooth=_smooth, info=lambda: info())
 
 
@@ -585,7 +882,7 @@ def info(names=None):
     if len(groups) > 1:
         groups.sort(key=lambda g: -sum(count[x] for x in g)); loose = [x for g in groups[1:] for x in g]
         notes.append(f"These pieces don't touch the rest, so they float: {', '.join(sorted(loose)[:12])}. Fine only if you meant that.")
-    if len(mats) < 3 and len(found) > 3: notes.append("It has fewer than 3 materials, so it can look plain. Give trim, metal and dark parts their own.")
+    if len(mats) < 3 and len(found) > 3 and not any(m.startswith(f"{_now['name']} Skin") for m in mats): notes.append("It has fewer than 3 materials, so it can look plain. Give trim, metal and dark parts their own.")
     bare = [o.name for o in found if not any(s.material for s in o.material_slots)]
     if bare: notes.append(f"No material yet: {', '.join(bare[:10])}.")
     if out["triangles"] > 60000: notes.append("That is a lot of triangles for a game. Use fewer sides, bevel segments or detail.")
@@ -593,10 +890,271 @@ def info(names=None):
     return out
 
 
+# ---------------------------------------------------------------- baking: all pieces share one drawn skin, with worn edges, dirt in the corners and shade where things touch
+ATLAS = "Roshift Atlas"
+WEAR = [("none", "Glass Neon ForceField"), ("steel", "Metal DiamondPlate CorrodedMetal Foil"), ("raw", "Wood WoodPlanks"), ("pale", "")]  # what shows when an edge is worn off
+def _source(name): return next((c for c in bpy.data.collections if c.get("roshift_source") == name), None)
+def _forget(name):  # the pieces from before the last bake
+    c = _source(name)
+    if c:
+        for o in list(c.all_objects): bpy.data.objects.remove(o, do_unlink=True)
+        bpy.data.collections.remove(c)
+def _unbake(name):  # the single pieces again, as they were before baking
+    c, home = _source(name), bpy.data.collections.get(name)
+    if not c: return False
+    for o in list(home.all_objects) if home else []:
+        if o.get("roshift_baked"): bpy.data.objects.remove(o, do_unlink=True)
+    _now["name"] = name; home = _home()
+    for o in list(c.objects): c.objects.unlink(o); home.objects.link(o)
+    bpy.data.collections.remove(c)
+    for m in [m for m in bpy.data.materials if m.get("roshift_baked") and not m.users]: _unskin(m)
+    return True
+def _unskin(m):
+    for x in json.loads(m["roshift_baked"]).values():
+        im = bpy.data.images.get(x)
+        if im: bpy.data.images.remove(im)
+    bpy.data.materials.remove(m)
+def _buried(me, piece_of):  # faces nobody can ever see, because they are inside another piece. They only cost triangles and room on the picture
+    from mathutils.bvhtree import BVHTree
+    v = [x.co for x in me.vertices]; polys = [list(f.vertices) for f in me.polygons]; out = np.zeros(len(polys), bool); rays = [Vector(r).normalized() for r in ((0, 0, 1), (.8, 0, .6), (-.8, 0, .6), (0, .8, .6), (0, -.8, .6), (.7, .7, .15), (-.7, -.7, .15), (.7, -.7, .15), (-.7, .7, .15))]
+    for g in np.unique(piece_of):
+        mine = np.flatnonzero(piece_of == g); tree = BVHTree.FromPolygons(v, [polys[i] for i in mine])
+        for i in mine:
+            f = me.polygons[int(i)]; n = f.normal
+            if n.length < .5: out[i] = True; continue
+            q = n.to_track_quat("Z", "Y"); spots = [f.center] + [f.center.lerp(v[k], .9) for k in f.vertices]; seen = False
+            for p in spots:
+                for r in rays:
+                    d = q @ r; hit = tree.ray_cast(p + n * 2e-4, d)
+                    if hit[0] is None or hit[1].dot(d) < 0: seen = True; break
+                if seen: break
+            out[i] = not seen
+    return out
+def _plug(nt, kind, **set_):
+    n = nt.nodes.new(kind)
+    for k, v in set_.items(): setattr(n, k, v)
+    return n
+def _bakers(mats):  # a copy of each material that can show one thing at a time as light
+    out = []
+    for m in mats:
+        c = m.copy() if m else bpy.data.materials.new("Roshift Bake"); c.name = "Roshift Bake"
+        if not c.use_nodes: c.use_nodes = True
+        out.append(c)
+    return out
+def _bake(ob, mats, size, how, im, samples=1, margin=6):  # how(nodes, principled, material, number) -> what has to be drawn
+    scene = bpy.context.scene; made = _bakers(mats); target = []
+    try:
+        for i, c in enumerate(made):
+            nt = c.node_tree; p = _principled(c)
+            if not p: nt.nodes.clear(); p = _plug(nt, "ShaderNodeBsdfPrincipled")
+            got = how(nt, p, mats[i], i); out = next((n for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None) or _plug(nt, "ShaderNodeOutputMaterial")
+            if got is not None: e = _plug(nt, "ShaderNodeEmission"); nt.links.new(got, e.inputs[0]) if hasattr(got, "is_linked") else setattr(e.inputs[0], "default_value", list(got)); nt.links.new(e.outputs[0], out.inputs[0])
+            else: nt.links.new(p.outputs[0], out.inputs[0])
+            t = _plug(nt, "ShaderNodeTexImage"); t.image = im; nt.nodes.active = t; ob.material_slots[i].material = c
+        scene.cycles.samples = samples; bpy.ops.object.bake(type="EMIT" if got is not None else "NORMAL", margin=margin, use_clear=True)
+        px = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(size, size, 4)[..., :3].copy()
+    finally:
+        for i, m in enumerate(mats): ob.material_slots[i].material = m
+        for c in made: bpy.data.materials.remove(c)
+def _big(a, n):  # makes a small picture bigger, softly
+    m = a.shape[0]
+    if m == n: return a
+    x = np.clip((np.arange(n) + .5) * m / n - .5, 0, m - 1); i = np.floor(x).astype(int); j = np.minimum(i + 1, m - 1); f = (x - i).astype(np.float32); f = f.reshape(-1, *[1] * (a.ndim - 1)); a = a[i] * (1 - f) + a[j] * f; f = f.reshape(1, -1, *[1] * (a.ndim - 2)); return a[:, i] * (1 - f) + a[:, j] * f
+def _skin(name, maps, rough=.5):  # a normal material out of finished pictures
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt, p = m.node_tree, _principled(m); uv = _plug(nt, "ShaderNodeUVMap", uv_map=ATLAS); names = {}
+    for i, (k, px) in enumerate(maps.items()):
+        n = px.shape[0]; im = bpy.data.images.new(f"{name} {k}", n, n, alpha=False); im["roshift"] = True
+        if k != "color": im.colorspace_settings.name = "Non-Color"
+        full = np.ones((n, n, 4), np.float32); full[..., :3] = np.clip(px if px.ndim == 3 else np.repeat(px[..., None], 3, 2), 0, 1); im.pixels.foreach_set(full.ravel()); im.update(); im.pack(); names[k] = im.name
+        if k not in ("color", "normal", "rough", "metal"): im.use_fake_user = True; continue
+        t = _plug(nt, "ShaderNodeTexImage", image=im, location=(-620, 320 - i * 290)); nt.links.new(uv.outputs[0], t.inputs[0])
+        if k == "normal": b = _plug(nt, "ShaderNodeNormalMap", uv_map=ATLAS); nt.links.new(t.outputs[0], b.inputs["Color"]); nt.links.new(b.outputs[0], p.inputs["Normal"])
+        else: nt.links.new(t.outputs[0], p.inputs[{"color": "Base Color", "rough": "Roughness", "metal": "Metallic"}[k]])
+        if k == "color": nt.nodes.active = t
+    c = maps["color"].reshape(-1, 3); c = c[c.sum(1) > 0].mean(0); m.diffuse_color = [*(_linear(float(x)) for x in c), 1]; m.roughness = rough; m["roshift_baked"] = json.dumps(names); return m
+def _unwrap(ob, size):  # every face gets its own place on the picture
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    ob.select_set(True); bpy.context.view_layer.objects.active = ob; layer = ob.data.uv_layers.new(name=ATLAS, do_init=False); ob.data.uv_layers.active = layer; layer.active_render = True
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=3 / size, area_weight=.4, correct_aspect=False)
+    with contextlib.suppress(Exception): bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.average_islands_scale()
+    for more in ({"shape_method": "CONCAVE"}, {}):  # islands go into each other's gaps where Blender can do that
+        with contextlib.suppress(Exception): bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3 / size, **more); break
+    bpy.ops.object.mode_set(mode="OBJECT")
+def bake_skin(args):  # the tool bake_blender
+    name = args.get("model") or _now["name"] or next((c.name for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), "")
+    if args.get("undo"):
+        if not _unbake(name): raise ValueError(f"{name or 'The model'} isn't baked.")
+        return {"model": name, "baked": False, **{k: v for k, v in info().items() if k in ("pieces", "triangles", "materials")}}
+    _unbake(name); _now["name"] = name; began = time.time(); size = int(args.get("size") or 1024); wear, dirt = (float(args.get(k, d)) for k, d in (("wear", .35), ("dirt", .3))); style = args.get("style") or "realistic"; found = pieces([name] if name in bpy.data.collections else None); _dress()
+    if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+    alone = lambda m: bool(m) and (_read(m).get("transparency", 0) > .02 or _read(m)["material"] in ("Neon", "Glass", "ForceField") or (_conf(m) or {}).get("look") in ("chain_fence", "grate", "lava", "glass") or _see(m))
+    scene = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); mats, parts, left = [], [], []; bm = bmesh.new(); tag = bm.faces.layers.int.new("roshift_part"); who = bm.faces.layers.int.new("roshift_piece"); rest = {}
+    for number, o in enumerate(found):
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg); long = _axis(o); own = [s.material for s in o.material_slots] or [None]; _lay(me, o.matrix_world, own, o.name, long); me.transform(o.matrix_world)
+        if o.matrix_world.determinant() < 0: me.flip_normals()
+        if UV not in me.uv_layers: (me.uv_layers.new(name=UV) if not len(me.uv_layers) else setattr(me.uv_layers[0], "name", UV))
+        for x in [x.name for x in me.uv_layers if x.name != UV]: me.uv_layers.remove(me.uv_layers[x])
+        p = o.get("roshift_part", ""); p in parts or parts.append(p)
+        for m in own: m in mats or mats.append(m)
+        k = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("material_index", k); me.polygons.foreach_set("material_index", np.array([mats.index(m) for m in own], np.int32)[np.minimum(k, len(own) - 1)]); start_ = len(bm.faces); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+        for f in bm.faces[start_:]: f[tag], f[who] = parts.index(p), number
+        bpy.data.meshes.remove(me)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); [me.materials.append(m) for m in mats]; before = len(me.polygons)
+    get = lambda me, k: np.array([x.value for x in me.attributes[k].data], np.int32); gone = _buried(me, get(me, "roshift_part")) if before < 40000 else np.zeros(before, bool); bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); single = np.array([alone(m) for m in mats]); apart = [f for f in bm.faces if single[f.material_index] and not gone[f.index]]
+    clear = bm.copy() if apart else None; bmesh.ops.delete(bm, geom=[f for f in bm.faces if gone[f.index] or single[f.material_index]], context="FACES"); hidden = int(gone.sum())
+    if not len(bm.faces): bm.free(); raise ValueError("There is nothing to bake: everything is glass, light or has holes.")
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=2e-5); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new("Roshift Bake", me); home = _home(); home.objects.link(ob); others = [(o, o.hide_render) for o in scene.objects if o != ob]; keep = {k: getattr(scene.render, k) for k in ("engine",)}; small = size // 2; pic = half = None
+    try:
+        for o, _ in others: o.hide_render = True
+        try: scene.render.engine = "CYCLES"
+        except TypeError:
+            import addon_utils; addon_utils.enable("cycles"); scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"; scene.cycles.use_denoising = False; scene.render.bake.use_selected_to_active = False; scene.render.bake.normal_space = "TANGENT"; scene.render.bake.target = "IMAGE_TEXTURES"
+        _unwrap(ob, size); pic = bpy.data.images.new("Roshift Bake", size, size, float_buffer=True); pic.colorspace_settings.name = "Non-Color"; half = bpy.data.images.new("Roshift Bake", small, small, float_buffer=True); half.colorspace_settings.name = "Non-Color"; v = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3); span = float(np.linalg.norm(v.max(0) - v.min(0))); edge = float(args.get("edge") or max(.006, min(.05, span * .0035)))
+        def src(p, *names):
+            i = next((p.inputs[x] for x in names if x in p.inputs), None); return i.links[0].from_socket if i.is_linked else i.default_value
+        grey = lambda x: (x, x, x, 1) if isinstance(x, (int, float)) else x if hasattr(x, "is_linked") else list(x)
+        def packed(nt, p, m, i):  # roughness and metal in one go
+            c = _plug(nt, "ShaderNodeCombineRGB") if hasattr(bpy.types, "ShaderNodeCombineRGB") else _plug(nt, "ShaderNodeCombineColor")
+            for k, x in enumerate(("Roughness", "Metallic")):
+                x = src(p, x); nt.links.new(x, c.inputs[k]) if not isinstance(x, (int, float)) else setattr(c.inputs[k], "default_value", x)
+            c.inputs[2].default_value = (i + 1) / 255; return c.outputs[0]
+        def bent(nt, p, m, i):  # bumps and soft edges
+            b = _plug(nt, "ShaderNodeBevel", samples=6); b.inputs[0].default_value = edge; n = p.inputs["Normal"]
+            if n.is_linked: nt.links.new(n.links[0].from_socket, b.inputs[1])
+            nt.links.new(b.outputs[0], n); return None
+        def shape(nt, p, m, i):  # where light can't reach, where the edges are, and some clouds
+            c = _plug(nt, "ShaderNodeCombineRGB") if hasattr(bpy.types, "ShaderNodeCombineRGB") else _plug(nt, "ShaderNodeCombineColor"); ao = _plug(nt, "ShaderNodeAmbientOcclusion", samples=12); ao.inputs["Distance"].default_value = span * .06; rim = _plug(nt, "ShaderNodeAmbientOcclusion", samples=12, inside=True); rim.inputs["Distance"].default_value = edge * 1.3
+            n = _plug(nt, "ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 26 / span; n.inputs["Detail"].default_value = 8; g = _plug(nt, "ShaderNodeNewGeometry"); nt.links.new(g.outputs["Position"], n.inputs["Vector"]); soft_ = _plug(nt, "ShaderNodeBevel", samples=8); soft_.inputs[0].default_value = edge * 1.5; dot_ = _plug(nt, "ShaderNodeVectorMath", operation="DOT_PRODUCT"); g2 = _plug(nt, "ShaderNodeNewGeometry"); nt.links.new(soft_.outputs[0], dot_.inputs[0]); nt.links.new(g2.outputs["Normal"], dot_.inputs[1])  # an edge is where a rounded surface would look another way, and where it is thin inside
+            turn_, thin_, both = (_plug(nt, "ShaderNodeMath", operation=k, use_clamp=True) for k in ("MULTIPLY_ADD", "MULTIPLY_ADD", "MULTIPLY")); turn_.inputs[1].default_value, turn_.inputs[2].default_value, thin_.inputs[1].default_value, thin_.inputs[2].default_value = -4.2, 4.2, -2.6, 2.6; nt.links.new(dot_.outputs["Value"], turn_.inputs[0]); nt.links.new(rim.outputs["AO"], thin_.inputs[0]); nt.links.new(turn_.outputs[0], both.inputs[0]); nt.links.new(thin_.outputs[0], both.inputs[1]); nt.links.new(ao.outputs["AO"], c.inputs[0]); nt.links.new(both.outputs[0], c.inputs[1]); nt.links.new(n.outputs[0], c.inputs[2]); return c.outputs[0]
+        def place(nt, p, m, i):  # which way it looks, and how high it is
+            c = _plug(nt, "ShaderNodeCombineRGB") if hasattr(bpy.types, "ShaderNodeCombineRGB") else _plug(nt, "ShaderNodeCombineColor"); g = _plug(nt, "ShaderNodeNewGeometry")
+            for k, (out_, mul, add) in enumerate((("Normal", .5, .5), ("Position", 1 / max(tall, 1e-4), -v.min(0)[2] / max(tall, 1e-4)))): z = _plug(nt, "ShaderNodeSeparateXYZ"); q = _plug(nt, "ShaderNodeMath", operation="MULTIPLY_ADD"); q.inputs[1].default_value, q.inputs[2].default_value = float(mul), float(add); nt.links.new(g.outputs[out_], z.inputs[0]); nt.links.new(z.outputs[2], q.inputs[0]); nt.links.new(q.outputs[0], c.inputs[k])
+            return c.outputs[0]
+        tall = float(v.max(0)[2] - v.min(0)[2]); col = _bake(ob, mats, size, lambda nt, p, m, i: grey(src(p, "Base Color")), pic, 6); col = np.where(col <= .0031308, col * 12.92, 1.055 * np.maximum(col, 0) ** (1 / 2.4) - .055); rm = _bake(ob, mats, size, packed, pic); nor = _bake(ob, mats, size, bent, pic, 7); shp = _big(_bake(ob, mats, small, shape, half, 4, 4), size); plc = _big(_bake(ob, mats, small, place, half, 1, 4), size)
+    except Exception:
+        bpy.data.objects.remove(ob, do_unlink=True); raise
+    finally:
+        for o, h in others: o.hide_render = h
+        for k, x in keep.items():
+            with contextlib.suppress(Exception): setattr(scene.render, k, x)
+        for im in (pic, half): im and bpy.data.images.remove(im)
+    id_ = np.clip(np.round(rm[..., 2] * 255).astype(int) - 1, -1, len(mats) - 1); rough, metal = rm[..., 0], rm[..., 1]; ao, rim, cloud = shp[..., 0], shp[..., 1], np.clip((shp[..., 2] - .32) / .36, 0, 1); fine = _Draw(size, 7); up_, rise = plc[..., 0] * 2 - 1, np.clip(plc[..., 1], 0, 1); speck = fine.noise(size // 9, 3); lines = fine.noise(6, 4, .7, size // 50);
+    if style == "stylized":  # painted by hand: every edge catches light, corners go deep in their own colour, and it is lighter at the top
+        lit = _step(.3, .62, rim); dark = np.clip((1 - ao) * 1.25, 0, 1); deep_ = np.clip(col, 0, 1) ** 1.45 * np.array((.62, .6, .78), np.float32); col = _mix(col, deep_, np.clip(dark * .95, 0, .9)); col = col * (.8 + .3 * rise ** .8 + .06 * np.clip(up_, 0, 1))[..., None]; grey_ = col.mean(-1, keepdims=True); col = grey_ + (col - grey_) * 1.14; col = _mix(col, np.clip(col * 1.32 + .1, 0, 1), lit * min(1, .35 + wear * 1.1)); rough = np.clip(rough * .55 + .3 - lit * .1, .2, 1); metal = metal * .45
+    for i, m in enumerate(mats if style != "stylized" else []):
+        at = id_ == i
+        if not at.any(): continue
+        stuff = _read(m)["material"] if m else ""; kind = next(k for k, names in WEAR if not names or stuff in names.split()); look_ = (_conf(m) or {}).get("look"); kind = "pale" if look_ in ("rubber", "fabric", "leather", "canvas", "skin") else kind; much = wear * (.35 if look_ in ("rubber", "skin", "fabric", "canvas") or kind == "none" else .55 if kind == "pale" else 1); r, c = rim[at], col[at]
+        t = _step(.62 - much * .5, .8 - much * .34, r * (.55 + cloud[at] * .75) + (speck[at] - .5) * .3 + (lines[at] - .5) * .16) * min(1, much * 2.4)
+        if kind == "steel": base_metal = metal[at]; lift = np.maximum(c * 1.25, np.array((.60, .61, .63), np.float32)) * (.86 + speck[at] * .2)[:, None]; c = _mix(c, lift, (t * .85)[:, None]); metal[at] = np.maximum(base_metal, t * .95); rough[at] = rough[at] * (1 - t * .45) + .26 * t * .45
+        elif kind == "raw": c = _mix(c, np.clip(c * 1.5 + .07, 0, 1), (t * .7)[:, None]); rough[at] = np.minimum(1, rough[at] + t * .12)
+        elif kind == "pale": c = _mix(c, np.clip(c * 1.35 + .05, 0, 1), (t * .55)[:, None]); rough[at] = np.clip(rough[at] - t * .08, .05, 1)
+        col[at] = c
+    if style != "stylized": dust = np.clip(up_ - .35, 0, 1) * _step(.35, .85, cloud + (speck - .5) * .3) * dirt * .42; col = _mix(col, np.array((.46, .42, .36), np.float32)[None, None] * (.85 + speck * .3)[..., None], dust); rough = _mix(rough, .88, dust); metal = metal * (1 - dust); col = col * (.93 + rise * .09)[..., None]  # dust lies on what looks up, and light falls from above
+    dirt = dirt if style != "stylized" else 0; grime = np.clip((1 - ao) * 1.5 * (.45 + cloud * .8) - .1, 0, 1) * dirt; col = _mix(col, np.array((.17, .145, .115), np.float32)[None, None] * (.7 + speck * .5)[..., None], np.clip(grime * .8, 0, .85)[..., None]); rough = np.clip(rough + grime * .35 + (cloud - .5) * .16 * (.4 + wear), .05, 1); metal = np.clip(metal * (1 - grime * .8), 0, 1); col = col * (1 - (1 - ao) * (.5 if style != "stylized" else .2))[..., None]
+    pics = {"color": col, "normal": nor, "rough": rough, **({"metal": metal} if metal.max() > .03 else {}), "ao": ao, "edges": np.clip(rim, 0, 1)}; skin = _skin(f"{name} Skin", pics); skin["roblox"] = max(((int((id_ == i).sum()), _read(m)["material"]) for i, m in enumerate(mats) if m), default=(0, "SmoothPlastic"))[1]
+    used = float((id_ >= 0).mean()); old = bpy.data.collections.new(f"{name} before baking"); old["roshift_source"] = name; old.use_fake_user = True
+    for o in found:
+        for c in list(o.users_collection): c.objects.unlink(o)
+        old.objects.link(o)
+    me.uv_layers.remove(me.uv_layers[UV]); made = []
+    def split(me, label, mat_of):  # one piece for each rs.part
+        part_ = get(me, "roshift_part")
+        for i in np.unique(part_):
+            bm = bmesh.new(); bm.from_mesh(me); k = bm.faces.layers.int["roshift_part"]; bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[k] != i], context="FACES"); x = bpy.data.meshes.new(name); bm.to_mesh(x); bm.free()
+            for m in mat_of: x.materials.append(m)
+            if mat_of == [skin]: x.polygons.foreach_set("material_index", [0] * len(x.polygons))
+            o = bpy.data.objects.new((parts[i] or name) + label, x); home.objects.link(o); o["roshift_baked"] = True; o["roshift_smooth"] = 180
+            if parts[i]: o["roshift_part"] = parts[i]
+            made.append(o)
+            if hasattr(x, "use_auto_smooth"): x.use_auto_smooth = True; x.auto_smooth_angle = math.pi
+    split(me, "", [skin])
+    if clear:
+        bmesh.ops.delete(clear, geom=[f for f in clear.faces if gone[f.index] or not single[f.material_index]], context="FACES"); x = bpy.data.meshes.new(name); clear.to_mesh(x); clear.free(); split(x, " Clear", mats); bpy.data.meshes.remove(x)
+        for o in made:
+            if o.name.startswith(tuple((p or name) + " Clear" for p in parts)): _tidy(o)
+    bpy.data.objects.remove(ob, do_unlink=True); bpy.data.meshes.remove(me)
+    with contextlib.suppress(Exception), _stage(): bpy.ops.ed.undo_push(message="Roshift")
+    with contextlib.suppress(Exception): _show()
+    x = info(); px_ = size * math.sqrt(used / max(1e-6, sum(f.area for o in made if o.data.materials and o.data.materials[0] == skin for f in o.data.polygons))); thin = f"Only {px_:.0f} pixels for each stud, so it will look blurry up close. " + ("Bake it again with size 2048, or take the baking back with undo and keep the repeating textures." if size < 2048 else "It is too big for one picture. Take the baking back with undo and keep the repeating textures.") if px_ < 45 else ""; return {"model": name, "baked": True, "style": style, "seconds": round(time.time() - began, 1), "pictures": [k for k in pics], "picture_size": size, "picture_used": f"{used * 100:.0f}%", "pixels_per_stud": round(size * math.sqrt(used / max(1e-6, sum(f.area for o in made if o.data.materials and o.data.materials[0] == skin for f in o.data.polygons)))), "hidden_faces_removed": hidden, "pieces": len(made), "triangles": x["triangles"], "materials": x["materials"], **({"notes": (x.get("notes") or []) + ([thin] if thin else [])} if x.get("notes") or thin else {})}
+def _tidy(o):  # only the materials it really has
+    k = np.empty(len(o.data.polygons), np.int32); o.data.polygons.foreach_get("material_index", k); use = np.unique(k); m = [o.data.materials[int(i)] for i in use]; o.data.materials.clear(); [o.data.materials.append(x) for x in m]; o.data.polygons.foreach_set("material_index", np.searchsorted(use, k).astype(np.int32)); o.data.update()
+
+# ---------------------------------------------------------------- looking a mesh over, and files
+def check(args):  # the tool check_blender
+    found = [o for o in pieces(args.get("objects")) if o.type == "MESH"]; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); out, fixed, tri, seen = [], {}, 0, set()
+    def bad(bm, baked=False):
+        c = {"loose_points": sum(not v.link_faces for v in bm.verts), "open_edges": sum(e.is_boundary for e in bm.edges), "messy_edges": sum(len(e.link_faces) > 2 for e in bm.edges), "empty_faces": sum(f.calc_area() < 1e-9 for f in bm.faces)}
+        k = bm.copy(); was = [f.normal.copy() for f in k.faces]; bmesh.ops.recalc_face_normals(k, faces=k.faces); k.faces.ensure_lookup_table(); k.normal_update(); c["inside_out"] = sum(f.normal.dot(w) < -.1 for f, w in zip(k.faces, was)) if not c["messy_edges"] and not baked else 0; k.free()  # a baked model is open where faces were hidden, so this can't be told any more
+        k = bm.copy(); n = len(k.verts); bmesh.ops.remove_doubles(k, verts=k.verts, dist=1e-4); c["double_points"] = n - len(k.verts); k.free(); return {a: int(b) for a, b in c.items() if b}
+    for o in found:
+        one = o.data.as_pointer() not in seen; seen.add(o.data.as_pointer())
+        if args.get("fix") and one:
+            bm = bmesh.new(); bm.from_mesh(o.data); was = bad(bm, bool(o.get("roshift_baked")))
+            if was.keys() - {"open_edges"}:
+                if not o.get("roshift_baked"): bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+                bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5); bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+                if was.get("inside_out"): bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+                bm.to_mesh(o.data); o.data.update(); fixed[o.name] = was
+            bm.free()
+        e = o.evaluated_get(dg) if not fixed.get(o.name) else None
+        if e is None: dg.update(); e = o.evaluated_get(dg)
+        me = e.to_mesh(); bm = bmesh.new(); bm.from_mesh(me); n = sum(len(f.verts) - 2 for f in bm.faces); tri += n; c = bad(bm, bool(o.get("roshift_baked"))); layer = next((x for x in me.uv_layers if x.name != UV), None)
+        if layer and ATLAS in me.uv_layers:
+            l = bm.loops.layers.uv[ATLAS]; u = [(f.calc_area(), abs(sum(a[l].uv.x * b[l].uv.y - b[l].uv.x * a[l].uv.y for a, b in zip(f.loops, [*f.loops[1:], f.loops[0]]))) / 2) for f in bm.faces]; d = np.array([math.sqrt(b / a) for a, b in u if a > 1e-5 and b > 0]); c["uv_outside"] = int(sum(not -1e-3 <= x[l].uv[k] <= 1.001 for f in bm.faces for x in f.loops for k in (0, 1))); c["uv_empty"] = int(sum(a > 1e-5 and b < 1e-12 for a, b in u)); c["uv_uneven"] = round(float(np.percentile(d, 95) / max(np.percentile(d, 5), 1e-9)), 1) if len(d) else 0
+            if c["uv_uneven"] < 3: del c["uv_uneven"]
+            c = {k: v for k, v in c.items() if v}
+            if o.get("roshift_baked"): c.pop("open_edges", None)  # hidden faces were taken out on purpose
+        bm.free(); e.to_mesh_clear(); x = {k: v for k, v in c.items() if k not in ("double_points",) or not o.get("roshift_baked")}
+        if n > MOST: x["over_the_limit"] = n
+        if any(abs(s) < 1e-5 for s in o.matrix_world.to_scale()): x["flat_scale"] = True
+        if x: out.append({"name": o.name, **x})
+    flats = {}  # two faces in the same place flicker
+    for o in found[:400]:
+        r = o.matrix_world; e = o.evaluated_get(dg); me = e.to_mesh()
+        for f in me.polygons:
+            if f.area > .02:
+                n = (r.to_3x3() @ f.normal).normalized(); c = r @ f.center; flats.setdefault((*(round(x, 2) for x in n), round(c.dot(n), 3)), []).append((o.name, c, math.sqrt(f.area) / 2))
+        e.to_mesh_clear()
+    flicker = sorted({tuple(sorted((a[0], b[0]))) for x in flats.values() if 1 < len(x) < 200 for i, a in enumerate(x) for b in x[i + 1:] if a[0] != b[0] and (a[1] - b[1]).length < max(a[2], b[2]) * .8})
+    words = {"open_edges": "has holes in its surface (fine for a flat sheet)", "messy_edges": "has edges with more than two faces", "inside_out": "has faces that look inwards, so they can't be seen in Roblox", "over_the_limit": f"has more than {MOST} triangles, so it is split into more meshes"}
+    return {"model": _now["name"], "triangles": tri, "pieces": len(found), "good": not [x for x in out if x.keys() - {"name", "open_edges"}] and not flicker, "problems": out[:40], **({"fixed": fixed} if fixed else {}), **({"flicker": [f"{a} and {b} have faces in the same place. Move one by .01 or more." for a, b in flicker[:12]]} if flicker else {}), "means": {k: v for k, v in words.items() if any(k in x for x in out)}}
+def _folder(name):  # where files for the person go
+    base = os.environ.get("ROSHIFT_FILES") or os.path.join(os.path.expanduser("~"), "Downloads", "Roshift"); path = os.path.join(base, re.sub(r"[^\w \-]+", "", name).strip()[:60] or "Model"); os.makedirs(path, exist_ok=True); return path
+def export(args):  # the tool export_blender
+    found = pieces(args.get("objects")); name = args.get("name") or _now["name"] or "Model"; folder = _folder(name); kind = args.get("format") or "fbx"; files = []; rigs = [o for o in bpy.data.objects if o.type == "ARMATURE" and any(m.type == "ARMATURE" and m.object == o for x in found for m in x.modifiers)]
+    if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+    _dress(); was = [o for o in bpy.context.view_layer.objects if o.select_get()]
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    for o in [*found, *rigs]: o.select_set(True)
+    bpy.context.view_layer.objects.active = (rigs or found)[0]; path = os.path.join(folder, f"{os.path.basename(folder)}.{kind}")
+    with _stage():
+        if kind == "fbx":
+            import addon_utils; addon_utils.enable("io_scene_fbx"); bpy.ops.export_scene.fbx(filepath=path, use_selection=True, apply_scale_options="FBX_SCALE_ALL", mesh_smooth_type="FACE", use_tspace=False, add_leaf_bones=False, bake_anim=bool(rigs), bake_anim_use_all_actions=False, bake_anim_use_nla_strips=False, path_mode="STRIP", use_mesh_modifiers=True)
+        elif kind == "glb":
+            import addon_utils; addon_utils.enable("io_scene_gltf2"); bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=not rigs, export_yup=True)
+        else: bpy.ops.wm.obj_export(filepath=path, export_selected_objects=True, forward_axis="NEGATIVE_Z", up_axis="Y", export_materials=True, path_mode="STRIP")
+    for o in bpy.context.view_layer.objects: o.select_set(o in was)
+    files.append(path)
+    for m in {s.material for o in found for s in o.material_slots if s.material} if args.get("textures", True) else ():
+        got = _maps(m); c = _conf(m); every = {k: _png(x, 4096) for k, x in got.items()}
+        for k, x in json.loads(m.get("roshift_baked", "{}")).items():
+            if k not in every and x in bpy.data.images: every[k] = _png(bpy.data.images[x], 4096)
+        if c and c["quality"] == "high" and c["look"] in LOOKS:
+            more = _pictures(c["look"], c["color"], c["color2"], c["size"], c["seed"], False, c["tile"], _deep_of(c) * c["bump"], c["wear"], c["top"], True)
+            for k in ("height", "ao"): im = bpy.data.images.new("Roshift File", c["size"], c["size"]); im.colorspace_settings.name = "Non-Color"; f = np.ones((c["size"], c["size"], 4), np.float32); f[..., :3] = more[k]; im.pixels.foreach_set(f.ravel()); every[k] = _png(im); bpy.data.images.remove(im)
+        for k, x in every.items():
+            path = os.path.join(folder, re.sub(r"[^\w\-]+", "_", f"{m.name}_{dict(rough='roughness', metal='metalness', glow='emission').get(k, k)}") + ".png")
+            with open(path, "wb") as f: f.write(base64.b64decode(x))
+            files.append(path)
+    return {"folder": folder, "files": [{"name": os.path.basename(f), "kb": round(os.path.getsize(f) / 1024)} for f in files]}
+
+
 # ---------------------------------------------------------------- running code. It can build, but it can't reach files, the internet or other programs
 MODULES = {"bpy", "bmesh", "mathutils", "math", "random", "colorsys", "itertools", "functools", "rs"}
 BAD_NAMES = {"open", "exec", "eval", "compile", "input", "globals", "locals", "vars", "breakpoint", "memoryview", "exit", "quit", "help", "delattr"}
-BAD_PARTS = {"utils", "app", "path", "preferences", "libraries", "texts", "driver_add", "drivers", "animation_data_create", "expression", "save", "save_render", "save_as", "load", "msgbus", "as_module", "write", "script", "script_directories", "filepath", "filepath_raw", "directory", "use_scripts", "window_manager", "sounds", "movieclips", "volumes", "cache_files", "batch_remove", "user_map", "orphans_purge", "f_globals", "gi_frame", "tb_frame", "gi_code", "f_builtins", "f_back", "ag_frame", "cr_frame"}
+BAD_PARTS = {"utils", "app", "path", "preferences", "libraries", "texts", "driver_add", "drivers", "animation_data_create", "expression", "save", "save_render", "save_as", "load", "msgbus", "as_module", "write", "script", "script_directories", "tofile", "dump", "dumps", "ctypes", "filepath", "filepath_raw", "directory", "use_scripts", "window_manager", "sounds", "movieclips", "volumes", "cache_files", "batch_remove", "user_map", "orphans_purge", "f_globals", "gi_frame", "tb_frame", "gi_code", "f_builtins", "f_back", "ag_frame", "cr_frame"}
 OPS = {"mesh", "object", "transform", "curve", "curves", "surface", "armature", "pose", "material", "uv", "geometry", "collection", "lattice", "mball", "node", "sculpt", "paint", "particle"}
 class Blocked(Exception): pass
 def guard(tree):
@@ -679,7 +1237,7 @@ def run(args):
     with contextlib.suppress(Exception): _show()
     return result
 def _yours():  # everything Roshift didn't make. A new file's cube, light and camera don't count
-    mine = {o.name for c in bpy.data.collections if c.get("roshift") or c.get("roshift_anim") for o in c.all_objects}
+    mine = {o.name for c in bpy.data.collections if c.get("roshift") or c.get("roshift_anim") or c.get("roshift_source") for o in c.all_objects}
     return {o.as_pointer(): o.name for o in bpy.data.objects if o.name not in mine and o.users_scene and (bpy.data.filepath or o.name not in ("Cube", "Light", "Camera"))}
 def _show():  # turns your view to what was just built
     found, dg = pieces(), bpy.context.evaluated_depsgraph_get(); b = [_bounds(o, dg) for o in found]
@@ -704,8 +1262,13 @@ def _nice(scene, extra, size):  # sun and sky, so bumps and shine can be seen
     w = bpy.data.worlds.new("Roshift Look"); w.color = (.5, .56, .66); scene.world = w
     if not w.use_nodes: w.use_nodes = True
     for n in w.node_tree.nodes:
-        if n.type == "BACKGROUND": n.inputs[0].default_value = (.5, .57, .68, 1); n.inputs[1].default_value = .75
-    for at, power, tint in (((.75, -.55, .8), 3.2, (1, .93, .82)), ((-.8, .5, .45), .9, (.75, .85, 1))):
+        if n.type == "BACKGROUND": back = n
+    t = w.node_tree; at_, split_, ramp = (t.nodes.new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeSeparateXYZ", "ShaderNodeValToRGB")); half = t.nodes.new("ShaderNodeMath"); half.operation = "MULTIPLY_ADD"; half.inputs[1].default_value = half.inputs[2].default_value = .5
+    for a, b in ((at_.outputs["Generated"], split_.inputs[0]), (split_.outputs[2], half.inputs[0]), (half.outputs[0], ramp.inputs[0]), (ramp.outputs[0], back.inputs[0])): t.links.new(a, b)
+    e_ = ramp.color_ramp.elements; e_[0].position, e_[0].color, e_[1].position, e_[1].color = 0, (.1, .09, .085, 1), 1, (.2, .3, .5, 1)  # dark ground, a bright line far away, soft clouds and a blue sky: metal needs something to mirror
+    for x, c in ((.46, (.2, .18, .16, 1)), (.5, (1.0, .95, .88, 1)), (.58, (.55, .62, .72, 1)), (.72, (.9, .93, 1, 1)), (.82, (.42, .55, .76, 1))): k = e_.new(x); k.color = c
+    back.inputs[1].default_value = .85
+    for at, power, tint in (((.75, -.55, .8), 3.0, (1, .93, .82)), ((-.8, .5, .45), 1.1, (.75, .85, 1)), ((-.4, 1, .35), 1.4, (.9, .95, 1))):
         l = bpy.data.lights.new("Roshift Look", "SUN"); l.energy, l.color, l.angle = power, tint, .05; o = extra(bpy.data.objects.new("Roshift Look", l)); o.rotation_euler = Vector(at).to_track_quat("Z", "Y").to_euler()
     return w
 def look(args):
@@ -722,12 +1285,16 @@ def look(args):
                 if s.material and _principled(s.material) and not s.material.get("roshift_seen"): # so materials made another way show their colour too
                     c = _read(s.material); s.material.diffuse_color = [*_rgb(c["color"]), 1 - c["transparency"]]
         def extra(o): scene.collection.objects.link(o); made.append(o); return o
-        if len(views) == 4 and .5 < high.z - low.z < 60: # a player next to it, so sizes can be judged
+        if len(views) == 4 and 2.4 < high.z - low.z < 60: # a player next to it, so sizes can be judged
             grey = bpy.data.materials.new("Roshift Player"); grey.diffuse_color = (.35, .45, .6, 1)
             for n, sx, sy, sz, x, z in (("legs", 1.9, .9, 2, 0, 1), ("body", 2, 1, 2, 0, 3), ("head", 1.2, 1.2, 1, 0, 4.5), ("arm", .9, .9, 2, 1.5, 3), ("arm", .9, .9, 2, -1.5, 3)):
                 me = bpy.data.meshes.new("Roshift Player"); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation((high.x + 3.2 + x, mid.y, low.z + z)) @ Matrix.Diagonal((sx, sy, sz, 1))); bm.to_mesh(me); bm.free(); me.materials.append(grey); extra(bpy.data.objects.new("Roshift Player", me))
         cam = extra(bpy.data.objects.new("Roshift Look", bpy.data.cameras.new("Roshift Look"))); cam.data.lens = 45; cam.data.clip_end = size * 40 + 100; cam.data.clip_start = .02; scene.camera = cam
-        w, h = (960, 720) if len(views) == 1 else (640, 480); corners = [x.evaluated_get(dg).matrix_world @ Vector(c) - mid for x in found for c in x.evaluated_get(dg).bound_box]; man = [o.matrix_world @ Vector(c) - mid for o in made if o.type == 'MESH' for c in o.data.vertices for c in [c.co]]; r = scene.render; skin = _nice(scene, extra, size) if skin else None; world = skin; r.engine = r.engine if skin else "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"
+        w, h = (960, 720) if len(views) == 1 else (640, 480); corners = []
+        for x in found:  # the real points, a few of each, so it fills the picture
+            e = x.evaluated_get(dg); pts = e.data.vertices if hasattr(e.data, "vertices") and len(e.data.vertices) else None; step_ = max(1, len(pts) // 400) if pts else 1
+            corners += [e.matrix_world @ v.co - mid for v in list(pts)[::step_]] if pts else [e.matrix_world @ Vector(c) - mid for c in e.bound_box]
+        man = [o.matrix_world @ Vector(c) - mid for o in made if o.type == 'MESH' for c in o.data.vertices for c in [c.co]]; r = scene.render; skin = _nice(scene, extra, size) if skin else None; world = skin; r.engine = r.engine if skin else "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"
         d = scene.display.shading; d.light, d.color_type, d.show_cavity, d.show_shadows = "STUDIO", "MATERIAL", True, False; d.cavity_type = "BOTH"; scene.display.shadow_focus = .3; scene.view_settings.view_transform = "Standard"
         lamps = _lights(args.get("objects")) if skin else []
         for o, x in lamps: l = bpy.data.lights.new("Roshift Look", "POINT"); l.energy, l.color, l.shadow_soft_size = x["brightness"] * x["range"] * 14, _rgb(x["color"])[:3], .3; extra(bpy.data.objects.new("Roshift Look", l)).location = o.matrix_world.translation
@@ -757,7 +1324,7 @@ def look(args):
         m = bpy.data.materials.get("Roshift Player"); m and bpy.data.materials.remove(m); bpy.data.scenes.remove(scene)
         for f in os.listdir(folder): os.remove(os.path.join(folder, f))
         os.rmdir(folder)
-    return {"png": png, "width": w, "height": h, "views": "Top left: front corner. Top right: back corner. Bottom left: right side. Bottom right: from above. The blue-grey figure is a 5 stud tall player for scale, not part of the model." if len(views) == 4 else views[0], **{k: v for k, v in info(args.get("objects")).items() if k != "objects"}}
+    return {"png": png, "width": w, "height": h, "views": "Top left: front corner. Top right: back corner. Bottom left: right side. Bottom right: from above. " + ("The blue-grey figure is a 5 stud tall player for scale, not part of the model." if high.z - low.z > 2.4 else "") if len(views) == 4 else views[0], **{k: v for k, v in info(args.get("objects")).items() if k != "objects"}}
 
 
 # ---------------------------------------------------------------- to Roblox. One mesh for every material, because a Roblox mesh has one colour
@@ -780,6 +1347,14 @@ def _mesh(o, dg):  # its points, triangles, directions, materials and where they
             elif own and x and _maps(x): uv[pick] = get(own.data, "uv", l * 2, np.float32).reshape(-1, 2)[corner[pick]]; has = True
         return v, at[corner], nor[corner], slot, uv if has else None
     finally: e.to_mesh_clear()
+def _home_of():  # the collection of the model being worked on
+    return bpy.data.collections.get(_now["name"]) or next((c for c in reversed(bpy.data.collections[:]) if c.get("roshift") and c.all_objects), None)
+def _spots(base, k):  # named points and hinges, in Roblox directions
+    c = _home_of(); out = {"points": [], "pivots": []}; turn = np.array(FLIP)
+    for o in c.all_objects if c else []:
+        if "roshift_point" in o: r = turn @ np.array(o.matrix_world.to_3x3().normalized()) @ turn.T; out["points"].append({"name": o["roshift_point"], "part": o.get("roshift_part", ""), "position": np.round((turn @ np.array(o.matrix_world.translation) - base) * k, 4).tolist(), "turn": np.round(r, 5).tolist()})
+        elif "roshift_pivot" in o: out["pivots"].append({"part": o["roshift_pivot"], "position": np.round((turn @ np.array(o.matrix_world.translation) - base) * k, 4).tolist(), "axis": np.round(turn @ np.array(json.loads(o["roshift_axis"])), 4).tolist()})
+    return {a: b for a, b in out.items() if b}
 def send(args):
     found = pieces(args.get("objects")); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); extra, notes = [], []
     groups = {}
@@ -819,7 +1394,472 @@ def send(args):
             out.append({**info_, "part": piece, "position": np.round(mid, 4).tolist(), "size": np.round(pv.max(0) - pv.min(0), 4).tolist(), "v": np.round(pv - mid, 4).tolist(), "f": (back.reshape(-1, 3) + 1).tolist(), "n": dirs.tolist(), "fn": (where.reshape(-1, 3) + 1).tolist()})
             if skin: part_t = t[i:i + MOST].reshape(-1, 2) * (1, -1) + (0, 1); spots, on = np.unique(np.round(part_t, 4) + 0.0, axis=0, return_inverse=True); out[-1].update(uv=spots.tolist(), fuv=(on.reshape(-1, 3) + 1).tolist())  # Roblox counts a picture from its top
     if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials or parts.")
-    return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "lights": [{**x, "name": re.sub(r"\.\d+$", "", o.name), "part": o.get("roshift_part", ""), "position": np.round((FLIP @ np.array(o.matrix_world.translation) - base) * k, 3).tolist(), "range": min(60, x["range"] * k)} for o, x in _lights(args.get("objects"))], "zero": np.round(-base * k, 3).tolist(), "notes": notes}
+    return {"name": args.get("name") or _now["name"] or "Model", "meshes": out, "size": np.round((high - low) * k, 2).tolist(), "triangles": sum(len(x["f"]) for x in out), "lights": [{**x, "name": re.sub(r"\.\d+$", "", o.name), "part": o.get("roshift_part", ""), "position": np.round((FLIP @ np.array(o.matrix_world.translation) - base) * k, 3).tolist(), "range": min(60, x["range"] * k)} for o, x in _lights(args.get("objects"))], "zero": np.round(-base * k, 3).tolist(), **_spots(base, k), "notes": notes}
+
+# ---------------------------------------------------------------- rigging: bones for any model. Everything is counted in Roblox directions, and the zero pose stands straight with the arms hanging down, so R15 moves fit on every person
+F3 = np.array(FLIP, np.float64)
+NEAR6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+def _np(m): return np.array([list(r)[:3] for r in m][:3], np.float64)
+def _spin(a):  # the same as CFrame.Angles, in radians
+    (x, y, z), c, s = a, math.cos, math.sin; return np.array([[1, 0, 0], [0, c(x), -s(x)], [0, s(x), c(x)]]) @ np.array([[c(y), 0, s(y)], [0, 1, 0], [-s(y), 0, c(y)]]) @ np.array([[c(z), -s(z), 0], [s(z), c(z), 0], [0, 0, 1]])
+def _angles(r):  # and back
+    y = math.asin(max(-1, min(1, r[0, 2]))); return (math.atan2(-r[1, 2], r[2, 2]), y, math.atan2(-r[0, 1], r[0, 0])) if abs(r[0, 2]) < .99999 else (math.atan2(r[2, 1], r[1, 1]), y, 0.0)
+def _between(a, b):  # the shortest turn from one direction to another
+    a, b = (np.asarray(x, float) / max(np.linalg.norm(x), 1e-9) for x in (a, b)); v, c = np.cross(a, b), float(a @ b)
+    if c < -.9999: k = np.cross(a, (1, 0, 0) if abs(a[0]) < .9 else (0, 1, 0)); k /= np.linalg.norm(k); return 2 * np.outer(k, k) - np.eye(3)
+    x = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]]); return np.eye(3) + x + x @ x / (1 + c)
+class Skel:  # bones: name, parent, at (its joint), tip, turn (how it stands in the model, seen from the zero pose)
+    def __init__(s, bones, kind_="custom", points=()):
+        s.kind, s.points = kind_, list(points); s.bones = [{**b, "at": np.array(b["at"], float), "tip": np.array(b["tip"], float), "turn": np.array(b.get("turn") if b.get("turn") is not None else np.eye(3), float)} for b in bones]; s.names = [b["name"] for b in s.bones]; s.i = {n: i for i, n in enumerate(s.names)}; s.up = [s.i.get(b.get("parent") or "", -1) for b in s.bones]; s.off = []
+        for b, u in zip(s.bones, s.up): s.off.append(b["at"].copy() if u < 0 else s.bones[u]["turn"].T @ (b["at"] - s.bones[u]["at"]))
+    def solve(s, pose):  # pose: name -> x, y, z turn in radians and x, y, z move. Gives where every bone is
+        R, P = [], []
+        for b, u, o in zip(s.bones, s.up, s.off):
+            v = pose.get(b["name"]); r = _spin(v[:3]) if v is not None else np.eye(3); t = o + np.asarray(v[3:6], float) if v is not None and len(v) > 3 else o
+            if u < 0: R.append(r); P.append(np.array(t))
+            else: R.append(R[u] @ r); P.append(P[u] + R[u] @ t)
+        return np.array(R), np.array(P)
+    def rest(s): return {b["name"]: (*_angles((s.bones[u]["turn"].T if u >= 0 else np.eye(3)) @ b["turn"]), 0, 0, 0) for b, u in zip(s.bones, s.up)}  # the pose the model was made in
+    def bend(s, v, w, R, P):  # the points of the mesh in that pose
+        out = np.zeros_like(v)
+        for i, b in enumerate(s.bones):
+            k = w[:, i] > 0
+            if k.any(): out[k] += w[k, i, None] * ((v[k] - b["at"]) @ (R[i] @ b["turn"].T).T + P[i])
+        return out
+    def pack(s): return json.dumps({"kind": s.kind, "points": s.points, "bones": [{**b, "at": np.round(b["at"], 5).tolist(), "tip": np.round(b["tip"], 5).tolist(), "turn": np.round(b["turn"], 6).tolist()} for b in s.bones]})
+    @staticmethod
+    def load(ob): d = json.loads(ob["roshift_skel"]); return Skel(d["bones"], d["kind"], d["points"])
+def _rigged(name=None, must=True):  # the bones of a model
+    c = bpy.data.collections.get(name or "") or _home_of(); found = next((o for o in (c.all_objects if c else ()) if o.get("roshift_skel")), None) or (None if name else next((o for o in reversed(bpy.data.objects[:]) if o.get("roshift_skel")), None))
+    if not found and must: raise ValueError(f"{name or 'That model'} has no bones yet. Use rig_blender first.")
+    return found
+
+class _Vox:  # the model filled with little cubes, to see how it is built from the inside
+    def __init__(s, v, f, most=60):
+        s.low = v.min(0); span = v.max(0) - s.low; s.h = max(span.max() / most, 1e-5); s.low = s.low - s.h * 2.5; s.n = np.ceil(span / s.h).astype(int) + 6; p = (v - s.low) / s.h; votes = np.zeros(s.n, np.int8); skin = np.zeros(s.n, bool); t = p[f]; nor = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+        for ax in range(3):  # shoot lines through it from three sides, and count going in and coming out
+            a, b = (ax + 1) % 3, (ax + 2) % 3; acc = np.zeros(s.n, np.int16); lo = np.floor(t.min(1)).astype(int); hi = np.ceil(t.max(1)).astype(int); way = np.sign(nor[:, ax]); wide = (hi[:, a] - lo[:, a] + 1) * (hi[:, b] - lo[:, b] + 1)
+            for size in np.unique(wide):  # all triangles of the same size together
+                for k in np.array_split(np.flatnonzero((wide == size) & (way != 0)), max(1, int((wide == size).sum() * size / 400000))):
+                    if not len(k): continue
+                    na = (hi[k, a] - lo[k, a] + 1); step = np.arange(size)[None]; ca = lo[k, a][:, None] + step % na[:, None]; cb = lo[k, b][:, None] + step // na[:, None]; x, y = ca + .5003, cb + .5007; A, B, C = (t[k, i] for i in range(3)); den = (B[:, b] - C[:, b]) * (A[:, a] - C[:, a]) + (C[:, a] - B[:, a]) * (A[:, b] - C[:, b]); den = np.where(np.abs(den) < 1e-12, 1e-12, den)[:, None]
+                    u = ((B[:, b] - C[:, b])[:, None] * (x - C[:, a][:, None]) + (C[:, a] - B[:, a])[:, None] * (y - C[:, b][:, None])) / den; w = ((C[:, b] - A[:, b])[:, None] * (x - C[:, a][:, None]) + (A[:, a] - C[:, a])[:, None] * (y - C[:, b][:, None])) / den; z = u * A[:, ax][:, None] + w * B[:, ax][:, None] + (1 - u - w) * C[:, ax][:, None]; ok = (u >= 0) & (w >= 0) & (u + w < 1)
+                    cz = np.clip(np.floor(z + .5).astype(int), 0, s.n[ax] - 1); idx = [None] * 3; idx[a], idx[b], idx[ax] = ca[ok], cb[ok], cz[ok]; np.add.at(acc, tuple(idx), -np.broadcast_to(way[k][:, None], ok.shape)[ok].astype(np.int16)); idx[ax] = np.clip(np.floor(z[ok]).astype(int), 0, s.n[ax] - 1); skin[tuple(idx)] = True
+            votes += np.cumsum(acc, ax) > 0
+        s.full = (votes >= 2) | skin
+        for _ in range(3):  # pieces that nearly touch belong together
+            lab, sizes = s.groups(s.full)
+            if len(sizes) < 2 or sizes.max() > .9 * sizes.sum(): break
+            s.full = s.grow(s.full)
+        lab, sizes = s.groups(s.full); s.main = lab == int(np.argmax(sizes)) + 1 if len(sizes) else s.full; c, left = np.zeros(s.n, np.int16), s.main.copy(); i = 0
+        while left.any(): c[left] += 1; left = ~s.grow(~left, i % 2 == 1); i += 1
+        s.clear = c
+    def grow(s, a, full=False):
+        o = a.copy()
+        for ax in range(3):
+            k = o if full else a; up, dn = np.roll(k, 1, ax), np.roll(k, -1, ax); o = o | up | dn
+        return o
+    def groups(s, a):  # which cubes hang together
+        lab = np.zeros(a.shape, np.int32); left = a.copy(); sizes = []
+        while left.any() and len(sizes) < 60:
+            now = np.zeros(a.shape, bool); now[tuple(np.argwhere(left)[0])] = True; all_ = now
+            while now.any(): now = s.grow(now, True) & left & ~all_; all_ = all_ | now
+            sizes.append(int(all_.sum())); lab[all_] = len(sizes); left &= ~all_
+        return lab, np.array(sizes)
+    def spot(s, p): return tuple(np.clip(np.floor((np.asarray(p) - s.low) / s.h).astype(int), 0, s.n - 1))
+    def at(s, c): return s.low + (np.asarray(c, float) + .5) * s.h
+    def wave(s, seeds, inside):  # how far from the seeds, going only through the inside. seeds can be many at once
+        d = np.full(seeds.shape, 32000, np.int16); d[seeds] = 0; now = seeds; i = 0
+        while now.any():
+            i += 1; new = now.copy()
+            for ax in range(-3, 0):
+                k = new if i % 2 else now; new = new | np.roll(k, 1, ax) | np.roll(k, -1, ax)
+            now = new & inside & (d == 32000); d[now] = i
+        return d
+    def routes(s, root):  # the way through the middle from every cube to the root
+        import heapq
+        c = s.clear; cost = 1 + 7.0 / np.maximum(c, .6) ** 2; best = np.full(s.n, np.inf); back = {}; best[root] = 0; todo = [(0.0, root)]; steps = [(i, j, k, math.sqrt(i * i + j * j + k * k)) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1) if i or j or k]; main, cost_ = s.main, cost
+        while todo:
+            d, p = heapq.heappop(todo)
+            if d > best[p]: continue
+            for i, j, k, l in steps:
+                q = (p[0] + i, p[1] + j, p[2] + k)
+                if main[q]:
+                    e = d + l * cost_[q]
+                    if e < best[q] - 1e-9: best[q] = e; back[q] = p; heapq.heappush(todo, (e, q))
+        return back
+    def tree(s, shortest=.11, most=14):  # the thin skeleton inside: one line to every end that sticks out
+        c = np.argwhere(s.main); mid = c.mean(0); thick = s.clear[s.main]; score = thick / thick.max() - np.linalg.norm(c - mid, axis=1) / s.n.max() * 1.2; root = tuple(c[int(np.argmax(score))]); back = s.routes(root); on = np.zeros(s.n, bool); on[root] = True; lines = []; cover = np.zeros(s.n, bool)
+        grid = np.stack(np.meshgrid(*[np.arange(x) for x in s.n], indexing="ij"), -1)
+        def hide(path):
+            for p in path[::2] + path[-1:]: r = s.clear[p] * 1.35 + 1.5; lo = [max(0, int(x - r)) for x in p]; hi = [int(x + r) + 2 for x in p]; box_ = tuple(slice(a, b) for a, b in zip(lo, hi)); cover[box_] |= ((grid[box_] - p) ** 2).sum(-1) < r * r
+        hide([root, root])
+        for _ in range(most):
+            d = s.wave(on, s.main); d = np.where(s.main & ~cover & (d < 32000), d, -1); k = int(d.argmax()); tip = tuple(int(x) for x in np.unravel_index(k, d.shape))
+            if d[tip] < max(4, shortest * s.n.max()): break
+            path = [tip]
+            while not on[path[-1]] and path[-1] in back: path.append(back[path[-1]])
+            for p in path: on[p] = True
+            lines.append(path); hide(path)
+        return root, lines
+def _even_line(path, n=None, step=None):  # points at the same distance along a line, softened
+    p = np.array(path, float)
+    for _ in range(3): p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
+    d = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1)))); return lambda t: np.array([np.interp(np.asarray(t) * d[-1], d, p[:, i]) for i in range(3)]).T, d[-1]
+
+def _person(vox, v, notes):  # finds the joints of someone with two arms, two legs and a head
+    s, h = vox, vox.h; low, high = v.min(0), v.max(0); H = high[1] - low[1]; full = s.main; cx = (s.at(np.argwhere(full)).mean(0))[0]; mid = s.spot((cx, 0, 0))[0]; root, lines = s.tree(); tips = [(s.at(l[0]), l) for l in lines]; J = {}
+    k = slice(max(0, mid - 0), mid + 1); gap = [y for y in range(s.n[1]) if s.at((0, y, 0))[1] > low[1] + h * .6 and full[k, y, :].any()]; crotch = s.at((0, gap[0], 0))[1] if gap else low[1] + H * .47
+    if not low[1] + H * .2 < crotch < low[1] + H * .62: notes.append("The legs are hard to tell apart, so the hips are where they normally are."); crotch = low[1] + H * .46
+    def slab(y):  # the cubes at one height
+        j = s.spot((0, y, 0))[1]; return np.argwhere(full[:, j, :])
+    def cut_(y, side):  # the middle of one leg at one height
+        c = slab(y); x = s.low[0] + (c[:, 0] + .5) * h - cx; c = c[(x * side > h * .5)]; return None if not len(c) else np.array([s.low[0] + (c[:, 0].mean() + .5) * h, y, s.low[2] + (c[:, 1].mean() + .5) * h])
+    torso = crotch + (high[1] - crotch) * .22; c = slab(torso); xs = np.unique(c[:, 0]) if len(c) else np.array([mid]); run_ = [mid]
+    while run_[-1] + 1 in xs: run_.append(run_[-1] + 1)
+    left_ = mid
+    while left_ - 1 in xs: left_ -= 1
+    W = max((run_[-1] - left_ + 1) * h / 2, H * .07)
+    arms = {}
+    for side in (-1, 1):
+        t = [(abs(p[0] - cx), p, l) for p, l in tips if (p[0] - cx) * side > W * 1.05 and p[1] > low[1] + H * .2]
+        if t: arms[side] = max(t, key=lambda x: x[0] + len(x[2]) * h * .2)
+    if len(arms) == 1: notes.append("Only one arm was found. The other is its mirror.")
+    hipy = crotch + H * .035; ankley = low[1] + max(H * .05, h * 1.5); J["Waist"] = np.array([cx, hipy + (high[1] - hipy) * .14, 0.0]); J["Hips"] = np.array([cx, hipy, 0.0])
+    for side, n in ((-1, "Left"), (1, "Right")):
+        a = cut_(crotch - H * .05, side); b = cut_(ankley + H * .01, side); a = a if a is not None else np.array([cx + side * W * .5, crotch, 0]); b = b if b is not None else a * (1, 0, 1); hip = np.array([a[0] if abs(a[0] - cx) < W * 1.3 else cx + side * W * .55, hipy, a[2]]); an = np.array([b[0], ankley, b[2]]); foot = slab(low[1] + h); x = s.low[0] + (foot[:, 0] + .5) * h - cx; foot = foot[x * side > 0]
+        toe = s.low[2] + (foot[:, 1].min() + .5) * h if len(foot) else an[2] - H * .08; back_ = s.low[2] + (foot[:, 1].max() + .5) * h if len(foot) else an[2]; an[2] = min(back_ - h * .5, max(an[2], toe + (back_ - toe) * .55)); knee = cut_((hipy + ankley) / 2, side); knee = knee if knee is not None else (hip + an) / 2; knee[2] = min(knee[2], (hip[2] + an[2]) / 2) - H * .006; J.update({n + "Hip": hip, n + "Knee": knee, n + "Ankle": an, n + "Toe": np.array([an[0], low[1] + h * .5, toe])})
+    for side, n in ((-1, "Left"), (1, "Right")):
+        if side not in arms: continue
+        _, tip, line = arms[side]; f, long = _even_line([s.at(p) for p in line]); t = np.linspace(0, 1, 80); pts = f(t); c = np.array([s.clear[s.spot(p)] for p in pts], float); inside = np.flatnonzero(np.abs(pts[:, 0] - cx) < W * .96); arm_r = np.median(c[5:max(8, (inside[0] if len(inside) else 60))]); fat = np.flatnonzero(c > arm_r * 1.9); e = min([x for x in (inside[0] if len(inside) else 79, fat[fat > 30][0] if (fat > 30).any() else 79)]); sh = pts[e].copy(); sh[0] = cx + side * max(abs(sh[0] - cx), W * .8)
+        arm = pts[:e + 1]; d = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(arm, axis=0), axis=1)))); L = max(d[-1], 1e-6); zone = np.flatnonzero((d / L > .1) & (d / L < .34)); wr = zone[int(np.argmin(c[zone] + np.abs(d[zone] / L - .19) * 6))] if len(zone) else len(arm) // 5; wrist = arm[wr].copy(); m = int(np.argmin(np.abs(d - (d[wr] + L) / 2))); elbow = arm[m].copy(); J.update({n + "Shoulder": sh, n + "Elbow": elbow, n + "Wrist": wrist, n + "Finger": tip.copy()})
+    for a, b, side in (("Left", "Right", 1), ("Right", "Left", -1)):
+        if a + "Shoulder" in J and b + "Shoulder" not in J:
+            for k in ("Shoulder", "Elbow", "Wrist", "Finger"): p = J[a + k].copy(); p[0] = 2 * cx - p[0]; J[b + k] = p
+    if "LeftShoulder" not in J:
+        notes.append("No arms stick out, so they are where they normally are. Give joints to say where they really are."); sy = crotch + (high[1] - crotch) * .62
+        for side, n in ((-1, "Left"), (1, "Right")): J.update({n + "Shoulder": np.array([cx + side * W * .85, sy, 0]), n + "Elbow": np.array([cx + side * W * 1.02, sy - H * .15, 0]), n + "Wrist": np.array([cx + side * W * 1.05, sy - H * .28, 0]), n + "Finger": np.array([cx + side * W * 1.05, sy - H * .36, 0])})
+    sy = (J["LeftShoulder"][1] + J["RightShoulder"][1]) / 2; levels = [y for y in np.arange(sy, high[1] - H * .02, h)]; area = []
+    for y in levels: c = slab(y); x = s.low[0] + (c[:, 0] + .5) * h; area.append(int((np.abs(x - cx) < W * 1.1).sum()) or 9999)
+    if len(levels) > 3: k = int(np.argmin(np.array(area[:max(2, int(len(area) * .6))]) * (1 + np.arange(max(2, int(len(area) * .6))) * .004))); neck = levels[k]
+    else: neck = sy + (high[1] - sy) * .2
+    def depth(y): c = slab(y); x = s.low[0] + (c[:, 0] + .5) * h - cx; c = c[np.abs(x) < W * .5]; return s.low[2] + (c[:, 1].mean() + .5) * h if len(c) else 0.0
+    J["Neck"] = np.array([cx, neck, depth(neck)]); J["Top"] = np.array([cx, high[1], J["Neck"][2]])
+    for k in ("Hips", "Waist"): J[k][2] = depth(J[k][1])
+    for n in ("Left", "Right"):  # a knee bends forward and an elbow back, also when the model is perfectly straight
+        a, b, e = (J[n + k] for k in ("Shoulder", "Wrist", "Elbow")); m = (a + b) / 2
+        if np.linalg.norm(e - m) < H * .012: e[2] += H * .008
+    gap = max(np.linalg.norm((J["Left" + k] - (cx, 0, 0)) * (-1, 1, 1) - (J["Right" + k] - (cx, 0, 0))) for k in ("Shoulder", "Elbow", "Wrist", "Hip", "Knee", "Ankle"))
+    if gap > H * .06: notes.append("Left and right are not the same. Fine if the model itself isn't.")
+    elif gap:  # tiny differences come from the cubes, so both sides get the middle
+        for k in ("Shoulder", "Elbow", "Wrist", "Finger", "Hip", "Knee", "Ankle", "Toe"):
+            l, r = J["Left" + k] - (cx, 0, 0), J["Right" + k] - (cx, 0, 0); m = (l * (-1, 1, 1) + r) / 2; J["Right" + k], J["Left" + k] = m + (cx, 0, 0), m * (-1, 1, 1) + (cx, 0, 0)
+    return J, len(arms) == 2
+def _person_bones(J, r6=False):
+    out = [{"name": "LowerTorso", "parent": "", "at": J["Hips"], "tip": J["Waist"]}, {"name": "UpperTorso", "parent": "LowerTorso", "at": J["Waist"], "tip": J["Neck"]}, {"name": "Head", "parent": "UpperTorso", "at": J["Neck"], "tip": J["Top"]}] if not r6 else [{"name": "Torso", "parent": "", "at": J["Hips"], "tip": J["Neck"]}, {"name": "Head", "parent": "Torso", "at": J["Neck"], "tip": J["Top"]}]
+    for n in ("Left", "Right"):
+        if r6: a, b = J[n + "Shoulder"], J[n + "Finger"]; out += [{"name": n + " Arm", "parent": "Torso", "at": a, "tip": b, "turn": _between((0, -1, 0), b - a)}, {"name": n + " Leg", "parent": "Torso", "at": J[n + "Hip"], "tip": J[n + "Ankle"]}]; continue
+        up = "UpperTorso"
+        for a, b, c in (("UpperArm", "Shoulder", "Elbow"), ("LowerArm", "Elbow", "Wrist"), ("Hand", "Wrist", "Finger")): p, q = J[n + b], J[n + c]; way = J[n + "Wrist"] - J[n + "Shoulder"]; out.append({"name": n + a, "parent": up, "at": p, "tip": q, "turn": _between((0, -1, 0), way)}); up = n + a  # an elbow that is a little bent in the model stays a little bent
+        up = "LowerTorso"
+        for a, b, c in (("UpperLeg", "Hip", "Knee"), ("LowerLeg", "Knee", "Ankle"), ("Foot", "Ankle", "Toe")): out.append({"name": n + a, "parent": up, "at": J[n + b], "tip": J[n + c]}); up = n + a
+    return out
+def _paw(p, t):  # where the leg turns into a long paw: from there it runs along the floor more than down. None when it has no long paw
+    tall = p[0][1] - p[-1][1]; d = p[np.minimum(np.arange(len(p)) + 2, len(p) - 1)] - p[np.maximum(np.arange(len(p)) - 2, 0)]; down = -d[:, 1] / np.maximum(np.linalg.norm(d, axis=1), 1e-9); k = np.flatnonzero((t > .4) & (down < .8) & (p[:, 1] - p[-1][1] < tall * .36))
+    return float(t[k[0]]) if len(k) and np.linalg.norm((p[-1] - p[k[0]])[[0, 2]]) > tall * .14 and t[k[0]] < .9 else None
+def _animal(vox, v, notes):  # anything else with a body: legs, a head, a tail, wings, arms
+    s, h = vox, vox.h; low, high = v.min(0), v.max(0); H, size = high[1] - low[1], max(high - low); root, lines = s.tree(.1); mid = s.at(root); cx = (low[0] + high[0]) / 2; ends = []
+    for l in lines:
+        f, long = _even_line([s.at(p) for p in l]); t = np.linspace(0, 1, 60); p = f(t); c = np.array([s.clear[s.spot(x)] for x in p], float) * h; body = s.clear[l[-1]] * h; r = np.median(c[3:40]); fat = np.flatnonzero((c > max(r * 1.8, body * .55)) & (t > .35)); e = int(fat[0]) if len(fat) else 59; ends.append({"tip": p[0], "line": p[:e + 1][::-1], "long": long * t[e], "joint": p[e]})
+    for e in ends:  # a leg starts at its own side of the body, not in the middle of it
+        k = np.abs(e["line"][:, 0] - cx) >= abs(e["tip"][0] - cx) * (.55 if abs(e["tip"][0] - cx) < H * .4 else .2)
+        if e["tip"][1] < low[1] + H * .16 and abs(e["tip"][0] - cx) > h * 2 and k.any() and not k[0]: e["line"] = e["line"][int(np.argmax(k)):]; e["joint"] = e["line"][0]; e["long"] = float(np.linalg.norm(np.diff(e["line"], axis=0), axis=1).sum())
+    legs = [e for e in ends if e["tip"][1] < low[1] + H * .16 and e["joint"][1] > e["tip"][1] + H * .1]; rest_ = [e for e in ends if not any(e is x for x in legs)]; bones = []; wide = high[0] - low[0]
+    if len(legs) < 2: rest_, legs = ends, []
+    front = min(rest_, key=lambda e: e["tip"][2] - e["tip"][1] * .35, default=None); head = front if front and (front["tip"][2] < mid[2] - size * .08 or front["tip"][1] > mid[1] + H * .2) and abs(front["tip"][0] - cx) < wide * .2 + h else None; rest_ = [e for e in rest_ if e is not head]; tail = max((e for e in rest_ if abs(e["tip"][0] - cx) < wide * .15 + h and e["tip"][2] > mid[2]), key=lambda e: e["tip"][2], default=None); rest_ = [e for e in rest_ if e is not tail]
+    def centre(p): return np.array([cx if abs(p[0] - cx) < wide * .12 + h * 2 else p[0], p[1], p[2]])
+    def chain(name, line, n, up, parts_=None):  # bones along a line
+        f, long = _even_line(line); ts = parts_ or [i / n for i in range(n)]; ts = [*ts, 1.0]; pts = [f(t) for t in ts]; names = [f"{name}{i + 1}" if n > 1 else name for i in range(n)] if isinstance(name, str) else name
+        for i, x in enumerate(names): bones.append({"name": x, "parent": up, "at": pts[i], "tip": pts[i + 1]}); up = x
+        return up
+    sides = [e for e in ends if abs(e["tip"][0] - cx) > wide * .3 and e["long"] > size * .18]
+    if not legs and ends and not any(e["long"] > size * .45 for e in sides):  # a snake, a fish or a worm: one line from the head to the tail
+        straight = [e for e in ends if not any(e is x for x in sides)] or ends; a = min(straight, key=lambda e: e["tip"][2]); b = max((e for e in straight if e is not a), key=lambda e: e["tip"][2], default=None); line = np.vstack((a["line"][::-1], b["line"][1:] if b else mid[None])); line = line if line[0][2] < line[-1][2] else line[::-1]; n = max(5, min(10, round(size / max(np.median([s.clear[s.spot(p)] for p in line]) * h * 2.6, size / 10)))); line = [centre(p) for p in line]; fork = [e for e in straight if b and e is not b and e is not a and np.linalg.norm(e["tip"] - b["tip"]) < size * .3]
+        if fork: line[-1] = np.mean([line[-1], *[e["tip"] for e in fork]], axis=0); line = [*line[:-max(2, len(line) // 12)], line[-1]]  # the two halves of a tail fin move together
+        f, _ = _even_line(line); m = n // 2; pts = [f(i / n) for i in range(n + 1)]; names = ["Head", *[f"Body{i}" for i in range(1, n)]]; bones.append({"name": names[m], "parent": "", "at": pts[m], "tip": pts[m + 1]})
+        for i in range(m + 1, n): bones.append({"name": names[i], "parent": names[i - 1], "at": pts[i], "tip": pts[i + 1]})
+        for i in range(m - 1, -1, -1): bones.append({"name": names[i], "parent": names[i + 1], "at": pts[i + 1], "tip": pts[i]})
+        for e in sides: q = e["joint"]; near = min(bones, key=lambda b: float(_segment(q[None], b["at"], b["tip"])[0])); chain(("Left" if e["tip"][0] < cx else "Right") + "Fin" + ("2" if any(b["name"] == ("Left" if e["tip"][0] < cx else "Right") + "Fin" for b in bones) else ""), e["line"], 1, near["name"])
+        return bones, "swimmer"
+    pairs = {1: sorted((e for e in legs if e["tip"][0] >= cx), key=lambda e: e["joint"][2]), -1: sorted((e for e in legs if e["tip"][0] < cx), key=lambda e: e["joint"][2])}; n = max(len(pairs[1]), len(pairs[-1]))
+    zs = [e["joint"][2] for e in legs] or [mid[2]]; ys = float(np.mean([e["joint"][1] for e in legs])) if legs else mid[1]; zf, zb = min(zs), max(zs); by = max(ys, mid[1] * .6 + ys * .4); hips = np.array([cx, by, zb if zb - zf > size * .12 else mid[2]]); long_body = zb - zf > size * .2
+    if long_body: chest = np.array([cx, by, zf]); m = (hips + chest) / 2; bones += [{"name": "Hips", "parent": "", "at": hips, "tip": m}, {"name": "Chest", "parent": "Hips", "at": m, "tip": chest}]
+    else: bones.append({"name": "Hips", "parent": "", "at": hips, "tip": np.array([cx, mid[1] + H * .1, mid[2]])})
+    spine = "Chest" if long_body else "Hips"
+    if head:
+        line = [centre(p) for p in head["line"]]; c = np.array([s.clear[s.spot(p)] for p in head["line"]], float); k = int(np.argmin(c[:45])) if len(c) > 20 else 0; L = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1)))); cut_ = .5 if len(line) < 5 else float(np.clip(L[min(k + 3, len(L) - 1)] / max(L[-1], 1e-6), .35, .7)); chain(["Neck", "Head"], line, 2, spine, [0, cut_])
+    if tail: n_ = 4 if tail["long"] > size * .3 else 3 if tail["long"] > size * .15 else 2; chain("Tail", [centre(p) for p in tail["line"]], n_, "Hips")
+    words = {1: ["Middle"], 2: ["Front", "Back"], 3: ["Front", "Middle", "Back"]}.get(n) or [f"Leg{i + 1}" for i in range(n)]
+    for side, label in ((-1, "Left"), (1, "Right")):
+        for i, e in enumerate(pairs[side]):
+            p = e["line"]; d = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1)))); t = d / max(d[-1], 1e-6); a, b = p[0], p[-1]; paw = _paw(p, t); end = paw or 1.0; b = p[int(np.searchsorted(t, end))] if paw else b; away = np.linalg.norm(np.cross(p - a, (b - a) / max(np.linalg.norm(b - a), 1e-9)), axis=1) * ((t > (.36 if paw else .25) * end) & (t < .72 * end)); knee = float(t[int(away.argmax())]) if away.max() > e["long"] * (.065 if paw else .05) else (.55 if paw else .48) * end; w = ("" if n == 1 else words[i] if len(words) == n else f"Leg{i + 1}"); up = "Hips" if not long_body or a[2] > (hips[2] + zf) / 2 else "Chest"; chain([f"{w}{label}Upper", f"{w}{label}Lower", f"{w}{label}Foot"], p, 3, up, [0, knee, paw or max(knee + .2, .86)])
+    used = {}
+    for e in sorted(rest_, key=lambda e: -e["long"])[:8]:
+        side = "Left" if e["tip"][0] < cx - h else "Right" if e["tip"][0] > cx + h else ""; flat = side and e["long"] > size * .22 and abs(e["tip"][0] - cx) > wide * .3; word = ("Wing" if flat and legs else "Arm" if flat else "Horn" if e["tip"][1] > mid[1] else "Extra"); used[(word, side)] = i = used.get((word, side), 0) + 1; near = min(bones, key=lambda b: np.linalg.norm(np.cross(b["tip"] - b["at"], e["joint"] - b["at"])) / max(np.linalg.norm(b["tip"] - b["at"]), 1e-6) + max(0, np.linalg.norm(e["joint"] - (b["at"] + b["tip"]) / 2) - np.linalg.norm(b["tip"] - b["at"])))["name"] if word == "Horn" else spine; chain(f"{side}{word}{i if i > 1 else ''}" + ("_" if e["long"] > size * .15 else ""), e["line"], 3 if flat else 2 if e["long"] > size * .15 else 1, near)
+    return bones, ("quadruped" if n == 2 else "biped" if n == 1 else f"{len(legs)} legs" if n else "creature")
+
+def _blocks(V):  # a figure built of separate blocks, like the old Roblox ones. Says which piece belongs to which limb
+    box_ = [(p.min(0), p.max(0)) for p in V]; low, high = np.min([b[0] for b in box_], 0), np.max([b[1] for b in box_], 0); H, cx = high[1] - low[1], (low[0] + high[0]) / 2; big = [float(np.prod(np.maximum(b - a, 1e-4))) for a, b in box_]; mid = [(a + b) / 2 for a, b in box_]
+    if len(V) < 6 or H < (high[2] - low[2]) * 1.3: return None
+    def pick(test): k = [i for i in range(len(V)) if test(i)]; return max(k, key=lambda i: big[i]) if k else None
+    t = pick(lambda i: abs(mid[i][0] - cx) < H * .05 and low[1] + H * .35 < mid[i][1] < low[1] + H * .75)
+    if t is None: return None
+    a, b = box_[t]; hang = lambda i: box_[i][1][1] > a[1] + (b[1] - a[1]) * .6 and box_[i][0][1] > low[1] + H * .15 and (box_[i][1] - box_[i][0])[1] > H * .2; got = {"Torso": t, "Head": pick(lambda i: abs(mid[i][0] - cx) < H * .05 and box_[i][0][1] > b[1] - H * .06)}
+    for side, n in ((-1, "Left"), (1, "Right")): got[n + " Arm"] = pick(lambda i: (mid[i][0] - cx) * side > (b[0] - a[0]) * .45 and hang(i)); got[n + " Leg"] = pick(lambda i: (mid[i][0] - cx) * side > H * .02 and box_[i][1][1] < a[1] + H * .06 and box_[i][0][1] < low[1] + H * .08 and (box_[i][1] - box_[i][0])[1] > H * .2)
+    if None in got.values() or len(set(got.values())) < 6: return None
+    who = {}
+    for i in range(len(V)):
+        gap = {n: float(np.linalg.norm(np.maximum(0, np.maximum(box_[k][0] - mid[i], mid[i] - box_[k][1])))) + .02 * float(np.linalg.norm(mid[i] - mid[k])) for n, k in got.items()}; who[i] = next((n for n, k in got.items() if k == i), None) or min(gap, key=gap.get)
+    return got, who
+def _blocks_bones(V, got):  # the joints where R6 has them
+    b = {n: (V[i].min(0), V[i].max(0)) for n, i in got.items()}; t0, t1 = b["Torso"]; c = (t0 + t1) / 2; out = [{"name": "Torso", "parent": "", "at": c, "tip": np.array([c[0], t1[1], c[2]]), "rigid": True}, {"name": "Head", "parent": "Torso", "at": np.array([c[0], t1[1], c[2]]), "tip": np.array([c[0], b["Head"][1][1], c[2]]), "rigid": True}]
+    for side, n in ((-1, "Left"), (1, "Right")):
+        a0, a1 = b[n + " Arm"]; m = (a0 + a1) / 2; l0, l1 = b[n + " Leg"]; k = (l0 + l1) / 2; drop = (a1[1] - a0[1]) * .25; out += [{"name": n + " Arm", "parent": "Torso", "at": np.array([t0[0] if side < 0 else t1[0], a1[1] - drop, m[2]]), "tip": np.array([m[0], a0[1], m[2]]), "rigid": True}, {"name": n + " Leg", "parent": "Torso", "at": np.array([k[0], l1[1], k[2]]), "tip": np.array([k[0], l0[1], k[2]]), "rigid": True}]
+    return out
+def _segment(p, a, b): k = b - a; t = np.clip((p - a) @ k / max(k @ k, 1e-12), 0, 1); return np.linalg.norm(p - a - t[:, None] * k, axis=1)
+def _weigh(v, f, sk, vox, only=None):  # how much every point listens to every bone
+    _, one, back = np.unique(np.round(v / max(vox.h * .02, 1e-5)).astype(np.int64), axis=0, return_index=True, return_inverse=True); back = back.reshape(-1); u = v[one]; B = len(sk.bones); d = np.empty((len(u), B)); reach = np.empty(B); inside = vox.full; seeds = np.zeros((B, *vox.n), bool)
+    for i, b in enumerate(sk.bones):
+        a, t = b["at"], b["tip"]; k = max(2, int(np.linalg.norm(t - a) / vox.h * 1.5)); pts = [a + (t - a) * x for x in np.linspace(0, .97, k)]; c = []
+        for p in pts:
+            q = vox.spot(p); c.append(vox.clear[q]); seeds[(i, *q)] = True
+        d[:, i] = _segment(u, a, t); reach[i] = b["r"] if b.get("r") else max(np.mean(c), 1.0) * vox.h
+    walk = vox.wave(seeds, inside[None]); q = (u - vox.low) / vox.h - .5; lo = np.floor(q).astype(int); t = q - lo; g, got = np.zeros((len(u), B)), np.zeros((len(u), 1))
+    for c in range(8):  # read between the cubes, so it changes smoothly
+        o = np.array([c & 1, c >> 1 & 1, c >> 2]); k = np.clip(lo + o, 0, vox.n - 1); part = np.prod(np.where(o, t, 1 - t), 1) * inside[k[:, 0], k[:, 1], k[:, 2]]; g += part[:, None] * walk[:, k[:, 0], k[:, 1], k[:, 2]].T; got += part[:, None]
+    g = np.where(got > 1e-6, g / np.maximum(got, 1e-6), 0) * vox.h; d = d + 2 * np.maximum(0, np.minimum(g, 1e5) - d * 1.5 - 3 * vox.h); s = d / reach[None]; w = 1 / (s ** 4 + .004)
+    if only is not None: w *= only[one] if only.ndim > 1 else only
+    def best(w):
+        fifth = -np.partition(-w, 4, axis=1)[:, 4:5] if B > 4 else 0; w = np.maximum(0, w - np.maximum(fifth, .03 * w.max(1, keepdims=True))); return w / np.maximum(w.sum(1, keepdims=True), 1e-12)
+    w = best(w); e = np.unique(np.sort(back[np.vstack((f[:, :2], f[:, 1:], f[:, [2, 0]]))], axis=1), axis=0); e = e[e[:, 0] != e[:, 1]]; deg = np.bincount(e.ravel(), minlength=len(u)).astype(float)
+    def soften(w, times, where=None):
+        for _ in range(times):
+            s_ = np.zeros_like(w); np.add.at(s_, e[:, 0], w[e[:, 1]]); np.add.at(s_, e[:, 1], w[e[:, 0]]); n = np.where(deg[:, None] > 0, w * .5 + s_ / np.maximum(deg, 1)[:, None] * .5, w); w = n if where is None else np.where(where[:, None], n, w)
+        return w
+    w = soften(w, 5); lab = np.arange(len(u))  # which points hang together
+    while True:
+        m = np.minimum(lab[e[:, 0]], lab[e[:, 1]]); n = lab.copy(); np.minimum.at(n, e[:, 0], m); np.minimum.at(n, e[:, 1], m); n = n[n]
+        if (n == lab).all(): break
+        lab = n
+    solid = np.zeros(len(u), bool)
+    for c in np.unique(lab):  # a small loose piece, like a button, an eye or a buckle, moves as one
+        k = lab == c; p = u[k]; mean = w[k].mean(0); i = int(mean.argmax()); big = np.linalg.norm(p.max(0) - p.min(0))
+        if big < reach[i] * 1.5 or mean[i] > .93 and big < reach[i] * 4 and k.sum() < len(u) * .2: w[k] = mean if mean[i] < .7 else np.eye(B)[i]; solid[k] = True
+    return best(w), back, e, u, soften, best, solid, reach
+def _fingers(v, sk):  # a point listens to one finger and its hand, never to the finger next to it, and never to the other arm
+    sets = {}; ok = np.ones((len(v), len(sk.bones)))
+    for i, n in enumerate(sk.names):
+        if n[-1:].isdigit(): sets.setdefault(n[:-1], []).append(i)
+    d = np.array([np.min([_segment(v, sk.bones[i]["at"], sk.bones[i]["tip"]) / sk.bones[i].get("r", .03) for i in k], 0) for k in sets.values()]); near = d.argmin(0)
+    for j, k in enumerate(sets.values()): ok[np.ix_(near != j, k)] = 0
+    for i, n in enumerate(sk.names): ok[(v[:, 0] > 0) != n.startswith("Right"), i] *= n == "Root"
+    return ok
+def _trial(sk):  # poses that show if it bends well: every joint further than a game needs
+    out = []; base = sk.rest()
+    def put(ways): out.append({**base, **{n: (*_angles(_spin([math.radians(x) for x in a]) @ _spin(base[n][:3])), 0, 0, 0) for n, a in ways.items() if n in sk.i}})
+    if "LeftUpperArm" in sk.i and "UpperTorso" in sk.i:
+        z = {n: (0, 0, 0, 0, 0, 0) for n in sk.names}; out += [{**z, **{k: (*[math.radians(x) for x in a], 0, 0, 0) for k, a in p.items()}} for p in ({}, {"RightUpperArm": (150, 0, 10), "RightLowerArm": (40, 0, 0), "LeftUpperArm": (35, 0, -25), "LeftLowerArm": (95, 0, 0), "RightUpperLeg": (75, 0, 0), "RightLowerLeg": (-90, 0, 0), "LeftUpperLeg": (-20, 0, 0), "LeftLowerLeg": (-25, 0, 0), "UpperTorso": (-12, 25, 0), "Head": (5, -25, 0)}, {"RightUpperArm": (40, 0, 75), "LeftUpperArm": (40, 0, -75), "RightLowerArm": (70, 0, 0), "LeftLowerArm": (70, 0, 0), "RightUpperLeg": (85, 0, 20), "LeftUpperLeg": (85, 0, -20), "RightLowerLeg": (-110, 0, 0), "LeftLowerLeg": (-110, 0, 0), "UpperTorso": (-25, 0, 0), "Head": (20, 0, 0), "RightFoot": (25, 0, 0), "LeftFoot": (25, 0, 0)})]; return out
+    if sk.kind == "first-person arms":
+        fist, grab = {}, {}
+        for side, n in ((1, "Right"), (-1, "Left")):
+            fist.update({n + "LowerArm": (55, 0, 0), n + "Hand": (-20, 0, 0)}); grab.update({n + "LowerArm": (20, 40 * side, 0), n + "Hand": (25, 20 * side, 30 * side)})
+            for f in (*FINGERS, "Thumb"):
+                for i in range(3): fist[f"{n}{f}{i + 1}"] = (0, side * (78, 88, 55)[i], 0) if f != "Thumb" else (-8 * (i == 0), side * (12, 30, 40)[i], side * (22, 10, 0)[i]); grab[f"{n}{f}{i + 1}"] = (0, side * (35, 45, 30)[i], 0) if f != "Thumb" else (0, side * 10, side * 12)
+        put(grab); put(fist); return out
+    a, b = {}, {}
+    for i, n in enumerate(sk.names):
+        u = sk.up[i]
+        if u < 0: continue
+        way = sk.bones[i]["tip"] - sk.bones[i]["at"]; way = way / max(np.linalg.norm(way), 1e-9); k = 38 if "Foot" not in n else 20; flip = -1 if i % 2 else 1; a[n] = (k * flip * (1 - abs(way[0])), 0, k * .6 * abs(way[0]) * flip); b[n] = (-k * .5 * flip * (1 - abs(way[0])), k * .7 * flip * (1 - abs(way[1])), -k * .5 * flip * abs(way[1]))
+    put(a); put(b); return out
+def _stretch(sk, u, w, e, f, solid):  # where it tears or folds in those poses
+    long = np.linalg.norm(u[e[:, 0]] - u[e[:, 1]], axis=1); real = long > np.percentile(long, 20) * .5; bad = np.zeros(len(u), bool); worst = []
+    for p in _trial(sk): q = sk.bend(u, w, *sk.solve(p)); k = np.linalg.norm(q[e[:, 0]] - q[e[:, 1]], axis=1) / np.maximum(long, 1e-9); k = np.where(real, k, 1); worst.append(k); t = (k > 2.1) | (k < .18); bad[e[t].ravel()] = True
+    k = np.concatenate(worst); k = k[np.isfinite(k)]; return bad & ~solid, float(np.percentile(k, 99)), float(k.max()), float((k > 2.1).mean())
+def _bones_to_blender(sk, name, home):  # the same bones as an armature you can see, pose and export
+    old = next((o for o in home.all_objects if o.get("roshift_skel")), None)
+    if old: a = old.data; bpy.data.objects.remove(old, do_unlink=True); bpy.data.armatures.remove(a)
+    arm = bpy.data.armatures.new(name + " Rig"); ob = bpy.data.objects.new(name + " Rig", arm); home.objects.link(ob); arm.display_type = "STICK"; ob.show_in_front = True
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    ob.select_set(True); bpy.context.view_layer.objects.active = ob; bpy.ops.object.mode_set(mode="EDIT")
+    for b in sk.bones:
+        x = arm.edit_bones.new(b["name"]); h, t = Vector(F3 @ b["at"]), Vector(F3 @ b["tip"]); x.head = h; x.tail = t if (t - h).length > 1e-3 else h + Vector((0, 0, .1)); x.parent = arm.edit_bones[b["parent"]] if b.get("parent") else None; x.use_connect = False; x.align_roll(Vector((0, -1, 0)) if abs((x.tail - x.head).normalized().y) < .9 else Vector((0, 0, 1)))
+    bpy.ops.object.mode_set(mode="OBJECT"); ob["roshift_skel"] = sk.pack()
+    for b in ob.pose.bones: b.rotation_mode = "QUATERNION"
+    return ob
+def _groups(o, sk, w):  # writes the weights into the mesh
+    o.vertex_groups.clear()
+    for i, n in enumerate(sk.names):
+        k = np.flatnonzero(w[:, i] > 0)
+        if not len(k): continue
+        g = o.vertex_groups.new(name=n); val = np.round(w[k, i], 3)
+        for x in np.unique(val):
+            if x > 0: g.add(k[val == x].tolist(), float(x), "REPLACE")
+def _bind(o, ob):
+    for m in [m for m in o.modifiers if m.type == "ARMATURE"]: o.modifiers.remove(m)
+    m = o.modifiers.new("Armature", "ARMATURE"); m.object = ob; m.use_deform_preserve_volume = False
+def _points_of(sk_names, root, part_of=None):  # the named points, and the bone each belongs to
+    c = _home_of(); out = []
+    for o in c.all_objects if c else ():
+        if "roshift_point" in o: r = F3 @ _np(o.matrix_world.to_3x3().normalized()) @ F3.T; b = o.get("roshift_part") or ""; out.append({"name": o["roshift_point"], "bone": b if b in sk_names else root, "at": np.round(F3 @ np.array(o.matrix_world.translation), 4).tolist(), "turn": np.round(r, 5).tolist()})
+    return out
+def rig(args):  # the tool rig_blender
+    began = time.time(); name = args.get("model") or _now["name"]; _now["name"] = name; found = [o for o in pieces([name] if name in bpy.data.collections else None) if o.type == "MESH"]; home = _home(); kind_ = args.get("kind") or "auto"; notes, fixed = [], []; given = args.get("bones") or []
+    if bpy.context.mode != "OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+    for o in found:
+        for m in [m for m in o.modifiers if m.type == "ARMATURE"]: o.modifiers.remove(m)
+        o.vertex_groups.clear()
+        if o.modifiers or o.data.users > 1: _flat(o)
+        if o.matrix_world != Matrix.Identity(4):  # every size and turn goes into the mesh, or it breaks in Roblox
+            neg = o.matrix_world.determinant() < 0; o.data.transform(o.matrix_world); o.parent = None; o.matrix_world = Matrix.Identity(4)
+            if neg: o.data.flip_normals()
+    for o in found: o.data.calc_loop_triangles()
+    V = [np.array([x.co for x in o.data.vertices], np.float64).reshape(-1, 3) @ F3.T for o in found]; T = [np.array([t.vertices for t in o.data.loop_triangles], np.int64).reshape(-1, 3) for o in found]; off = np.cumsum([0, *map(len, V)]); v = np.vstack(V); f = np.vstack([t + a for t, a in zip(T, off)]); parts = [o.get("roshift_part", "") for o in found]; home_points = [o for o in home.all_objects if "roshift_pivot" in o]; what = ""
+    pivots = {o["roshift_pivot"]: (F3 @ np.array(o.matrix_world.translation), F3 @ np.array(json.loads(o["roshift_axis"]))) for o in home_points}
+    own = json.loads(home["roshift_arm_bones"]) if home.get("roshift_arm_bones") and kind_ in ("auto", "arms") and not given else None
+    if kind_ == "arms" and not own: raise ValueError("Make the arms with rs.arms() first, or give bones with the joints of these arms.")
+    if own: given = [{"name": "Root", "at": [0, 0, 0], "tip": [0, -.3, 0]}, *({**b, "parent": b["parent"] or "Root"} for b in own)]; kind_ = "custom"
+    blocks = _blocks(V) if kind_ in ("auto", "r6") and not given and not any(parts) and not args.get("joints") else None
+    table = None
+    if kind_ in ("auto", "mechanical") and any(parts) and not args.get("parents"):  # parts with the names of a Roblox body already say how they hang together
+        table = next((t for t in (R15, R6) if sum(p in t for p in set(parts)) >= 6), None)
+        if table: args = {**args, "parents": {n: table[n][0] for n in set(parts) if n in table and table[n][0] in set(parts)}, "root": next((n for n in ("LowerTorso", "Torso") if n in parts), None)}
+    if blocks: kind_ = "blocks"
+    if kind_ == "auto": kind_ = "custom" if given else "mechanical" if any(parts) and len(set(parts)) > 1 else "auto"
+    vox = None if kind_ in ("mechanical", "blocks") else _Vox(v, f)
+    if vox and vox.main.sum() > 40000: vox = _Vox(v, f, 60 * (40000 / vox.main.sum()) ** (1 / 3))  # a fat shape needs fewer cubes
+    for b in given:
+        for k in ("at", "tip"):
+            if b.get(k) is not None: b[k] = F3 @ np.array(b[k], float)
+    if kind_ == "blocks": bones = _blocks_bones(V, blocks[0]); what = "R6, made of blocks"; parts = [blocks[1][i] for i in range(len(V))]
+    elif kind_ == "mechanical":  # every rs.part is one solid bone
+        names = list(dict.fromkeys(p for p in parts if p)); root = args.get("root") or ("Body" if "Body" not in names else "Root"); up = args.get("parents") or {}; mid = (v.min(0) + v.max(0)) / 2; bones = [{"name": root, "parent": "", "at": F3 @ np.array(args["origin"], float) if args.get("origin") else np.array([mid[0], v[:, 1].min(), mid[2]]), "tip": mid, "rigid": True}]
+        if root in names: p = np.vstack([x for x, q in zip(V, parts) if q == root]); bones[0].update(at=(p.min(0) + p.max(0)) / 2, tip=np.array([mid[0], p[:, 1].max(), mid[2]]))
+        left = [n for n in names if n != root]; placed = {root}
+        for n in up: n in names or notes.append(f"There is no part called {n}. There are: {', '.join(names)}.")
+        while left:
+            go = [n for n in left if (up.get(n) or root) in placed]
+            if not go: raise ValueError(f"The parents go round in a circle or aren't there: {', '.join(left)}.")
+            for n in go:
+                p = np.vstack([x for x, q in zip(V, parts) if q == n]); at, ax = pivots.get(n, ((p.min(0) + p.max(0)) / 2, None))
+                own = next((t[n] for t in (R15, R6) if n in t and table), None) if n not in pivots else None
+                if own: at = (p.min(0) + p.max(0)) / 2 + np.array(own[2]) * (p.max(0) - p.min(0)) / np.array(own[3])  # the joint sits where Roblox has it
+                elif n not in pivots: notes.append(f"{n} turns around its own middle. rs.pivot says where it really turns or slides.")
+                c = (p.min(0) + p.max(0)) / 2; tip = at + ax * .3 if ax is not None and np.linalg.norm(c - at) < .05 else c; bones.append({"name": n, "parent": up.get(n) or root, "at": at, "tip": tip if np.linalg.norm(tip - at) > .01 else at + (0, .2, 0), "rigid": True, **({"axis": np.round(ax, 4).tolist()} if ax is not None else {})}); placed.add(n); left.remove(n)
+        what = "mechanical"
+    elif given and kind_ in ("custom", "auto"):
+        at = {b["name"]: b for b in given}; bones = []
+        for b in given:
+            if b.get("parent") and b["parent"] not in at: raise ValueError(f"{b['name']} hangs on {b['parent']}, and there is no such bone.")
+            kid = next((c for c in given if c.get("parent") == b["name"]), None); tip = b["tip"] if b.get("tip") is not None else kid["at"] if kid else None
+            if tip is None: u = at.get(b.get("parent") or ""); way = b["at"] - u["at"] if u else np.array([0, .3, 0]); tip = b["at"] + way * .6
+            bones.append({"name": b["name"], "parent": b.get("parent") or "", "at": b["at"], "tip": tip, **({"rigid": True} if b.get("rigid") else {}), **({"r": b["r"]} if b.get("r") else {})})
+        order, seen = [], set()
+        while len(order) < len(bones):
+            go = [b for b in bones if b["name"] not in seen and (not b["parent"] or b["parent"] in seen)]
+            if not go: raise ValueError("The bones hang on each other in a circle. One bone has to have no parent.")
+            order += go; seen |= {b["name"] for b in go}
+        bones = order; what = "first-person arms" if own else "custom"
+    else:
+        want = {k: F3 @ np.array(p, float) for k, p in (args.get("joints") or {}).items()}; J = None
+        if kind_ in ("auto", "humanoid", "r15", "r6"):
+            tall = v.max(0) - v.min(0); hint = []; J, sure = _person(vox, v, hint)
+            if kind_ == "auto" and not (sure and tall[1] > tall[2] * 1.4 and not any("hard to tell" in x for x in hint)): J = None
+            else:
+                notes += hint; bad = [k for k in want if k not in J]
+                if bad: raise ValueError(f"There is no joint called {', '.join(bad)}. These exist: {', '.join(J)}.")
+                J.update(want); bones = _person_bones(J, kind_ == "r6"); what = "R6" if kind_ == "r6" else "humanoid, with the bone names of R15"
+        if J is None:
+            bones, what = _animal(vox, v, notes)
+            for b in bones:
+                if b["name"] in want: old = b["at"].copy(); b["at"] = want[b["name"]]; [c.__setitem__("tip", b["at"]) for c in bones if c["name"] == b["parent"] and np.linalg.norm(c["tip"] - old) < vox.h * 3]
+            bad = [k for k in want if k not in {b["name"] for b in bones}]
+            if bad: raise ValueError(f"There is no bone called {', '.join(bad)}. These exist: {', '.join(b['name'] for b in bones)}.")
+    names = [b["name"] for b in bones]; roots = [b["name"] for b in bones if not b.get("parent")]
+    if len(set(names)) < len(names): raise ValueError("Two bones have the same name.")
+    if len(roots) != 1: raise ValueError(f"A rig needs exactly one bone without a parent. This has {len(roots)}: {', '.join(roots)}.")
+    sk = Skel(bones, what, _points_of(names, roots[0])); W = np.zeros((len(v), len(bones))); rigid = {b["name"] for b in bones if b.get("rigid")}; hard = np.zeros(len(v), bool)
+    for o, a, b, p in zip(found, off, off[1:], parts):
+        if p in sk.i or kind_ == "mechanical": W[a:b, sk.i.get(p, 0)] = 1; hard[a:b] = True
+    stretch = {}; soft = ~hard
+    if soft.any():
+        pick = np.flatnonzero(soft); new = -np.ones(len(v), int); new[pick] = np.arange(len(pick)); sf = new[f]; sf = sf[(sf >= 0).all(1)]; only = np.array([0.0 if b.get("rigid") else 1.0 for b in bones])
+        if not only.any(): only[:] = 1
+        if own: only = only * np.array([b["name"] != "Root" for b in bones]) * _fingers(v[pick], sk)
+        w, back, e, u, soften, best, solid, reach = _weigh(v[pick], sf, sk, vox, only); first = _stretch(sk, u, w, e, sf, solid); now = first
+        for i in range(4):  # softer where it tears, until it doesn't
+            if not now[0].any() or now[3] < .0004: break
+            near = now[0].copy()
+            for _ in range(3): near[e[near[e[:, 0]], 1]] = True; near[e[near[e[:, 1]], 0]] = True
+            try_ = best(soften(w, 8, near & ~solid)); after = _stretch(sk, u, try_, e, sf, solid)
+            if after[3] >= now[3] * .98 and after[2] >= now[2]: break
+            w, now = try_, after
+        if now is not first: fixed.append(f"Softened the weights around the joints: the worst stretch went from {first[2]:.1f} to {now[2]:.1f} times.")
+        W[pick] = w[back]; stretch = {"stretch_99_percent": round(now[1], 2), "stretch_worst": round(now[2], 2), "edges_torn": f"{now[3] * 100:.2f}%"}
+        if now[3] > .004: notes.append("Some places stretch a lot when it bends. Look at the picture: move that joint with joints, or give the mesh more faces around it with rs.retopo or a smaller detail.")
+    dead = [n for i, n in enumerate(names) if W[:, i].max(initial=0) < .05 and i]
+    if dead: notes.append(f"Nothing follows these bones: {', '.join(dead[:8])}.")
+    if vox is not None:
+        out_ = [b["name"] for b in bones if not vox.grow(vox.grow(vox.full, True), True)[vox.spot(b["at"])]]
+        if out_: notes.append(f"These joints lie outside the model: {', '.join(out_[:8])}. Give joints with the right place.")
+    flat = [b["name"] for b in bones if np.linalg.norm(b["tip"] - b["at"]) < 1e-3]
+    if flat: notes.append(f"These bones have no length: {', '.join(flat)}.")
+    ob = _bones_to_blender(sk, name, home)
+    for o, a, b in zip(found, off, off[1:]): _groups(o, sk, W[a:b]); _bind(o, ob)
+    size = v.max(0) - v.min(0); checks = {"one_root": True, "bones": len(bones), "deepest": max(_deep(sk, i) for i in range(len(bones))), "most_bones_on_a_point": int((W > 0).sum(1).max()), "points_without_bone": int((W.sum(1) < .5).sum()), **stretch}
+    out = {"model": name, "kind": what, "skin": bool(soft.any()), "bones": [{"name": b["name"], "parent": b.get("parent") or None, "at": [round(float(x), 2) for x in F3 @ b["at"]]} for b in bones], "checks": checks, **({"points": [f"{p['name']} on {p['bone']}" for p in sk.points]} if sk.points else {}), **({"fixed": fixed} if fixed else {}), **({"notes": notes} if notes else {}), "seconds": round(time.time() - began, 1)}
+    if args.get("picture", True): out["png"] = _rig_picture(sk, found, W, off, v, f)
+    return out
+def _deep(sk, i): return 0 if sk.up[i] < 0 else 1 + _deep(sk, sk.up[i])
+def _rig_picture(sk, found, W, off, v, f):  # the bones inside it, and how it bends
+    scene = bpy.data.scenes.new("Roshift Look"); made, mats = [], []; shots = []
+    try:
+        size = float(np.linalg.norm(v.max(0) - v.min(0))); trial = _trial(sk) if sk.kind != "mechanical" and "blocks" not in sk.kind else [{**{n: (0,) * 6 for n in sk.names}, **{b["name"]: (*(np.array(b.get("axis", (1, 0, 0))) * .5), 0, 0, 0) for b in sk.bones[1:]}}]; views = [("bones", (0, -1, .06), None), ("bones", (1, -.05, .06), None), ("bend", (-.7, -1, .35), trial[min(1, len(trial) - 1)]), ("bend", (.7, -1, .35), trial[-1])]
+        hot = bpy.data.materials.new("Roshift Bone"); hot.diffuse_color = (1, .32, .02, 1); mats.append(hot)
+        def show(pose):
+            q = v if pose is None else sk.bend(v, W, *sk.solve(pose)); out = []
+            for o, a, b in zip(found, off, off[1:]):
+                me = o.data.copy(); me.vertices.foreach_set("co", (q[a:b] @ F3.T).astype(np.float32).ravel()); me.update(); x = bpy.data.objects.new("Roshift Look", me); scene.collection.objects.link(x); out.append(x)
+            return q, out
+        def sticks():
+            bm = bmesh.new()
+            for b in sk.bones:
+                a, t = Vector(F3 @ b["at"]), Vector(F3 @ b["tip"]); l = (t - a).length; r = max(size * .006, min(l * .1, size * .013)); turn = (t - a).to_track_quat("Z", "Y").to_matrix().to_4x4(); m = Matrix.Translation(a) @ turn; c = [bm.verts.new(m @ Vector(p)) for p in ((0, 0, 0), (r, r, l * .15), (-r, r, l * .15), (-r, -r, l * .15), (r, -r, l * .15), (0, 0, l))]
+                for p in ((0, 2, 1), (0, 3, 2), (0, 4, 3), (0, 1, 4), (5, 1, 2), (5, 2, 3), (5, 3, 4), (5, 4, 1)): bm.faces.new([c[i] for i in p])
+                bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r * 1.25, matrix=Matrix.Translation(a))
+            me = bpy.data.meshes.new("Roshift Look"); bm.to_mesh(me); bm.free(); me.materials.append(hot); x = bpy.data.objects.new("Roshift Look", me); scene.collection.objects.link(x); return x
+        hands = np.array([n[-1:].isdigit() or n.endswith("Hand") for n in sk.names]) if sk.kind == "first-person arms" else None; seen = W[:, hands].sum(1) > .5 if hands is not None else slice(None)
+        if hands is not None: seen &= v[:, 0] > 0
+        textured = any(_maps(s.material) for o in found for s in o.material_slots if s.material); cam = bpy.data.objects.new("Roshift Look", bpy.data.cameras.new("Roshift Look")); scene.collection.objects.link(cam); scene.camera = cam
+        for what, way, pose in views:
+            q, objs = show(pose); bones_ = sticks() if what == "bones" else None; shots.append(_still(scene, cam, q[seen] @ F3.T, way, 520, 560, xray=.42 if bones_ else 0, textured=textured and not bones_))
+            for o in [*objs, *([bones_] if bones_ else [])]: me = o.data; bpy.data.objects.remove(o, do_unlink=True); bpy.data.meshes.remove(me)
+        c = cam.data; bpy.data.objects.remove(cam, do_unlink=True); bpy.data.cameras.remove(c); return _sheet([[shots[2], shots[3]], [shots[0], shots[1]]])
+    finally:
+        bpy.data.scenes.remove(scene)
+        for m in mats: bpy.data.materials.remove(m)
+def _still(scene, cam, pts, way, w, h, xray=0, textured=False, lens=50):  # one quick picture with everything in it
+    way = Vector(way).normalized(); turn = (-way).to_track_quat("-Z", "Y"); side, up = (np.array(turn @ Vector(x)) for x in ((1, 0, 0), (0, 1, 0))); to = np.array(way); mid = sum(k * ((pts @ k).min() + (pts @ k).max()) / 2 for k in (side, up, to)); p = pts - mid; t = 18 / lens * .94; far = float((p @ to + np.maximum(np.abs(p @ side) / t, np.abs(p @ up) / (t * h / w))).max()); cam.data.lens, cam.data.sensor_width, cam.data.sensor_fit, cam.data.clip_end, cam.data.clip_start = lens, 36, "HORIZONTAL", far * 20 + 100, max(.001, far * .01); cam.location, cam.rotation_euler = Vector(mid) + way * far, turn.to_euler()
+    r = scene.render; r.engine = "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"; d = scene.display.shading; d.light, d.color_type, d.show_cavity, d.show_shadows, d.cavity_type = "STUDIO", "TEXTURE" if textured else "MATERIAL", True, False, "BOTH"; d.show_xray = bool(xray); d.xray_alpha = xray or 1; scene.view_settings.view_transform = "Standard"; folder = tempfile.mkdtemp(prefix="roshift-")
+    try: r.filepath = os.path.join(folder, "a.png"); bpy.ops.render.render(write_still=True, scene=scene.name); p = bpy.data.images.load(r.filepath); px = np.empty(w * h * 4, np.float32); p.pixels.foreach_get(px); bpy.data.images.remove(p)
+    finally:
+        for x in os.listdir(folder): os.remove(os.path.join(folder, x))
+        os.rmdir(folder)
+    px = px.reshape(h, w, 4); px[..., :3] = np.minimum(px[..., :3] * 1.4, 1) * px[..., 3:] + np.array((.16, .17, .2), np.float32) * (1 - px[..., 3:]); px[..., 3] = 1; return px
+def _sheet(rows):  # pictures side by side, as one file. The first row is the lowest
+    px = np.vstack([np.hstack(r) for r in rows]); im = bpy.data.images.new("Roshift Sheet", px.shape[1], px.shape[0]); im.pixels.foreach_set(np.ascontiguousarray(px, np.float32).ravel())
+    try: return _png(im, 4096)
+    finally: bpy.data.images.remove(im)
 
 # ---------------------------------------------------------------- animation. A Roblox character, R15 or R6, in a scene of its own. Every bone points up, so its angles are exactly the angles Roblox uses
 ANIM = "Roshift Animation"
@@ -1239,6 +2279,7 @@ def _judge(read, n, fps, loop, far, flew=(), conf={}, six=False):  # the mistake
 SIX = {"The elbows are": "", "The knees hardly": "", "The arms hang": "The arms hang there dead. Lift them 5 to 15 degrees and let them swing a little.", "Only the arms": "Only the arms and legs work. Every strong move comes from the body: turn the Torso 30 to 60 degrees and lean it 10 to 25."}  # what reads differently without elbows, knees and a waist
 def _mark(action, ob, n): return hashlib.sha1(json.dumps([[p, [round(x, 3) for x in v]] for f in range(0, n + 1, max(1, n // 40)) for p, v in sorted(_reader(action, ob)(f).items())]).encode()).hexdigest()
 def _back():  # out of the animation scene again, before something is built
+    _still_rigs()
     for w in bpy.context.window_manager.windows:
         if w.scene.name == ANIM:
             with contextlib.suppress(Exception):
@@ -1354,10 +2395,484 @@ def bake(args):  # what is in Blender now, also what was changed by hand, as key
     out = [{"time": round(f / fps, 5), "easing": "Linear", "poses": {p: [*(round(math.degrees(x), 3) for x in rows[f][i * 6:i * 6 + 3]), *(round(x, 4) for x in rows[f][i * 6 + 3:i * 6 + 6])] for i, p in enumerate(parts)}} for f in keep]
     return {"name": action["roshift_name"], "rig": conf.get("rig", "R15"), "keyframes": out, "looped": conf["looped"], "priority": conf["priority"], "markers": conf["markers"], "body": conf.get("body", "whole"), "seconds": round(n / fps, 4), "changed_by_hand": hand}
 
+# ---------------------------------------------------------------- motion for rigs: arms that really hold the weapon, creatures that really walk, and anything by hand
+def _unit(v): return np.asarray(v, float) / max(float(np.linalg.norm(v)), 1e-9)
+def _base(e, h): e = _unit(e); h = _unit(h - e * (h @ e)) if np.linalg.norm(h - e * (h @ e)) > 1e-6 else _unit(np.cross(e, (.3, .9, .2))); return np.stack((e, np.cross(h, e), h), 1)
+def _about(axis, a): x, y, z = _unit(axis); c, s, t = math.cos(a), math.sin(a), 1 - math.cos(a); return np.array([[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]])
+def _quat(r): return Matrix(r.tolist()).to_quaternion()
+def _slerp(a, b, t):  # a turn that lies between two turns
+    if t <= 0: return a
+    if t >= 1: return b
+    return _np(_quat(a).slerp(_quat(b), t).to_matrix())
+def _ease01(x): x = np.clip(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 10)
+def _flow(t, keys):  # goes smoothly through (time, value, value, ...) without stopping at every one, and never shoots past
+    k = np.array([x[0] for x in keys], float); v = np.array([x[1:] for x in keys], float); t = np.clip(np.asarray(t, float), k[0], k[-1])
+    if len(k) < 2: return np.repeat(v, len(t), 0)
+    h = np.maximum(np.diff(k), 1e-6)[:, None]; d = np.diff(v, axis=0) / h; m = np.zeros_like(v); same = d[:-1] * d[1:] > 0; m[1:-1] = np.where(same, 2 * d[:-1] * d[1:] / np.where(same, d[:-1] + d[1:], 1), 0); i = np.clip(np.searchsorted(k, t, "right") - 1, 0, len(k) - 2); s = ((t - k[i]) / h[i, 0])[:, None]; a, b = v[i], v[i + 1]; w = h[i]
+    return a * (1 + 2 * s) * (1 - s) ** 2 + m[i] * w * s * (1 - s) ** 2 + b * s * s * (3 - 2 * s) + m[i + 1] * w * s * s * (s - 1)
+def _reach(A, T, L1, L2, hinge):  # two bones that reach from A to T. Gives back the joint between them and how far it really came
+    d = T - A; far = float(np.linalg.norm(d)); u = d / max(far, 1e-9); go = float(np.clip(far, abs(L1 - L2) * 1.02 + 1e-4, (L1 + L2) * .9995)); h = hinge - u * (hinge @ u); h = _unit(h) if np.linalg.norm(h) > 1e-6 else _unit(np.cross(u, (.2, .1, 1))); a = (L1 * L1 - L2 * L2 + go * go) / (2 * go); return A + u * a + np.cross(h, u) * math.sqrt(max(0, L1 * L1 - a * a)), A + u * go, h, max(0, far - go)
+class _Limb:  # an arm or a leg: two bones and what hangs on their end
+    def __init__(s, sk, a, b, c, pole=None):
+        s.names = a, b, c; A, B, C = (sk.bones[sk.i[n]]["at"] for n in (a, b, c)); s.A, s.B, s.C = A, B, C; s.L1, s.L2 = np.linalg.norm(B - A), np.linalg.norm(C - B); u = _unit(C - A); p = np.asarray(pole, float) if pole is not None else B - A; p = p - u * (p @ u); s.h = _unit(np.cross(u, p)) if np.linalg.norm(p) > 1e-4 else np.array([-1.0, 0, 0]); s.parent = sk.up[sk.i[a]]; s.sk = sk; s.turn = {n: sk.bones[sk.i[n]]["turn"] for n in (a, b, c)}
+    def go(s, A, T, R_end, hinge, twist=.55):  # where the three bones stand when the end is at T
+        E, W, h, miss = _reach(A, T, s.L1, s.L2, hinge); r1 = _base(E - A, h) @ _base(s.B - s.A, s.h).T; r2 = _base(W - E, h) @ _base(s.C - s.B, s.h).T
+        if twist and R_end is not None: q = _quat(r2.T @ R_end); d = _unit(s.C - s.B); a = 2 * math.atan2(float(np.dot(q[1:], d)), q[0]); a = (a + math.pi) % math.tau - math.pi; r2 = r2 @ _about(d, a * twist)
+        return (r1, A), (r2, E), (R_end if R_end is not None else r2, W), miss
+def _locals(sk, world):  # where bones stand in the model -> how each one turns and moves on the one before. world: name -> (turn from how it was made, place)
+    out = {}
+    for n, (r, p) in world.items():
+        i = sk.i[n]; b, u = sk.bones[i], sk.up[i]; R = r @ b["turn"]
+        if u < 0: R0, P0 = np.eye(3), np.zeros(3)
+        else: pr, pp = world[sk.names[u]] if sk.names[u] in world else (sk.bones[u]["turn"].T @ np.eye(3) @ sk.bones[u]["turn"], sk.bones[u]["at"]); R0, P0 = pr @ sk.bones[u]["turn"], pp
+        out[n] = (*_angles(R0.T @ R), *(R0.T @ (p - P0) - sk.off[i]))
+    return out
+
+# ---- clips live in Blender as normal actions, so they can be changed by hand
+def _keep_clip(name, sk, ob, frames, conf):  # frames: one pose for every frame
+    n = len(frames); rest = np.array([list(map(list, b.matrix_local)) for b in (ob.data.bones[x] for x in sk.names)]); inv = np.linalg.inv(rest); B = len(sk.names); posed = np.zeros((n, B, 4, 4)); posed[..., 3, 3] = 1; f4 = F3
+    for f, pose in enumerate(frames):
+        R, P = sk.solve(pose)
+        for i, b in enumerate(sk.bones): D = f4 @ R[i] @ b["turn"].T @ f4.T; posed[f, i, :3, :3] = D; posed[f, i, :3, 3] = f4 @ P[i] - D @ (f4 @ b["at"])
+    posed = posed @ rest[None]; title = f"{name} ({ob.name})"; old = bpy.data.actions.get(title); [bpy.data.actions.remove(old)] if old else None; act = bpy.data.actions.new(title); act.use_fake_user = True; ob.animation_data_create(); where = _curves(act, ob)
+    for i, x in enumerate(sk.names):
+        u = sk.up[i]; basis = (inv[i] @ rest[u])[None] @ np.linalg.inv(posed[:, u]) @ posed[:, i] if u >= 0 else inv[i][None] @ posed[:, i]; loc = basis[:, :3, 3]; q = np.array([list(_quat(b[:3, :3])) for b in basis])
+        for f in range(1, n):
+            if q[f] @ q[f - 1] < 0: q[f] = -q[f]
+        for path, rows, calm in (("location", loc, (0, 0, 0)), ("rotation_quaternion", q, (1, 0, 0, 0))):
+            if np.abs(rows - calm).max() < 1e-5: continue
+            for k in range(rows.shape[1]): c = where.new(f'pose.bones["{x}"].{path}', index=k); c.keyframe_points.add(n); c.keyframe_points.foreach_set("co", np.stack((np.arange(n), rows[:, k]), 1).astype(np.float32).ravel()); c.keyframe_points.foreach_set("interpolation", [1] * n); c.update()
+    act["roshift_clip"] = json.dumps({**conf, "name": name, "frames": n - 1, "rig": ob.name}); return act
+def _read_clip(act, ob):  # the other way round, also after someone changed it in Blender
+    sk = Skel.load(ob); conf = json.loads(act["roshift_clip"]); n = conf["frames"] + 1; rest = np.array([list(map(list, ob.data.bones[x].matrix_local)) for x in sk.names]); inv = np.linalg.inv(rest); B = len(sk.names); loc, q = np.zeros((n, B, 3)), np.zeros((n, B, 4)); q[..., 0] = 1
+    for c in _curves(act, ob):
+        m = re.match(r'pose\.bones\["(.+)"\]\.(rotation_quaternion|location)$', c.data_path)
+        if m and m[1] in sk.i: (loc if m[2] == "location" else q)[:, sk.i[m[1]], c.array_index] = [c.evaluate(f) for f in range(n)]
+    out = np.zeros((n, B, 6))
+    for f in range(n):
+        D = [None] * B
+        for i in range(B): m = np.eye(4); m[:3, :3] = _np(Matrix.Identity(3)) if q[f, i, 0] > .9999999 else _np(__import__("mathutils").Quaternion(q[f, i]).normalized().to_matrix()); m[:3, 3] = loc[f, i]; u = sk.up[i]; D[i] = (D[u] @ inv[u] @ rest[i] if u >= 0 else rest[i]) @ m
+        W = {}
+        for i, b in enumerate(sk.bones): d = D[i] @ inv[i]; W[b["name"]] = (F3.T @ d[:3, :3] @ F3, F3.T @ (d[:3, 3] + d[:3, :3] @ (F3 @ b["at"])))
+        out[f] = [v for v in _locals(sk, W).values()]
+    return sk, conf, out
+def _thin(rows, looped):  # as few keys as possible for every bone on its own. rows: frames x 6
+    tight = np.array([math.radians(.3)] * 3 + [.003] * 3); rows = rows.copy(); rows[:, :3] = np.unwrap(rows[:, :3], axis=0)
+    if np.abs(rows).max() < 1e-4: return []
+    if (np.ptp(rows, 0) < tight * .6).all(): return [0]
+    keep, todo = {0, len(rows) - 1}, [(0, len(rows) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2: continue
+        t = np.arange(1, b - a)[:, None] / (b - a); off = (np.abs(rows[a] + (rows[b] - rows[a]) * t - rows[a + 1:b]) / tight).max(1); k = int(off.argmax())
+        if off[k] > 1: keep.add(a + 1 + k); todo += [(a, a + 1 + k), (a + 1 + k, b)]
+    return sorted(keep)
+def rig_send(args):  # a model with its bones, for Roblox. Solid pieces hang on one bone, skin bends with up to four
+    ob = _rigged(args.get("model")); home = next(c for c in bpy.data.collections if c.get("roshift") and ob.name in c.all_objects); _now["name"] = home.name; sk = Skel.load(ob); dg = bpy.context.evaluated_depsgraph_get(); k = float(args.get("scale") or 1); solid, soft, notes = {}, {}, []; was = ob.data.pose_position; ob.data.pose_position = "REST"; dg.update()
+    try:
+        for o in pieces([home.name]):
+            x = _mesh(o, dg)
+            if x is None: continue
+            v, f, n, slot, uv = x; w = np.zeros((len(v), len(sk.names)), np.float32); g = {x.index: sk.i[x.name] for x in o.vertex_groups if x.name in sk.i}
+            if len(o.data.vertices) != len(v): raise ValueError(f"{o.name} was changed after it got its bones. Use rig_blender again.")
+            for q in o.data.vertices:
+                for y in q.groups:
+                    if y.group in g: w[q.index, g[y.group]] = y.weight
+            if not len(g) or w.sum(1).min() < .01: raise ValueError(f"{o.name} has points without a bone. Use rig_blender again.")
+            one = np.flatnonzero((w > .001).any(0)); uv = uv if uv is not None else np.zeros((len(f), 3, 2))
+            for i in np.unique(slot):
+                m = o.material_slots[i].material if i < len(o.material_slots) else None; pick = slot == i; (solid.setdefault((int(one[0]), m.name if m else ""), []) if len(one) == 1 else soft.setdefault((-1, m.name if m else ""), [])).append((v, f[pick], n[pick], uv[pick], w))
+    finally: ob.data.pose_position = was
+    out = []
+    for (bone, mat_), many in [*solid.items(), *soft.items()]:
+        info_ = _read(bpy.data.materials.get(mat_) if mat_ else None)
+        if info_.pop("picture", None): notes.append(f"{mat_} uses a picture, which doesn't come along. Use texture_blender, or bake_blender for the whole model.")
+        off, V, F, N, T, W = 0, [], [], [], [], []
+        for v, f, n, t, w in many: V.append(v); F.append(f + off); N.append(n); T.append(t); W.append(w); off += len(v)
+        v, f, n, t, w = np.vstack(V) * k, np.vstack(F), np.vstack(N), np.vstack(T), np.vstack(W); key = np.round(v, 4) if bone >= 0 else np.hstack([np.round(v, 4), np.round(w, 2)]); _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True); v, w, f = np.round(v[first], 4), w[first], same.reshape(-1)[f]; ok = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, n, t = f[ok], n[ok], t[ok]
+        for i in range(0, len(f), MOST):
+            use, back = np.unique(f[i:i + MOST], return_inverse=True); pv = v[use]; mid = (pv.min(0) + pv.max(0)) / 2; dirs, where = np.unique(np.round(n[i:i + MOST].reshape(-1, 3), 3) + 0.0, axis=0, return_inverse=True)
+            out.append({**info_, "bone": sk.names[bone] if bone >= 0 else "", "position": np.round(mid, 4).tolist(), "size": np.round(pv.max(0) - pv.min(0), 4).tolist(), "v": np.round(pv - mid, 4).tolist(), "f": (back.reshape(-1, 3) + 1).tolist(), "n": dirs.tolist(), "fn": (where.reshape(-1, 3) + 1).tolist()})
+            if "texture" in info_: spots, on = np.unique(np.round(t[i:i + MOST].reshape(-1, 2) * (1, -1) + (0, 1), 4) + 0.0, axis=0, return_inverse=True); out[-1].update(uv=spots.tolist(), fuv=(on.reshape(-1, 3) + 1).tolist())
+            if bone < 0:
+                ww = w[use]; top = np.argsort(-ww, axis=1)[:, :4]; val = np.take_along_axis(ww, top, 1); val[val < .005] = 0; val /= val.sum(1, keepdims=True); out[-1]["w"] = [[y for j, x in zip(a, b) if x > 0 for y in (int(j) + 1, round(float(x), 3))] for a, b in zip(top, val)]
+    if not out: raise ValueError("That model has no surface.")
+    if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials, or bake_blender first.")
+    low, high = np.min([np.subtract(x["position"], np.array(x["size"]) / 2) for x in out], 0), np.max([np.add(x["position"], np.array(x["size"]) / 2) for x in out], 0); _, P = sk.solve({}); rest = sk.rest(); R, at = sk.solve(rest)
+    bones = [{"name": b["name"], "parent": b.get("parent") or "", "at": np.round(b["at"] * k, 5).tolist(), "turn": np.round(b["turn"], 6).tolist()} for b in sk.bones]
+    points = [{"name": p["name"], "bone": p.get("bone") or sk.names[0], "position": np.round(np.array(p["at"], float) * k, 4).tolist(), "turn": np.round(np.array(p["turn"], float), 5).tolist() if p.get("turn") is not None else None} for p in sk.points]
+    return {"name": home.name, "kind": sk.kind, "scale": k, "meshes": out, "bones": bones, "points": points, "low": np.round(low, 4).tolist(), "high": np.round(high, 4).tolist(), "triangles": sum(len(x["f"]) for x in out), "notes": notes, "clips": [json.loads(a["roshift_clip"])["name"] for a in bpy.data.actions if a.get("roshift_clip") and json.loads(a["roshift_clip"])["rig"] == ob.name]}
+
+def clips(args):  # the clips of a rig as light tracks for Roblox. Every turn counts from how the model was made
+    names = args.get("clips"); ob = _rigged(args.get("model")); found = [a for a in bpy.data.actions if a.get("roshift_clip") and json.loads(a["roshift_clip"])["rig"] == ob.name and (not names or json.loads(a["roshift_clip"])["name"] in names)]; out = []
+    if names and len(found) < len(names): raise ValueError(f"These clips aren't there: {', '.join(n for n in names if n not in [json.loads(a['roshift_clip'])['name'] for a in found])}.")
+    for a in found:
+        sk, conf, rows = _read_clip(a, ob); fps = conf["fps"]; tracks = {}; rest = sk.rest(); k = float(args.get("scale") or 1)
+        for i, n in enumerate(sk.names):
+            r = rows[:, i]; back = _spin(rest[n][:3]).T; stands = np.allclose(back, np.eye(3), atol=1e-5)
+            if not stands: r = np.array([(*_angles(back @ _spin(x[:3])), *(back @ x[3:])) for x in r])
+            r[:, :3] = np.unwrap(r[:, :3], axis=0); r[:, 3:] *= k; keys = _thin(r, conf["looped"]) or ([0] if np.abs(r[0]).max() > 1e-4 else [])
+            if keys: tracks[n] = [[round(k / fps, 4), *(round(math.degrees(x), 2) for x in r[k, :3]), *(round(float(x), 4) for x in r[k, 3:])] for k in keys]
+        out.append({"name": conf["name"], "seconds": round(conf["frames"] / fps, 4), "looped": conf["looped"], "priority": conf["priority"], "markers": conf["markers"], "tracks": tracks, **({"speed": conf["speed"]} if conf.get("speed") else {})})
+    return {"model": args.get("model") or _home_of().name, "clips": out}
+
+# ---- pictures of it
+def _eye(scene, cam, fov=70, w=560, h=340): cam.location = (0, 0, 0); cam.rotation_euler = Vector((0, -1, 0)).to_track_quat("-Z", "Y").to_euler(); cam.data.sensor_fit, cam.data.sensor_height, cam.data.lens, cam.data.clip_start, cam.data.clip_end = "VERTICAL", 24, 12 / math.tan(math.radians(fov) / 2), .05, 200
+def _frame_on(cam, pts, way, w, h, lens=42): way = Vector(way).normalized(); turn = (-way).to_track_quat("-Z", "Y"); side, up, to = (np.array(x) for x in (turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0)), way)); mid = sum(k * ((pts @ k).min() + (pts @ k).max()) / 2 for k in (side, up, to)); p = pts - mid; t = 18 / lens * .94; far = float((p @ to + np.maximum(np.abs(p @ side) / t, np.abs(p @ up) / (t * h / w))).max()); cam.data.sensor_fit, cam.data.sensor_width, cam.data.lens, cam.data.clip_start, cam.data.clip_end = "HORIZONTAL", 36, lens, max(.01, far * .01), far * 20 + 50; cam.location = Vector(mid) + way * far; cam.rotation_euler = turn.to_euler()
+def _shoot(obs, acts, fps, frames, view, w, h, ground=False):  # the frames of one clip, seen by one camera
+    scene = bpy.data.scenes.new("Roshift Shoot"); cam = bpy.data.objects.new("Roshift Shoot", bpy.data.cameras.new("Roshift Shoot")); scene.collection.objects.link(cam); scene.camera = cam; folder = tempfile.mkdtemp(prefix="roshift-"); out = []; floor = None
+    try:
+        for o in obs: scene.collection.objects.link(o)
+        for ob, act in acts: ob.data.pose_position = "POSE"; ob.animation_data_create(); _curves(act, ob); [setattr(b, "matrix_basis", Matrix()) for b in ob.pose.bones]  # a bone this clip leaves alone must not keep the pose of the one before
+        view(cam); r = scene.render; r.engine = "BLENDER_WORKBENCH"; r.resolution_x, r.resolution_y, r.resolution_percentage, r.film_transparent = w, h, 100, True; r.image_settings.file_format = "PNG"; r.image_settings.compression = 0; r.fps = fps; d = scene.display.shading; d.light, d.show_cavity, d.cavity_type, d.show_shadows = "STUDIO", True, "BOTH", False; d.color_type = "TEXTURE" if any(_maps(s.material) for o in obs if o.type == "MESH" for s in o.material_slots if s.material) else "MATERIAL"; scene.view_settings.view_transform = "Standard"; scene.display.render_aa = "5"
+        if ground: me = _bm("Roshift Shoot", lambda bm: bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=ground)); m = bpy.data.materials.new("Roshift Shoot"); m.diffuse_color = (.05, .055, .065, 1); me.materials.append(m); floor = bpy.data.objects.new("Roshift Shoot", me); scene.collection.objects.link(floor)
+        sky = np.linspace(.13, .24, h, dtype=np.float32)[:, None, None] * np.array((1, 1.05, 1.18), np.float32)
+        frames = list(frames); runs, i = [], 0  # rendered as a film: a single picture would keep the pose of the one before
+        while i < len(frames):
+            j = i + 1; step = frames[j] - frames[i] if j < len(frames) else 1
+            while j < len(frames) and frames[j] - frames[j - 1] == step: j += 1
+            runs.append((frames[i], frames[j - 1], step)); i = j
+        r.filepath = os.path.join(folder, "a_####"); scene.timeline_markers.clear()
+        for a, b, step in runs: scene.frame_start, scene.frame_end, scene.frame_step = a, b, step; bpy.ops.render.render(animation=True, scene=scene.name)
+        for f in frames: p = bpy.data.images.load(os.path.join(folder, f"a_{f:04d}.png")); px = np.empty(w * h * 4, np.float32); p.pixels.foreach_get(px); bpy.data.images.remove(p); px = px.reshape(h, w, 4); px[..., :3] = np.minimum(px[..., :3] * 1.4, 1) * px[..., 3:] + sky * (1 - px[..., 3:]); px[..., 3] = 1; out.append(px)
+    finally:
+        for x in os.listdir(folder): os.remove(os.path.join(folder, x))
+        os.rmdir(folder); c = cam.data; bpy.data.objects.remove(cam, do_unlink=True); bpy.data.cameras.remove(c)
+        if floor: me = floor.data; m = me.materials[0]; bpy.data.objects.remove(floor, do_unlink=True); bpy.data.meshes.remove(me); bpy.data.materials.remove(m)
+        bpy.data.scenes.remove(scene); _still_rigs()
+    return out
+def _still_rigs():  # every model back to how it was made, so nothing is measured or sent while it is bent
+    for o in bpy.data.objects:
+        if o.type == "ARMATURE" and o.get("roshift_skel"): o.data.pose_position = "REST"
+def _wall(pics, across):  # a sheet of moments, the first one top left
+    h, w = pics[0].shape[:2]; pics = pics + [np.zeros_like(pics[0]) + np.array((.07, .07, .08, 1), np.float32)] * (-len(pics) % across); rows = [np.hstack([np.pad(p, ((4, 4), (4, 4), (0, 0))) for p in pics[i:i + across]]) for i in range(0, len(pics), across)]; im = np.vstack(rows[::-1]); im[..., 3] = 1; img = bpy.data.images.new("Roshift Sheet", im.shape[1], im.shape[0]); img.pixels.foreach_set(np.ascontiguousarray(im, np.float32).ravel())
+    try: return _png(img, 4096)
+    finally: bpy.data.images.remove(img)
+
+# ---- hands that close around what they hold
+CURL = (1.0, 1.15, .75)
+class _Hand:
+    def __init__(s, sk, side):
+        s.sk, s.side, s.n = sk, side, "Right" if side > 0 else "Left"; n = s.n; s.limb = _Limb(sk, n + "UpperArm", n + "LowerArm", n + "Hand", (0, -1, 0)); s.wrist = sk.bones[sk.i[n + "Hand"]]["at"]; s.fingers = {f: [sk.bones[sk.i[f"{n}{f}{i + 1}"]] for i in range(3)] for f in (*FINGERS, "Thumb")}; s.size = float(np.linalg.norm(s.fingers["Middle"][0]["at"] - s.wrist)) / .345
+    def place(s, v): return np.array([-s.side * v[1], v[2], -v[0]]) * s.size  # forward, out of the palm, up to the thumb
+    def joints(s, f, R, P, turns):  # the three bones of a finger for a hand that stands at R, P
+        out, r, p, last = [], R, P, s.wrist
+        for b, a in zip(s.fingers[f], turns): p = p + r @ (b["at"] - last); r = r @ _spin(a); last = b["at"]; out.append((p, r, b)); 
+        return out
+    def spots(s, f, R, P, turns): return [[(p + r @ (b["tip"] - b["at"]) * t, b["r"] * (1 if t < .9 else .85)) for t in (.3, .65, .95)] for p, r, b in s.joints(f, R, P, turns)]
+def _deep_in(tree, p, far=.35):  # how far a point is outside the weapon. Below zero it is inside
+    c, n, _, d = tree.find_nearest(Vector(p), far)
+    return far if c is None else -d if (Vector(p) - c).dot(n) < 0 else d
+def _close(hand, tree, R, P, only=None, most=92):  # every finger closes until it touches
+    out = {}; s = hand.side
+    for f in FINGERS:
+        if only and f not in only: continue
+        a, free = [0.0, 0.0, 0.0], [True] * 3; hit = lambda a: [min(_deep_in(tree, p) - r * .94 for p, r in seg) < 0 for seg in hand.spots(f, R, P, [(0, s * math.radians(x), 0) for x in a])]
+        while any(hit(a)) and a[0] > -40: a[0] -= 5
+        for _ in range(40):
+            if not any(free): break
+            b = [x + 4 * c * ok for x, c, ok in zip(a, CURL, free)]; h = hit(b)
+            if any(h): k = h.index(True); free[:k + 1] = [False] * (k + 1)
+            else: a = b
+            free = [ok and x < m for ok, x, m in zip(free, a, (most, 100, 70))]
+        out[f] = [(0, s * math.radians(x), 0) for x in a]
+    best = None
+    for a, b, c in itertools.product(range(-10, 61, 14), range(-35, 71, 15), (0, 25, 50)):  # the thumb looks for the place where it lies on the surface, as far around as it can
+        t = [(0, s * math.radians(a), s * math.radians(b)), (0, s * math.radians(c * .7), s * math.radians(c * .3)), (0, s * math.radians(c), 0)]; seg = hand.spots("Thumb", R, P, t); gap = [_deep_in(tree, p) - r for x in seg for p, r in x]; tip = R.T @ (seg[2][2][0] - P); cost = abs(gap[-1]) * 4 + 12 * max(0, -min(gap)) - .5 * (-s * tip[0]) / hand.size + .0006 * (abs(a) + abs(b - 15))
+        if best is None or cost < best[0]: best = cost, t
+    out["Thumb"] = best[1]; return out
+def _touch(hand, tree, f, R, P, goal):  # one finger that puts its tip on a spot, like on a trigger
+    best = None; s = hand.side
+    for a, b, c in itertools.product(range(-25, 66, 10), range(-28, 29, 8), range(0, 86, 14)):
+        t = [(math.radians(b), s * math.radians(a), 0), (0, s * math.radians(c), 0), (0, s * math.radians(c * .45), 0)]; seg = hand.spots(f, R, P, t); cost = float(np.linalg.norm(seg[2][1][0] - goal)) + 3 * max(0, -min(_deep_in(tree, p) - r * .8 for x in seg[:2] for p, r in x)) + .0008 * abs(b)
+        if best is None or cost < best[0]: best = cost, t
+    return best[1]
+REST = {f: [(0, math.radians(x), 0) for x in (18, 24, 14)] for f in FINGERS} | {"Thumb": [(0, math.radians(8), math.radians(6)), (0, math.radians(10), 0), (0, math.radians(8), 0)]}  # a hand that does nothing
+def _hold_on(hand, tree, style, at, turn, long):  # how a hand stands when it holds the weapon there
+    s = hand.side; M = np.diag([s, 1.0, 1.0]); col = lambda n, u: np.stack((-np.asarray(n, float), np.asarray(u, float), np.cross(-np.asarray(n, float), u)), 1)  # for the right hand; the left one is its mirror
+    d = math.radians
+    if style == "grip": R = _spin((d(-16), d(4), 0))
+    elif style == "under": R = col((0, 1, 0), _unit((math.cos(d(54)), 0, -math.sin(d(54)))))
+    elif style == "side": R = _spin((d(22), d(6), d(-8)))
+    elif style == "hook": R = _spin((d(-12), d(28), d(-6)))
+    elif style == "fist": u = long; f = _unit(np.array([0, 0, -1.0]) - u * -u[2]) if abs(u[2]) < .85 else _unit(np.array([0, 1.0, 0]) - u * u[1]); R = np.stack((np.cross(u, -f), u, -f), 1)
+    else: raise ValueError("style is grip, under, side, hook or fist.")
+    R = turn @ M @ R @ M; palm = R @ np.array([-s, 0, 0]); hit = tree.ray_cast(Vector(at - palm * .9), Vector(palm), 1.6) if style != "hook" else (None,); C = np.array(hit[0]) if hit[0] is not None else at; v = {"grip": (.235, .078, .0), "under": (.25, .078, 0), "side": (.25, .078, .0), "fist": (.26, .078, 0), "hook": (.4, .1, .06)}[style]; P = C - R @ hand.place(v)
+    if style == "hook":  # the front fingers hook around the handle, the thumb against it from behind
+        f = {k: [(0, s * d(x), 0) for x in (48, 58, 30)] for k in FINGERS} | {"Thumb": [(0, s * d(30), s * d(25)), (0, s * d(20), 0), (0, s * d(25), 0)]}; P = at + turn @ np.array([s * .02, 0, -.06]) - hand.spots("Index", R, np.zeros(3), f["Index"])[2][1][0]
+    else: f = _close(hand, tree, R, P)
+    return {"R": R, "P": P, "fingers": f}
+FPS_CLIPS = ("idle", "walk", "sprint", "equip", "unequip", "fire", "reload", "reload_empty", "inspect", "melee", "land")
+def animate_fps(args):  # the tool animate_fps: arms and weapon together, seen through the eyes
+    from mathutils.bvhtree import BVHTree
+    began = time.time(); gun_, arm_ = _rigged(args["weapon"]), _rigged(args.get("arms") or "Arms"); gun, sk = Skel.load(gun_), Skel.load(arm_); gun_name, arms_name = args["weapon"], args.get("arms") or "Arms"; notes = []
+    if gun_ is arm_: raise ValueError("There are no arms yet, only the weapon. Make them in run_blender with rs.start('Arms') and rs.arms(), then rig_blender {model: 'Arms'}.")
+    if sk.kind != "first-person arms": raise ValueError("Those arms have no hands this tool knows. Make them with rs.arms() and rig_blender.")
+    meshes = [o for o in bpy.data.collections[gun_name].all_objects if o.type == "MESH" and "roshift_source" not in o.users_collection[0]]; V, T, off = [], [], 0
+    for o in meshes:
+        o.data.calc_loop_triangles(); V.append(np.array([o.matrix_world @ x.co for x in o.data.vertices]) @ F3.T); T += [tuple(i + off for i in t.vertices) for t in o.data.loop_triangles]; off += len(V[-1])
+    V = np.vstack(V); tree = BVHTree.FromPolygons(V.tolist(), T); pts = {p["name"]: p for p in gun.points}; low, high = V.min(0), V.max(0); root = gun.names[gun.up.index(-1)]
+    has = lambda *n: next((x for x in gun.names for y in n if x.lower() == y.lower()), None); mag, bolt, trig = has("Magazine", "Mag", "Clip"), has("Bolt", "Slide", "ChargingHandle", "Charging Handle", "Charge", "Pump", "Lever"), has("Trigger"); gunlike = bool(mag or bolt or trig or "Muzzle" in pts)
+    spot = lambda n: np.array(pts[n]["at"], float); turned = lambda n: np.array(pts[n]["turn"], float) if n in pts else np.eye(3); right, left = _Hand(sk, 1), _Hand(sk, -1); styles = args.get("hands") or {}; mid = (low + high) / 2; span = high - low; k = int(span.argmax()); long = np.eye(3)[k] * (1 if gunlike or k != 2 else -1)
+    if "RightGrip" not in pts: raise ValueError(f"{gun_name} has no point RightGrip. Add rs.point(\"RightGrip\", at) in the middle of the handle and rig it again, so the hand knows where to hold it.")
+    if not gunlike: long = _unit(mid - spot("RightGrip")); long = np.eye(3)[int(np.abs(long).argmax())] * np.sign(long[int(np.abs(long).argmax())])
+    G = spot("RightGrip"); hold_r = _hold_on(right, tree, styles.get("right") or ("grip" if gunlike else "fist"), G, turned("RightGrip"), long)
+    if trig: b = gun.bones[gun.i[trig]]; tp = V[[i for i, r in enumerate(np.linalg.norm(V - (b["at"] + b["tip"]) / 2, axis=1)) if r < .12]]; c = (b["at"] + b["tip"]) / 2 if np.linalg.norm(b["tip"] - b["at"]) < .25 else b["at"] + (0, -.05, 0); hold_r["fingers"]["Index"] = _touch(right, tree, "Index", hold_r["R"], hold_r["P"], c + np.array([0, -.01, -.045]))
+    two = "LeftGrip" in pts; hold_l = _hold_on(left, tree, styles.get("left") or ("under" if gunlike else "fist"), spot("LeftGrip"), turned("LeftGrip"), long) if two else None
+    if not two and gunlike and styles.get("left") != "none":  # a pistol: the left hand closes around the right one
+        R = _spin((math.radians(-14), math.radians(-22), math.radians(8))); P = hold_r["P"] + R @ np.array([-.2, -.045, -.02]) * left.size; hold_l = {"R": R, "P": P, "fingers": {f: [(0, -math.radians(x), 0) for x in (62, 62, 30)] for f in FINGERS} | {"Thumb": [(0, -math.radians(4), -math.radians(-30)), (0, -math.radians(8), 0), (0, -math.radians(8), 0)]}}
+    hold_m = _hold_on(left, tree, styles.get("magazine") or "side", spot("MagGrip") if "MagGrip" in pts else gun.bones[gun.i[mag]]["tip"], turned("MagGrip"), long) if mag else None
+    bolt_side = 1 if bolt and "BoltGrip" in pts and spot("BoltGrip")[0] > .03 else -1; hold_b = _hold_on(right if bolt_side > 0 else left, tree, "hook", spot("BoltGrip") if "BoltGrip" in pts else gun.bones[gun.i[bolt]]["at"], turned("BoltGrip"), long) if bolt else None
+    # where the weapon stands in front of the eyes
+    sight = spot("Sight") if "Sight" in pts else np.array([0, high[1] + .03, G[2]]); rise = max(.15, sight[1] - G[1]); d = float(np.clip(rise / .62, 1.25, 1.9)) if gunlike else 1.75; h = args.get("hold") or {}; hold = np.array([float(h.get("right", .2 * d)) - sight[0], float(h.get("up", -.16 * (d + max(0, G[2] - sight[2])))) - sight[1] if gunlike else -.85 - G[1], -float(h.get("forward", d)) - G[2]]); lean = np.array([0, 1.6, -2.0]) if gunlike else np.array([-8, 6, -10]); pivot = G
+    base = gun.bones[gun.i[root]]["at"]; axis = lambda n, way: (lambda a: a * (1 if a @ way >= 0 else -1))(_unit(gun.bones[gun.i[n]].get("axis") or way)); mag_way = axis(mag, np.array([0, -1.0, 0])) if mag else None
+    if mag and abs(mag_way[1]) < .5: mag_way = np.array([0, -1.0, 0])
+    bolt_way = axis(bolt, np.array([0, 0, 1.0])) if bolt else None; slide = float(args.get("bolt_travel") or min(.3, span[2] * .08)) if bolt else 0; speed = float(args.get("speed") or 1)
+    wanted = args.get("clips") or [c for c in FPS_CLIPS if (c != "fire" or gunlike) and (c != "melee" or gunlike) and (c not in ("reload", "reload_empty") or mag) and (c != "reload_empty" or bolt)] + ([] if gunlike else ["swing", "swing_back"]); ok = (*FPS_CLIPS, "swing", "swing_back"); bad = [c for c in wanted if c not in ok]
+    if bad: raise ValueError(f"These clips aren't known: {', '.join(bad)}. There are: {', '.join(ok)}. Anything else can be made with animate_rig.")
+    fps = 30; made, done, arm_acts, gun_acts = [], {}, {}, {}; worst = {"reach": 0.0, "clip": 0.0, "wrist": 0.0}; where_ = {}
+    def weapon(pos, rot): R = _spin([math.radians(x) for x in lean + rot]); return R, hold + pos + pivot - R @ pivot  # model -> in front of the eyes
+    R0, t0 = weapon(np.zeros(3), np.zeros(3)); shoulders = {}
+    for hand, hd in ((right, hold_r), (left, hold_l)):
+        W = R0 @ hd["P"] + t0 if hd else np.array([-.6, -1.4, -1.2]); S = np.array([hand.side * .62, -1.15, -.15]); L = (hand.limb.L1 + hand.limb.L2) * .9
+        for _ in range(30):
+            dirn = S - W; far = np.linalg.norm(dirn); now = W + dirn / far * min(far, L)
+            if now[2] > -.05 or now[1] < -.72 * -now[2] - .36: break
+            S = S + (hand.side * .03, -.16, 0)
+        shoulders[hand.side] = now
+    def build(name, secs, loop, pos, rot, parts=None, lefts=None, rights=None, markers=(), spring=None, priority="Action"):
+        # pos, rot: how the weapon moves. lefts, rights: [(from, to, holder)], the hand travels to that holder between those times
+        n = max(2, round(secs / speed * fps)); t = np.linspace(0, secs, n + 1); p, r = pos(t) if callable(pos) else _flow(t, pos), rot(t) if callable(rot) else _flow(t, rot)
+        if spring: q = _spring(np.hstack((p, r / 30)), spring[0], spring[1], fps, loop); p, r = q[:, :3], q[:, 3:] * 30
+        frames_a, frames_g = [], []; parts = parts or {}; tracks = {x: f(t) for x, f in parts.items()}
+        for f in range(n + 1):
+            R, tr = weapon(p[f], r[f]); w = {root: (*_angles(R), *(R @ base + tr - base))}; frame = {root: (R, tr)}  # a point x of a part stands at frame[part] = turn, shift
+            for x, rows in tracks.items():
+                row = rows[f]; pr = _spin([math.radians(a) for a in row[3:6]]); b = gun.bones[gun.i[x]]["at"]; w[x] = (*_angles(pr), *row[:3]); frame[x] = (R @ pr, R @ (b - pr @ b + row[:3]) + tr)
+            for x in gun.names: frame.setdefault(x, (R, tr))
+            frames_g.append(w); pose = {}
+            for hand, hd, moves in ((right, hold_r, rights), (left, hold_l, lefts)):
+                def stands(key):
+                    if key == "away" or hd is None and key == "hold": return _spin((math.radians(25), 0, 0)), np.array([hand.side * .55, -1.95, -1.1]), {f: [tuple(np.array(a) * (1, hand.side, hand.side)) for a in v] for f, v in REST.items()}
+                    g, on = {"hold": (hd, root), "mag": (hold_m, mag), "bolt": (hold_b, bolt)}[key]; Rf, tf = frame[on]; return Rf @ g["R"], Rf @ g["P"] + tf, g["fingers"]
+                key = "hold"; now = None
+                for a, b, to in moves or ():
+                    if t[f] >= b: key = to; continue
+                    if t[f] > a:
+                        s = float(_ease01((t[f] - a) / (b - a))); (Ra, Pa, Fa), (Rb, Pb, Fb) = stands(key), stands(to); arc = math.sin(math.pi * s); go = np.linalg.norm(Pb - Pa); away = lambda M: M @ np.array([hand.side * .34, 0, .1]); now = _slerp(Ra, Rb, s), Pa + (Pb - Pa) * s + (away(Ra) * (1 - s) + away(Rb) * s) * min(1, math.sin(math.pi * s) * 1.3) * min(1, go * 1.4), {x: [tuple(np.array(u) * (1 - s) + np.array(v) * s - np.array([0, hand.side * math.radians(16), 0]) * arc * (x != "Thumb")) for u, v in zip(Fa[x], Fb[x])] for x in Fa}
+                    break
+                Rh, Ph, F_ = now or stands(key); S = shoulders[hand.side]; L = (hand.limb.L1 + hand.limb.L2) * .97; far = np.linalg.norm(Ph - S); S = Ph + (S - Ph) / far * L if far > L else S; u = _unit(Ph - S); hinge = np.cross(u, np.array([hand.side * .5, -1, .15])); (r1, A), (r2, E), (_, W), miss = hand.limb.go(S, Ph, Rh, hinge); a, b_, c_ = hand.limb.names; pose.update(_locals(sk, {"Root": (np.eye(3), np.zeros(3)), a: (r1, A), b_: (r2, E), c_: (Rh, W)}))
+                pose.pop("Root", None); bend = math.degrees(math.acos(float(np.clip(_unit(W - E) @ (Rh @ np.array([0, 0, -1.0])), -1, 1))))
+                seen = Ph[1] > .78 * Ph[2] - .25  # below the screen nobody sees it
+                for kk, v in (("reach", miss), ("wrist", bend * seen)):
+                    if v > worst[kk]: worst[kk] = v; where_[kk] = f"{hand.n.lower()} hand in {name} at {t[f] / speed:.2f} s"
+                for x, turns in F_.items():
+                    for i, a_ in enumerate(turns): pose[f"{hand.n}{x}{i + 1}"] = (*a_, 0, 0, 0)
+                if now and f % 2 == 0 and .12 < s < .88:  # does the hand go through the weapon on its way?
+                    Rf, tf = frame[root]
+                    for x in ("Index", "Middle", "Little"):
+                        for p_, r_ in hand.spots(x, Rh, Ph, F_[x])[1]:
+                            dd = -_deep_in(tree, Rf.T @ (p_ - tf)) 
+                            if dd > worst["clip"] and dd < .3: worst["clip"] = dd; where_["clip"] = f"{hand.n.lower()} hand in {name} at {t[f] / speed:.2f} s"
+            frames_a.append(pose)
+        conf = {"fps": fps, "looped": loop, "priority": priority, "markers": [{"name": m, "time": round(x / speed, 3)} for m, x in markers], "speed_": speed}; arm_acts[name] = _keep_clip(f"{gun_name} {name}", sk, arm_, frames_a, conf); gun_acts[name] = _keep_clip(f"{gun_name} {name}", gun, gun_, frames_g, conf); done[name] = (n, frames_a, frames_g); made.append({"name": f"{gun_name} {name}", "seconds": round(n / fps, 2), "looped": loop, **({"markers": [f"{m['name']} {m['time']}" for m in conf["markers"]]} if markers else {})})
+    sin, cos, pi = np.sin, np.cos, np.pi; rows = lambda *c: np.stack([np.broadcast_to(x, c[0].shape) if np.ndim(x) == 0 else x for x in c], 1); z3 = [(0, 0, 0, 0)]; still = lambda t: np.zeros((len(t), 3))
+    for c in wanted:
+        if c == "idle": build(c, 4, True, lambda t: rows(.004 * sin(pi * t / 2 + .5), .013 * sin(pi * t / 2), .007 * sin(pi * t / 2 + .8)), lambda t: rows(.35 * sin(pi * t / 2 + .4) + .1 * sin(pi * t * 1.5), .25 * sin(pi * t / 2 + 1.7), .5 * sin(pi * t / 2 + 1)), priority="Idle")
+        elif c == "walk": build(c, .96, True, lambda t: rows(.034 * sin(2 * pi * t / .96), -.012 + .021 * cos(4 * pi * t / .96 + .3), .012 * cos(4 * pi * t / .96)), lambda t: rows(.7 * cos(4 * pi * t / .96 + .9), .9 * sin(2 * pi * t / .96 + .5), 1.5 * sin(2 * pi * t / .96 + .25)), priority="Movement")
+        elif c == "sprint": build(c, .62, True, lambda t: rows(-.1 + .075 * sin(2 * pi * t / .62), -.2 + .045 * cos(4 * pi * t / .62 + .3), .2 + .03 * cos(4 * pi * t / .62)), lambda t: rows((-14 if gunlike else 6) + 2 * cos(4 * pi * t / .62 + .9), (34 if gunlike else 10) + 3.2 * sin(2 * pi * t / .62 + .5), (14 if gunlike else -8) + 4 * sin(2 * pi * t / .62 + .3)), priority="Movement")
+        elif c == "equip": build(c, .8, False, [(0, .12, -1.5, .35), (.12, .1, -1.15, .3), (.42, 0, 0, 0), (.8, 0, 0, 0)], [(0, 42, 14, -34), (.12, 36, 12, -30), (.45, 0, 0, 0), (.8, 0, 0, 0)], spring=(17, .62), markers=(("Ready", .55),))
+        elif c == "unequip": build(c, .36, False, [(0, 0, 0, 0), (.1, 0, .02, 0), (.36, .12, -1.5, .3)], [(0, 0, 0, 0), (.1, 2, 0, 2), (.36, 40, 12, -30)], markers=(("Away", .34),))
+        elif c == "fire":
+            kick = float(args.get("kick") or 1); parts = {}
+            if bolt: parts[bolt] = lambda t: np.hstack((_flow(t, [(0, 0), (.035, 1), (.1, 0), (.24, 0)]) * slide * bolt_way, np.zeros((len(t), 3))))
+            if trig: parts[trig] = lambda t: np.hstack((np.zeros((len(t), 3)), _flow(t, [(0, -14, 0, 0), (.06, -16, 0, 0), (.15, 0, 0, 0), (.24, 0, 0, 0)])))
+            build(c, .24, False, [(0, 0, 0, 0), (.035, 0, .012 * kick, .085 * kick), (.12, 0, .003, .022 * kick), (.24, 0, 0, 0)], [(0, 0, 0, 0), (.045, 2.1 * kick, .25, .9 * kick), (.13, .4 * kick, 0, -.3), (.24, 0, 0, 0)], parts, markers=(("Fire", 0),))
+        elif c in ("reload", "reload_empty"):
+            e = c == "reload_empty"; out = lambda x: x * mag_way; T = 3.0 if e else 2.35; drop = np.array([-.3, -1.25, .3])
+            def magazine(t, out=out): way = _flow(t, [(0, 0, 0, 0), (.5, 0, 0, 0), (.56, *out(.05)), (.72, *out(.55)), (.98, *(out(.9) + drop)), (1.08, *(out(.9) + drop)), (1.34, *(out(.5) + (.0, -.04, .05))), (1.47, *out(.14)), (1.54, *out(.13)), (1.6, 0, 0, 0), (T, 0, 0, 0)]); return np.hstack((way, _flow(t, [(0, 0, 0, 0), (.56, 0, 0, 0), (.75, 12, 0, 10), (1.0, 30, 0, 25), (1.1, 30, 0, 25), (1.36, 10, 0, 6), (1.5, 0, 0, 0), (T, 0, 0, 0)])))
+            parts = {mag: magazine}; lefts = [(.12, .44, "mag"), (1.72, 2.08, "hold")]; rights = None; marks = [("MagOut", .56), ("MagIn", 1.6)]
+            pos = [(0, 0, 0, 0), (.3, -.1, .24, -.04), (.56, -.1, .27, -.05), (.66, -.1, .22, -.05), (1.3, -.09, .27, -.05), (1.56, -.09, .25, -.05), (1.63, -.09, .34, -.05), (1.8, -.06, .22, -.03), (2.2, 0, 0, 0), (T, 0, 0, 0)]; rot = [(0, 0, 0, 0), (.3, 13, 5, -25), (.56, 14, 6, -28), (.66, 10, 5, -24), (1.3, 15, 7, -30), (1.56, 14, 6, -28), (1.63, 17, 6, -26), (1.85, 6, 3, -9), (2.2, 0, 0, 0), (T, 0, 0, 0)]
+            if e:
+                parts[bolt] = lambda t: np.hstack((_flow(t, [(0, 1), (2.06, 1), (2.14, 1.12), (2.2, 1.15), (2.26, 0), (T, 0)]) * slide * bolt_way, np.zeros((len(t), 3)))); marks += [("BoltBack", 2.14), ("BoltRelease", 2.25)]; moves = [(1.76, 2.04, "bolt"), (2.24, 2.58, "hold")]
+                if bolt_side > 0: rights = moves; lefts = [(.12, .44, "mag")] + [(2.36, 2.72, "hold")]; pos[7:] = [(1.9, -.09, .17, 0), (2.16, -.09, .16, .05), (2.26, -.09, .17, -.04), (2.7, 0, 0, 0), (T, 0, 0, 0)]; rot[7:] = [(1.9, 9, 5, 4), (2.16, 8, 4, 9), (2.27, 11, 3, 5), (2.72, 0, 0, 0), (T, 0, 0, 0)]
+                else: lefts = [(.12, .44, "mag"), *moves]; pos[7:] = [(1.9, -.08, .2, 0), (2.16, -.08, .19, .05), (2.26, -.08, .21, -.04), (2.7, 0, 0, 0), (T, 0, 0, 0)]; rot[7:] = [(1.9, 8, 5, -16), (2.16, 7, 5, -18), (2.27, 11, 3, -13), (2.72, 0, 0, 0), (T, 0, 0, 0)]
+            build(c, T, False, pos, rot, parts, lefts, rights, marks, (19, .72))
+        elif c == "inspect": build(c, 3.8, False, [(0, 0, 0, 0), (.5, -.12, .14, .12), (1.3, -.14, .17, .1), (1.9, -.05, .12, .1), (2.4, .0, .16, .14), (3.1, .01, .15, .12), (3.55, 0, 0, 0), (3.8, 0, 0, 0)], [(0, 0, 0, 0), (.5, 10, 38, -26), (1.3, 13, 44, -31), (1.9, 7, 4, 10), (2.4, 9, -24, 38), (3.1, 12, -27, 42), (3.55, 0, 0, 0), (3.8, 0, 0, 0)], spring=(11, .78))
+        elif c == "melee": build(c, .62, False, [(0, 0, 0, 0), (.13, .1, .05, .24), (.24, -.26, .08, -.55), (.32, -.25, .05, -.5), (.62, 0, 0, 0)], [(0, 0, 0, 0), (.13, 6, -14, 10), (.24, 4, 46, -24), (.32, 2, 44, -20), (.62, 0, 0, 0)], spring=(30, .8), markers=(("Hit", .23),))
+        elif c == "land": build(c, .46, False, [(0, 0, 0, 0), (.1, 0, -.13, .03), (.26, 0, .015, 0), (.46, 0, 0, 0)], [(0, 0, 0, 0), (.1, -4, 0, 3), (.26, .8, 0, -.5), (.46, 0, 0, 0)])
+        elif c in ("swing", "swing_back"): m = 1 if c == "swing" else -1; build(c, .56, False, [(0, 0, 0, 0), (.14, .22 * m, .3, .2), (.26, -.35 * m, -.05, -.5), (.34, -.55 * m, -.25, -.3), (.56, 0, 0, 0)], [(0, 0, 0, 0), (.14, 22, -34 * m, -30 * m), (.26, -62, 30 * m, 42 * m), (.34, -72, 52 * m, 55 * m), (.56, 0, 0, 0)], spring=(34, .85), markers=(("Hit", .25),))
+    for kk, lim, say in (("reach", .02, "The {w} is out of reach by {v:.2f} studs. Move that point closer, or give hold with a smaller forward."), ("clip", .055, "The {w} goes {v:.2f} studs into the weapon. Look at the picture; move that point a little outward if it shows."), ("wrist", 88, "The {w} bends its wrist {v:.0f} degrees. Turn that point with rot, or give another style in hands.")):
+        if worst[kk] > lim: notes.append(say.format(w=where_[kk], v=worst[kk]))
+    for s_, S in shoulders.items():
+        if S[2] < -.05 and S[1] > -.7 * -S[2] - .2: notes.append(f"The end of the {'right' if s_ > 0 else 'left'} arm can be seen at the edge of the screen.")
+    # the picture: a tour through the clips
+    obs = [o for c in (gun_name, arms_name) for o in bpy.data.collections[c].all_objects if o.type in ("MESH", "ARMATURE")]; tour = [c for c in ("equip", "idle", "fire", "reload_empty" if "reload_empty" in done else "reload", "walk", "sprint", "inspect", "swing", "melee") if c in done]; film, sheet, at, W, H = [], [], 0.0, 560, 340; still_ = args.get("film", True) is False
+    for c in tour:
+        n = done[c][0]; loops = 2 if c in ("walk", "sprint") else 1; every = 2 if c != "fire" else 1; fr = list(range(0, (15 if c == "idle" else n) + 1, every))[::1 if c != "inspect" else 2] if not still_ else []; some = {"equip": (.1, .3), "idle": (0,), "fire": (.15,), "reload_empty": (.17, .21, .37, .47, .54, .71, .76), "reload": (.22, .28, .47, .6, .69, .85), "walk": (.25,), "sprint": (.25,), "inspect": (.3, .75), "swing": (.25, .5), "melee": (.38,)}[c]; some = [round(x * n) for x in some]; need = sorted({*fr, *some}); px = dict(zip(need, _shoot(obs, ((arm_, arm_acts[c]), (gun_, gun_acts[c])), fps, need, lambda cam: _eye(None, cam), W, H))); sheet += [px[f] for f in some]
+        for _ in range(loops if not still_ else 0):
+            for f in fr: film.append((at + f / fps, px[f]))
+            at += (fr[-1] + every) / fps
+    c = tour[min(1, len(tour) - 1)]; P = np.array([F3 @ x for hand, hd in ((right, hold_r), (left, hold_l)) if hd for x in [R0 @ hd["P"] + t0]]); P = np.vstack([P + x for x in itertools.product((-.55, .55), repeat=3)]); sheet += [_shoot(obs, ((arm_, arm_acts[c]), (gun_, gun_acts[c])), fps, [0], lambda cam, w=w: _frame_on(cam, P, w, W, H), W, H)[0] for w in ((-1, -.25, .1), (1, -.3, .05), (.25, -1, .1))]
+    out = {"weapon": gun_name, "arms": arms_name, "clips": made, "grips": {"right": styles.get("right") or ("grip" if gunlike else "fist"), "left": "support" if hold_l and not two else (styles.get("left") or ("under" if gunlike else "fist")) if two else "free"}, "hold": {"right": round(float(hold[0] + sight[0]), 2), "up": round(float(hold[1] + sight[1]), 2), "forward": round(float(-(hold[2] + G[2])), 2)}, "checks": {"out_of_reach": round(worst["reach"], 3), "deepest_in_weapon": round(worst["clip"], 3), "most_wrist_bend": round(worst["wrist"])}, **({"notes": notes} if notes else {}), "sheet": _wall([p[::2, ::2] for p in sheet] if len(sheet) > 24 else sheet, 4), "seconds": round(at, 2)}
+    if film: out["film"] = [{"at": round(a, 4), "png": p} for (a, _), p in zip(film, _small([p for _, p in film]))]
+    out["took"] = round(time.time() - began, 1); return out
+
+# ---- any rig: creatures that walk by themselves, character moves on your own model, and poses by hand
+MOVES = ("idle", "walk", "trot", "run", "attack", "swim", "slither", "fly")
+def _legs(sk):  # the legs of a creature, the front ones first
+    out = []
+    for n in sk.names:
+        m = re.match(r"(.*?)(Left|Right)Upper$", n)
+        if m and m[1] + m[2] + "Lower" in sk.i: lo = m[1] + m[2] + "Lower"; ft = m[1] + m[2] + "Foot"; out.append({"side": 1 if m[2] == "Right" else -1, "bones": (n, lo, ft), "limb": _Limb(sk, n, lo, ft) if ft in sk.i else None, "at": sk.bones[sk.i[n]]["at"]})
+    out = [x for x in out if x["limb"]]; rows = {s: sorted((x for x in out if x["side"] == s), key=lambda x: x["at"][2]) for s in (1, -1)}
+    for s in rows:
+        for i, x in enumerate(rows[s]): x["row"] = i
+    return out, max(len(rows[1]), len(rows[-1]))
+def _stand(sk, pose, legs, feet):  # puts every foot where it has to be. feet: one (place, turn) for every leg
+    R, P = sk.solve(pose); far = 0.0
+    for x, (T, r) in zip(legs, feet):
+        a, b, c = x["bones"]; i = sk.i[a]; u = sk.up[i]; up = R[u] @ sk.bones[u]["turn"].T if u >= 0 else np.eye(3); L = x["limb"]; (r1, A), (r2, E), (r3, W), miss = L.go(P[i], T, r, up @ L.h, 0); far = max(far, miss); world = {a: (r1, A), b: (r2, E), c: (r3, W)}
+        if u >= 0: world[sk.names[u]] = (up, P[u])
+        pose.update({k: v for k, v in _locals(sk, {**world, **({sk.names[sk.up[u]]: (R[sk.up[u]] @ sk.bones[sk.up[u]]["turn"].T, P[sk.up[u]])} if u >= 0 and sk.up[u] >= 0 else {})}).items() if k in (a, b, c)})
+    return far
+def _gait(sk, move, speed, n_, strength, soles={}, calm=1.0):  # frames of a move that a creature makes by itself
+    legs, rows = _legs(sk); names = sk.names; has = lambda w: [n for n in names if re.match(w + r"_?\d*$", n)]; base = sk.rest(); tails, wings, body = has("Tail"), [n for n in names if "Wing" in n], [n for n in names if re.match(r"Body\d+$", n)]; ears = [n for n in names if "Ear" in n or "Horn" in n or "Antenna" in n]; P0 = sk.solve(base)[1]; size = float(np.ptp(np.array([b["at"] for b in sk.bones] + [b["tip"] for b in sk.bones]), axis=0).max()); rad = math.radians; k = strength
+    if move in ("walk", "trot", "run") and not legs: raise ValueError("This rig has no legs that can walk. For a fish or a snake use swim or slither, and for a character use from with an animation of animate_blender.")
+    if move in ("swim", "slither") and not body: raise ValueError("Only a body like a fish or a snake can do that.")
+    if move == "fly" and not wings: raise ValueError("This rig has no wings.")
+    L = float(np.mean([x["limb"].L1 + x["limb"].L2 for x in legs])) if legs else size * .3; h = float(np.mean([x["limb"].A[1] - x["limb"].C[1] for x in legs])) if legs else size * .3; root, neck, head, chest = names[sk.up.index(-1)], next(iter(has("Neck")), None), next(iter(has("Head")), None), next(iter(has("Chest")), None); pace = math.sqrt(max(h, .2) / 1.2); info = {}
+    T = {"idle": 4.0, "walk": (.95 if rows <= 2 else .8) * pace, "trot": .62 * pace, "run": .52 * pace if rows <= 2 else .5 * pace, "attack": .9 * max(.7, min(1.3, pace)), "swim": 1.1 * math.sqrt(max(size, .5) / 4), "slither": 1.5 * math.sqrt(max(size, .5) / 6), "fly": .62 * math.sqrt(max(size, .5) / 4)}[move] / speed; fps = 30; n = n_ or max(8, round(T * fps)); T = n / fps; loop = move != "attack"; duty = {"walk": .64, "trot": .46, "run": .34}.get(move, 1) if rows <= 2 else {"walk": .6, "trot": .55, "run": .5}.get(move, 1); go = {"walk": .78, "trot": .95, "run": 1.15}.get(move, 0) * h * k * (1 if rows <= 2 else .9); low = 0.0
+    if go:  # how far the body has to sink, so the legs reach their steps
+        for x in legs:
+            l = x["limb"]; flat = math.hypot(abs(l.C[0] - l.A[0]), abs(l.C[2] - l.A[2]) + go / 2); need = math.sqrt(max(0, ((l.L1 + l.L2) * .985) ** 2 - flat ** 2)); low = max(low, (l.A[1] - l.C[1]) - need)
+        if low > h * .22: go *= .75; low = h * .18
+        info["ground_speed"] = round(go / (duty * T), 2)
+    def phase(x):
+        if rows == 1: return 0.0 if x["side"] > 0 else .5
+        if rows == 2: back = x["row"] == 1; return {"walk": {(1, True): 0, (1, False): .25, (-1, True): .5, (-1, False): .75}, "trot": {(1, True): 0, (-1, False): 0, (-1, True): .5, (1, False): .5}, "run": {(1, True): 0, (-1, True): .12, (1, False): .5, (-1, False): .62}}[move][(x["side"], back)]
+        return ((x["row"] % 2) * .5 + (x["side"] > 0) * .5 + x["row"] * .04) % 1
+    frames, worst, slide = [], 0.0, 0.0
+    for f in range(n + 1):
+        t = f / n; w = math.tau * t; s, c = math.sin, math.cos; pose = {m: np.array(v, float) for m, v in base.items()}
+        def add(name, *a):
+            if name: pose[name] = pose[name] + np.array([*(rad(x) * k for x in a[:3]), *(list(a[3:]) + [0, 0, 0])[:3]])
+        feet = [(x["limb"].C.copy(), np.eye(3)) for x in legs]
+        if move == "idle":
+            b = s(w * 1); add(root, .4 * b, .5 * s(w + 1), 0, 0, h * .012 * b - h * .02, 0); add(chest, -.9 * b, 0, 0); add(neck, 1.6 * s(w + .6), 5 * s(w + .4), 0); add(head, 1.5 * s(w * 2 + 1), 4 * s(w - .4), 2.2 * s(w + 2)); [add(x, 1.5 * s(w - i * .6), 7 * s(w - i * .7), 0) for i, x in enumerate(tails)]; [add(x, 0, 0, (4 if "Right" in x else -4) * s(w * 2)) for x in ears]; [add(x, 0, 0, (1 if "Right" in x else -1) * 2.5 * s(w - .5 * i)) for i, x in enumerate(wings)]
+            for i, x in enumerate(body): add(x, 0, 5 * s(w - i * .6), 0)
+        elif go:
+            two = 1 if move == "run" and rows == 2 else 2; up = {"walk": .022, "trot": .045, "run": .1 if rows == 2 else .07}[move] * h; lift = up * c(two * w + {"walk": .9, "trot": .6, "run": 2.6 if rows == 2 else .5}[move]) * (1 if rows <= 2 else .35); roll = {"walk": 1.6, "trot": 1, "run": .8}[move]; pitch = 3.6 * s(w + .9) if two == 1 else .7 * s(2 * w)
+            add(root, pitch - (5 if rows == 1 and move == "run" else 0), 3 * s(w) if rows == 1 else 1.3 * s(w), roll * s(w), 0, lift - low, 0); add(chest, -pitch * 1.7 if two == 1 else .5 * s(2 * w), -2.6 * s(w), -roll * .6 * s(w)); add(neck, -pitch * .6 + (2.4 if move == "walk" else 1.6) * s(two * w + 2), .8 * s(w), 0); add(head, pitch * .4 + 1.6 * s(two * w + .8), .8 * s(w), 0); [add(x, (2 + 1.2 * i) * s(two * w - .9 - i * .55), (4 + 2 * i) * s(w - i * .6), 0) for i, x in enumerate(tails)]; [add(x, 5 * s(two * w - 1.4), 0, 0) for x in ears]; [add(x, 0, 0, (1 if "Right" in x else -1) * 3 * s(two * w - .4 * i)) for i, x in enumerate(wings)]
+            arms = [x for x in names if re.match(r"(Left|Right)Arm_?\d*$", x)]; [add(x, (1 if "Right" in x else -1) * (16 if x.endswith("1") or x.endswith("m") else 8) * s(w + math.pi), 0, 0) for x in arms]
+            for i, x in enumerate(legs):
+                C = x["limb"].C; p = (t + phase(x)) % 1
+                if p < duty: q = p / duty; z, y, tilt = go * (q - .5), 0.0, 0.0; tilt = max(0, (q - .78) / .22) * -24 if rows <= 2 else 0
+                else: q = (p - duty) / (1 - duty); e = q * q * (3 - 2 * q); over = 1 if rows > 2 else 1.06; z = go * (.5 - e) * (over if q < .8 else 1); y = h * ({"walk": .16, "trot": .22, "run": .3}[move] if rows <= 2 else .2) * s(math.pi * min(1, q * 1.02)) ** 1.1; tilt = (-24 * (1 - q) ** 2 - 20 * s(math.pi * q) + 10 * max(0, q - .7) / .3 * (1 - q) * 3) if rows <= 2 else 0
+                feet[i] = (C + (0, max(y, 0) + (abs(s(rad(tilt))) * .18 * h * .5 if tilt else 0), z), _spin((rad(tilt), 0, 0)))
+        elif move == "attack":
+            q = lambda *ks: float(_flow([t], ks)[0, 0]); add(root, q((0, 0), (.3, -4), (.48, 7), (.62, 5), (1, 0)) * calm, 0, 0, 0, q((0, 0), (.3, -.16), (.48, -.05), (.7, -.06), (1, 0)) * h, q((0, 0), (.3, .08), (.48, -.24), (.62, -.22), (1, 0)) * h * calm); add(neck, q((0, 0), (.3, 26), (.47, -24), (.62, -16), (1, 0)), 0, 0); add(head, q((0, 0), (.3, 16), (.47, -14), (.62, 6), (1, 0)), 0, q((0, 0), (.47, 0), (.58, 9), (.7, -7), (1, 0))); [add(x, q((0, 0), (.3, -8), (.5, 12), (1, 0)), q((0, 0), (.3, 6), (.55, -9), (1, 0)), 0) for x in tails]; add(chest, q((0, 0), (.3, -5), (.48, 6), (1, 0)) * calm, 0, 0)
+            for i, x in enumerate(legs):
+                if x["row"] == 0 and rows > 1: up_ = q((0, 0), (.22, 0), (.38, .5), (.5, 0), (1, 0)) * h * (1 if x["side"] > 0 or rows > 2 else .35); ahead = q((0, 0), (.22, 0), (.48, -.24), (.72, -.24), (1, 0)) * h; feet[i] = (x["limb"].C + (0, up_ + (.1 * h * s(math.pi * (t - .72) / .28) if t > .72 else 0), ahead), np.eye(3))
+        elif move in ("swim", "slither"):
+            chain = sorted((m for m in body if int(m[4:]) > 0), key=lambda m: int(m[4:])); mid = int(root[4:]) if root[4:].isdigit() else 0; m = len(chain) + 1; ahead = math.tau * (.75 if move == "swim" else 1.25) / m
+            for i, x in enumerate(chain): far = (i + 1) / m; add(x, 0, (7 + 20 * far if move == "swim" else 26) * s(w - i * ahead) * (.35 if x == root else 1) * (1 if int(x[4:]) >= mid else -1), 0)
+            add(head, 0, (-6 if move == "swim" else -18) * s(w - (-1) * ahead) * 1, 0); [add(x, 0, 0, (1 if "Right" in x else -1) * 16 * s(w - .6)) for x in names if "Fin" in x]
+        elif move == "fly":
+            for x in wings: m = int((re.search(r"_(\d+)$", x) or [0, 1])[1]); d = 1 if "Right" in x else -1; add(x, 0 if m > 1 else 5 * c(w), 0, d * ((34 if m == 1 else 17) * s(w - (m - 1) * .75) + (8 if m == 1 else -4)))
+            add(root, 2 * s(w + 1), 0, 0, 0, -h * .14 * s(w - .5), 0); add(neck, -2.5 * s(w + .4), 0, 0); [add(x, 5 * s(w - 1 - i * .5), 0, 0) for i, x in enumerate(tails)]
+            for i, x in enumerate(legs): back = 1 if x["row"] else -1; feet[i] = (x["limb"].C + (0, h * (.3 + .02 * s(w)), h * .18 * back), _spin((rad(-25), 0, 0)))
+        if legs:
+            if move == "fly": feet = [(T_ + (0, -h * .14 * s(w - .5), 0), r) for T_, r in feet]
+            for i, x in enumerate(legs):  # a foot that rolls stays on the floor, also with its toes
+                q = soles.get(x['bones'][2])
+                if q is not None and move != "fly": feet[i] = (feet[i][0] + (0, max(0, q[:, 1].min() - (q @ feet[i][1].T)[:, 1].min() - (feet[i][0][1] - x['limb'].C[1])), 0), feet[i][1])
+            worst = max(worst, _stand(sk, pose, legs, feet))
+        frames.append({m: tuple(v) for m, v in pose.items()})
+    if move == "attack" and worst > h * .02 and calm > .3: return _gait(sk, move, speed, n_, strength, soles, calm * .7)  # the legs can't follow that far
+    marks = [{"name": "Hit", "time": round(.48 * T, 3)}] if move == "attack" else [{"name": "Step", "time": round(((1 - phase(x)) % 1) * T, 3)} for x in legs] if go and rows <= 2 else []
+    return frames, loop, sorted(marks, key=lambda m: m["time"]), worst, info
+def _soles(sk, home, legs):  # the points of every foot, seen from its ankle
+    out = {x["bones"][2]: [] for x in legs}
+    for o in home.all_objects:
+        if o.type != "MESH": continue
+        g = {x.index: x.name for x in o.vertex_groups if x.name in out}
+        for v in o.data.vertices if g else ():
+            for y in v.groups:
+                if y.group in g and y.weight > .5: out[g[y.group]].append(F3.T @ np.array(v.co) - sk.bones[sk.i[g[y.group]]]["at"])
+    return {k: np.array(v) for k, v in out.items() if v}
+def _bent(ob, sk, frames, home):  # does the skin stay whole in this move, and does anything sink into the floor?
+    worst, low, torn = 1.0, 0.0, 0; floor = min((min(x.co[2] for x in o.data.vertices) for o in home.all_objects if o.type == "MESH" and len(o.data.vertices)), default=0); some = [frames[i] for i in np.unique(np.linspace(0, len(frames) - 1, 9).astype(int))]
+    for o in home.all_objects:
+        if o.type != "MESH" or not len(o.data.edges): continue
+        v = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ F3.T; w = np.zeros((len(v), len(sk.names))); g = {x.index: sk.i[x.name] for x in o.vertex_groups if x.name in sk.i}; e = np.empty(len(o.data.edges) * 2, np.int64); o.data.edges.foreach_get("vertices", e); e = e.reshape(-1, 2); long = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1); real = long > np.percentile(long, 20) * .5
+        for x in o.data.vertices:
+            for y in x.groups:
+                if y.group in g: w[x.index, g[y.group]] = y.weight
+        for p in some: q = sk.bend(v, w, *sk.solve(p)); k = np.linalg.norm(q[e[:, 0]] - q[e[:, 1]], axis=1)[real] / long[real]; worst = max(worst, float(np.percentile(k, 99.8))); torn = max(torn, float((k > 2.3).mean())); low = min(low, float(q[:, 1].min() - floor))
+    return worst, torn, low
+def animate_rig(args):  # the tool animate_rig
+    began = time.time(); ob = _rigged(args.get("model")); sk = Skel.load(ob); home = next(c for c in ob.users_collection); model = args.get("model") or home.name; name = str(args.get("name") or args.get("move") or args.get("from") or "")[:60]; fps, notes, info, marks, worst = 30, [], {}, [dict(m) for m in args.get("markers") or []], 0.0
+    if not name: raise ValueError("Give the clip a name.")
+    move, source, keys = args.get("move"), args.get("from"), args.get("keys"); legs, rows = _legs(sk); human = "LeftUpperArm" in sk.i and "UpperTorso" in sk.i or "Left Arm" in sk.i and "Torso" in sk.i; loop = args.get("looped")
+    if sum(map(bool, (move, source, keys))) != 1: raise ValueError("Give one of these: move for a creature, from for a character animation, or keys for your own poses.")
+    if move:
+        if move not in MOVES: raise ValueError(f"move is one of {', '.join(MOVES)}.")
+        if human: raise ValueError("This is a character. Make the move with animate_blender, then call animate_rig with from and the name of that animation. It fits on this rig.")
+        frames, loop, steps, worst, info = _gait(sk, move, float(args.get("speed") or 1), None, float(args.get("strength") or 1), _soles(sk, home, legs)); marks += steps
+    elif source:
+        act = _find(source); conf = json.loads(act["roshift_keys"]); kind_ = conf.get("rig", "R15")
+        if not human or (kind_ == "R6") != ("Torso" in sk.i): raise ValueError(f"{source} is made for {kind_}, and {model} is {sk.kind}. Make it with the rig that fits.")
+        read = _reader(act, _rig(kind_)[0]); f0 = act["roshift_fps"]; n = max(2, round(act["roshift_frames"] / f0 * fps)); loop = conf["looped"]; hip = {"R15": ("LowerTorso", "LeftFoot"), "R6": ("Torso", "Left Leg")}[kind_]; mine = sk.bones[sk.i[hip[0]]]["at"][1] - min(b["tip"][1] for b in sk.bones); scale = mine / (2.35 if kind_ == "R15" else 3.0); frames = []
+        for f in range(n + 1): frames.append({p: (*v[:3], *(x * scale for x in v[3:])) for p, v in read(f / n * act["roshift_frames"]).items() if p in sk.i})
+        marks += conf["markers"]
+    else:
+        keys = sorted(({**k, "time": float(k["time"])} for k in keys), key=lambda k: k["time"]); unknown = {b for k in keys for b in {**(k.get("bones") or {}), **(k.get("reach") or {})} if b not in sk.i}
+        if unknown: raise ValueError(f"There are no bones called {', '.join(sorted(unknown))}. There are: {', '.join(sk.names)}.")
+        if keys[0]["time"] > 0: keys.insert(0, {"time": 0.0})
+        if len(keys) < 2: raise ValueError("Give at least two keys.")
+        loop = bool(loop); n = max(2, round(keys[-1]["time"] * fps)); end = keys[-1]["time"]; t = np.linspace(0, end, n + 1); base = {m: np.zeros(6) for m in sk.names} if human else {m: np.array(v, float) for m, v in sk.rest().items()}; tracks = {}
+        for b in {b for k in keys for b in (k.get("bones") or {})}:
+            ks = [(k["time"], *(list(map(float, k["bones"][b])) + [0] * 6)[:6]) for k in keys if b in (k.get("bones") or {})]
+            if ks[0][0] > 0: ks.insert(0, (0.0, *([0] * 6)))
+            if loop: ks = [x for x in ks if x[0] < end - 1e-6] + [(end, *ks[0][1:])]; d = ks[-2] if len(ks) > 2 else ks[0]; u = ks[1]; v = _flow(t, [(d[0] - end, *d[1:]), *ks, (end + u[0], *u[1:])] if len(ks) > 2 else ks)
+            else: v = _flow(t, ks)
+            tracks[b] = v
+            hold = [k["time"] for k in keys if k.get("ease") == "hold"]
+            for a in hold: z = next((k["time"] for k in keys if k["time"] > a), end); pick = (t >= a) & (t < z - 1e-6); v[pick] = v[int(np.searchsorted(t, a))]
+        loose = args.get("loose"); loose = [x for x in sk.names if re.match(r".*(Tail|Ear|Antenna|Hair|Cape|Strap|Rope)", x)] if loose is None else loose; frames = [{m: v.copy() for m, v in base.items()} for _ in t]
+        for b, v in tracks.items():
+            if b in loose: v = _spring(v, 13, .45, fps, loop)
+            for f in range(n + 1): frames[f][b][:3] += np.radians(v[f, :3]); frames[f][b][3:] += v[f, 3:]
+        ends = {x["bones"][2]: x for x in legs}; limbs = dict(ends)
+        for s in ("Left", "Right"):
+            for a, b, c, pole in ((s + "UpperLeg", s + "LowerLeg", s + "Foot", (0, 0, -1)), (s + "UpperArm", s + "LowerArm", s + "Hand", (0, 0, 1))):
+                if all(x in sk.i for x in (a, b, c)): limbs[c] = {"bones": (a, b, c), "limb": _Limb(sk, a, b, c, pole)}
+        touched = {b for k in keys for b in (k.get("bones") or {})}; asked = {b for k in keys for b in (k.get("reach") or {})}; wrong = [b for b in asked if b not in limbs]
+        if wrong: raise ValueError(f"reach works for the end of a leg or an arm: {', '.join(limbs) or 'this rig has none'}. Not for {', '.join(wrong)}.")
+        plant = args.get("plant", True); use = [c for c, x in limbs.items() if c in asked or (plant and c in ends and not touched & set(x["bones"]))]; goal = {c: _flow(t, [(k["time"], *map(float, k["reach"][c])) for k in keys if c in (k.get("reach") or {})] if c in asked else [(0.0, 0, 0, 0)]) for c in use}
+        if use:
+            for f in range(n + 1): worst = max(worst, _stand(sk, frames[f], [limbs[c] for c in use], [(limbs[c]["limb"].C + goal[c][f], sk.solve(frames[f])[0][sk.i[c]] @ sk.bones[sk.i[c]]["turn"].T if c not in ends else np.eye(3)) for c in use]))
+        frames = [{m: tuple(v) for m, v in p.items()} for p in frames]
+    n = len(frames) - 1; conf = {"fps": fps, "looped": bool(loop), "priority": args.get("priority") or ("Idle" if move == "idle" else "Movement" if loop else "Action"), "markers": marks, **({"speed": info["ground_speed"]} if info.get("ground_speed") else {})}; act = _keep_clip(name, sk, ob, frames, conf)
+    wide, torn, low = _bent(ob, sk, frames, home) if sk.kind != "mechanical" else (1.0, 0.0, 0.0); most = {m: max(float(np.degrees(np.linalg.norm(np.array(p.get(m, (0,) * 6)[:3]) - np.array(frames[0].get(m, (0,) * 6)[:3])))) for p in frames) for m in sk.names}; moving = [m for m, x in most.items() if x > 1]; seam = max((float(np.abs(np.array(frames[0].get(m, (0,) * 6)) - np.array(frames[-1].get(m, (0,) * 6))).max()) for m in sk.names), default=0) if loop else 0; H = float(np.ptp(np.array([b["at"][1] for b in sk.bones] + [b["tip"][1] for b in sk.bones])))
+    if worst > H * .03: notes.append(f"A leg or an arm is {worst:.2f} studs too short for where it has to be. Make the step smaller or bring the body closer.")
+    if torn > .004: notes.append(f"The skin stretches a lot in this move ({wide:.1f} times in places). Turn those joints less, or spread the turn over more bones.")
+    if low < -H * .06 and not human: notes.append(f"Something goes {-low:.2f} studs under the floor.")
+    if seam > .01: notes.append("The end doesn't flow into the start, so the loop jumps.")
+    if not moving and not any(abs(x) > .02 for p in frames for v in p.values() for x in v[3:]): notes.append("Nothing moves. The angles are in degrees.")
+    meshes = [o for o in home.all_objects if o.type == "MESH"]; pts = []
+    for f in np.unique(np.linspace(0, n, 7).astype(int)):
+        R, P = sk.solve(frames[f]); pts += [F3 @ p for p in P] + [F3 @ (P[i] + R[i] @ b["turn"].T @ (b["tip"] - b["at"])) for i, b in enumerate(sk.bones)]
+    v = np.vstack([np.array([x.co for x in o.data.vertices]) for o in meshes]); pts = np.vstack((np.array(pts), [v.min(0), v.max(0)])); w, h_ = 420, 380; every = 1 if n < 24 else 2; fr = list(range(0, n + (not loop), every)); some = sorted(set(np.linspace(0, n if not loop else n * 7 / 8, 8).round().astype(int).tolist())); film = args.get("film", True) is not False; need = sorted({*some, *(fr if film else [])}); floor = float(np.ptp(pts, 0).max()) * 1.2; shots = [dict(zip(need, _shoot([ob, *meshes], ((ob, act),), fps, need, lambda cam, way=way: _frame_on(cam, pts, way, w, h_), w, h_, 0))) for way in ((-.75, -1, .38), (-1, 0, .08))]
+    out = {"name": name, "model": model, "seconds": round(n / fps, 2), "looped": conf["looped"], "moving_bones": len(moving), **info, "checks": {"skin_stretch": round(wide, 2), "out_of_reach": round(worst, 3), "under_floor": round(-low, 2)}, **({"markers": [f"{m['name']} {m['time']}" for m in marks]} if marks else {}), **({"notes": notes} if notes else {}), "sheet": _wall([np.hstack((shots[0][f], shots[1][f])) for f in some], 2 if w > 500 else 4)}
+    if film: out["film"] = [{"at": round(f / fps, 4), "png": p} for f, p in zip(fr, _small([np.hstack((shots[0][f], shots[1][f])) for f in fr]))]
+    out["took"] = round(time.time() - began, 1); return out
+
 def _calm(job):
     def go(args): _back(); return job(args)
     return go
-JOBS = {"run": _calm(run), "look": _calm(look), "send": _calm(send), "texture": _calm(textures), "maps": _calm(maps), "animate": animate, "bake": bake}
+JOBS = {"run": _calm(run), "look": _calm(look), "send": _calm(send), "texture": _calm(textures), "maps": _calm(maps), "bake_skin": _calm(bake_skin), "check": _calm(check), "export": _calm(export), "rig": _calm(rig), "animate_fps": _calm(animate_fps), "clips": _calm(clips), "rig_send": _calm(rig_send), "animate_rig": _calm(animate_rig), "animate": animate, "bake": bake}
 
 
 # ---------------------------------------------------------------- the connection. Blender calls Roshift, so nothing on this computer has to be opened

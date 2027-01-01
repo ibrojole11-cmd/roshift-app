@@ -3,7 +3,7 @@
 // It gives out the dashboard and the plugin, and passes tools from the AI to Roblox Studio and the answers back.
 // It only listens on this computer. Other websites can't use it: see allowed().
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), dns = require('dns'), net = require('net'), crypto = require('crypto');
-const TOOLS = require('./tools.js'), pictures = require('./pictures.js'), SKILLS = require('./skills.js'), repair = require('./repair.js'), FRAMES = Symbol('frames');
+const TOOLS = require('./tools.js'), pictures = require('./pictures.js'), SKILLS = require('./skills.js'), repair = require('./repair.js'), RIGS = require('./rigs.js'), FRAMES = Symbol('frames');
 const PORT = +process.env.PORT || 4780, HOLD = +process.env.HOLD || 15000, GONE = HOLD + 10000, MB = 1 << 20;
 const byName = new Map(TOOLS.map(t => [t.name, t])), wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -49,7 +49,7 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 5), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 6), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
@@ -74,7 +74,7 @@ function blob(data) { const id = crypto.randomUUID(); blobs.set(id, data); limit
 function readBlob(body) {
   const b = blobs.get(body.blob); if (!b) throw Error('That picture is gone. Start again.');
   const at = Math.max(0, body.from | 0);
-  if (b.v) return { data: (['f', 'n', 'fn', 'uv', 'fuv'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
+  if (b.v) return { data: (['f', 'n', 'fn', 'uv', 'fuv', 'w'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
   const row = b.width * 4; return { data: b.data.subarray(body.row * row, (body.row + body.rows) * row).toString('base64') };
 }
 
@@ -182,12 +182,29 @@ const own = {
   },
   async blender_to_studio({ position, parent, ...args }) {
     if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'))) throw Error(REOPEN);
-    const { meshes, notes, lights = [], zero = [0, 0, 0], ...r } = await BLENDER.use('send', args, 180), skins = [...new Set(meshes.map(m => m.texture).filter(Boolean))], textures = {};
+    const { meshes, notes, lights = [], zero = [0, 0, 0], points = [], pivots = [], ...r } = await BLENDER.use('send', args, 180), skins = [...new Set(meshes.map(m => m.texture).filter(Boolean))], textures = {};
     if (skins.length && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN);
     for (const name of skins) textures[name] = (await skin(name)).spec;
-    const made = await ask('Edit', 'import_model', { name: r.name, position, parent, textures, lights, zero, meshes: meshes.map(({ v, f, n, fn, uv, fuv, ...m }) => ({ ...m, blob: blob({ v, f, n, fn, uv, fuv }), vertices: v.length, triangles: f.length, normals: n.length, spots: uv?.length || 0 })) }, 600);
+    const made = await ask('Edit', 'import_model', { name: r.name, position, parent, textures, lights, zero, points, pivots, meshes: meshes.map(({ v, f, n, fn, uv, fuv, ...m }) => ({ ...m, blob: blob({ v, f, n, fn, uv, fuv }), vertices: v.length, triangles: f.length, normals: n.length, spots: uv?.length || 0 })) }, 600);
     for (const [name, maps] of Object.entries(made.textures || {})) for (const [map, uri] of Object.entries(maps)) remember(textures[name]?.maps[map], uri);
     return { ...made, textures: skins.length ? skins : undefined, size: r.size, triangles: r.triangles, notes: [...notes, ...(made.notes || [])] };
+  },
+  /* Blender: finishing, bones and first person */
+  async bake_blender(args) { const r = await job('bake_skin', args, 285); return args.undo ? r : { ...r, ...await peek() }; },
+  check_blender: args => job('check', args, 90), export_blender: args => job('export', args, 180),
+  async rig_blender(args) { const { png, ...r } = await job('rig', args, 200); return { ...r, picture: 'Left: the bones, from the front and the side. Right: bent to test the skin.', media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; },
+  animate_rig: async args => filmed(await job('animate_rig', args, 290), 'Eight moments, left to right and top to bottom. Each one from the front corner and from the side.'),
+  animate_fps: async args => filmed(await job('animate_fps', args, 290), 'Every animation through the player’s eyes, one after the other.'),
+  async rig_to_studio({ model, body, position, parent, scale = 1, clips }) {
+    if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.'); if (!newPlugin(peer('Edit'), 6)) throw Error(REOPEN);
+    const { meshes, notes, clips: has, ...r } = await job('rig_send', { model, scale }, 180), moves = has.length ? (await job('clips', { model: r.name, scale, clips }, 90)).clips : [];
+    body ||= r.kind === 'first-person arms' || r.points.some(p => p.name === 'RightGrip') ? 'viewmodel' : r.kind === 'mechanical' ? 'prop' : 'character'; const held = body === 'viewmodel';
+    if (held && parent) throw Error('Viewmodels always go to ReplicatedStorage.Rigs. Leave parent out.');
+    const skins = [...new Set(meshes.map(m => m.texture).filter(Boolean))], textures = {}; for (const name of skins) textures[name] = (await skin(name)).spec;
+    const made = await ask('Edit', 'import_rig', { ...r, name: RIGS.safe(r.name), body, parent, folder: held ? 'ReplicatedStorage.Rigs' : undefined, position, textures, meshes: meshes.map(({ v, f, n, fn, uv, fuv, w, ...m }) => ({ ...m, blob: blob({ v, f, n, fn, uv, fuv, w }), vertices: v.length, triangles: f.length, normals: n.length, spots: uv?.length || 0, ...(w && { uses: [...new Set(w.flatMap(x => x.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b) }) })) }, 600);
+    for (const [name, maps] of Object.entries(made.textures || {})) for (const [map, uri] of Object.entries(maps)) remember(textures[name]?.maps[map], uri);
+    const kit = await ask('Edit', 'import_kit', { items: [RIGS.player(), ...(body === 'character' ? [RIGS.mover()] : []), ...RIGS.clips(r.name, moves)] }, 120);
+    return { ...made, textures: skins.length ? skins : undefined, triangles: r.triangles, animations: moves.map(c => c.name), scripts: 'ReplicatedStorage.Rigs', next: NEXT[body], notes: [...notes, ...(made.notes || []), ...(kit.kept || []), ...(moves.length ? [] : ['It has no animations yet. Make them with animate_rig or animate_fps and send it again.'])] };
   },
   async undo_redo({ replies, ...args }) {
     const from = answering.getStore(); if (replies) { if (!from?.marks) throw Error('replies only works in a chat. Use steps.'); if (connected() && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN); }
@@ -206,7 +223,7 @@ const own = {
     return ask('Edit', 'generate_material', { name: name || material, base_material: s.roblox, studs_per_tile: studs_per_tile || s.tile || 8, apply_to, ...ids }, 90);
   },
   async check_usage({ which = 'both' }) { // asks Roshift's server, because only that one counts
-    const u = await ACCOUNT.usage(); if (u.error) throw Error(u.error); const { hours, models, ...now } = u; newest(now);
+    const u = await ACCOUNT.usage(); if (u.error) throw Error(u.error); newest(light(u));
     const zone = { hour: 'numeric', minute: '2-digit' }, line = id => { const l = u.limits?.find(x => x.id === id); if (!l) return null; const ends = l.ends ? Date.parse(l.ends) : 0, min = Math.max(1, Math.round((ends - Date.now()) / 6e4)), used = Math.min(100, Math.round(l.percent));
       return { used_percent: used, left_percent: 100 - used, resets: !ends ? 'It starts with the first message.' : `${new Date(ends).toLocaleString('en-US', min > 720 ? { weekday: 'long', ...zone } : zone)}, in ${min > 2880 ? Math.round(min / 1440) + ' days' : min > 90 ? Math.round(min / 60) + ' hours' : min + ' minutes'}` }; };
     const out = {}, names = { five_hours: ['five', '5-hour limit'], week: ['week', 'Weekly limit'], month: ['month', 'Safety limit'] }, want = [...which === 'week' ? [] : ['five_hours'], ...which === '5_hours' ? [] : ['week'], ...u.which === 'month' && u.stage !== 'ok' ? ['month'] : []]; // the month only when it is what stops you
@@ -239,8 +256,12 @@ const remember = (p, uri) => { if (p?.key) { p.uri = uri; uploaded.set(p.key, ur
 async function skin(material) { // the pictures of one Blender material
   let r; try { r = await BLENDER.use('maps', { material }, 120); } catch (e) { throw /^KeyError: 'maps'/.test(e.message) ? Error(OLD_BLENDER) : e; }
   const maps = {}; for (const [map, png] of Object.entries(r.maps)) { const data = Buffer.from(png, 'base64'), key = crypto.createHash('sha1').update(String(peer('Edit')?.info.placeId || 0)).update(data).digest('hex'), uri = uploaded.get(key); maps[map] = uri ? { uri, key } : { ...picture(data, `${material} ${map}`), key }; }
-  return { ...r, spec: { maps, ...(r.look === 'lava' ? { glow: 3 } : {}) } };
+  return { ...r, spec: { maps, ...(r.look === 'lava' ? { glow: 3 } : {}), ...(r.alpha ? { alpha: true } : {}) } };
 }
+const job = async (name, args, seconds) => { try { return await BLENDER.use(name, args, seconds); } catch (e) { throw e.message.startsWith(`KeyError: '${name}'`) ? Error(OLD_BLENDER) : e; } };
+const peek = async () => { try { const { png, width, height, views } = await BLENDER.use('look', {}, 200); return { views, width, height, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { look: 'No picture: ' + e.message }; } };
+const filmed = ({ film, sheet, ...r }, picture) => ({ ...r, picture, ...(film?.length && { media: [keep(pictures.movie(film.map(f => ({ at: f.at, png: Buffer.from(f.png, 'base64') }))).png, { type: 'animation' })] }), ...(sheet && { [FRAMES]: [Buffer.from(sheet, 'base64')] }) }); // the person gets the film, the AI the sheet
+const NEXT = { character: 'It stands, walks and runs by itself when its Humanoid moves. On the server, local hit = require(ReplicatedStorage.Rigs.RigPlayer).act(model, "attack", "Hit") plays a move for everybody and gives the seconds until it hits.', viewmodel: 'In a LocalScript: clone the arms and the weapon into workspace.CurrentCamera, RigPlayer.new(clone, RigPlayer.clips(name)) for each, set Instant = true, and every RenderStep Step(dt) and put PrimaryPart.CFrame of both on the camera. The skill rigs has it in full.', prop: 'In a LocalScript: local rig = require(ReplicatedStorage.Rigs.RigPlayer).new(model) rig:Start() rig:Play("open", { hold = true }).' };
 const OLD_BLENDER = 'Blender was opened before Roshift was updated, so it can’t do this yet. Ask the person to save their work, close Blender, and connect it again.';
 const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.own);
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
@@ -277,6 +298,7 @@ async function run(name, args = {}) { // runs one tool, whoever asks for it
 }
 
 /* ---- the AI. Everything about it is in ai.js ---- */
+const light = ({ hours, models, projects, efforts, tasks, ...now }) => now; // only the numbers of this moment, without the history
 let usage = null; const newest = u => { usage = { ...u, at: Date.now() }; tell(); }; // the newest usage, as the server counted it
 const MEMORY = require('./memory.js')(process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'));
 const AI = require('./ai.js')({ use, memory: MEMORY, state, brain: BRAIN, account: () => ACCOUNT, used: newest, check: (name, args) => { const t = byName.get(name); if (!t) throw Error(`There is no tool called ${name}.`); check(t.input_schema, args); }, media, frames: FRAMES, tools: TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })) });
@@ -330,7 +352,7 @@ const server = http.createServer(async (req, res) => {
       if (at === '/api/state') return send(res, 200, state());
       if (at === '/api/tools') return send(res, 200, TOOLS.map(({ name, description, input_schema }) => ({ name, description, input_schema }))); // hand this to your AI
       if (at === '/api/events') { res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }); res.write(`data: ${JSON.stringify(state())}\n\n`); watchers.add(res); return req.on('close', () => watchers.delete(res)); }
-      if (at === '/api/usage') { const u = await ACCOUNT.usage(); if (!u.error) { const { hours, models, ...now } = u; newest(now); } return send(res, 200, { ...u, at: Date.now() }); }
+      if (at === '/api/usage') { const u = await ACCOUNT.usage(); if (!u.error) { newest(light(u)); } return send(res, 200, { ...u, at: Date.now() }); }
       if (at === '/api/account') return send(res, 200, await ACCOUNT.status());
       if (at === '/auth/done') return send(res, 302, '', 'text/plain', { Location: await ACCOUNT.finish(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Google
       if (at === '/paid') return send(res, 302, '', 'text/plain', { Location: ACCOUNT.paid(new URL(req.url, 'http://localhost').searchParams), 'Referrer-Policy': 'no-referrer' }); // back from Stripe

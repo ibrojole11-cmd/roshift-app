@@ -574,6 +574,15 @@ rs.copy(o, at, rot, name)   rs.mirror(o, 'X')   rs.row(o, count, (x, y, z))   rs
 rs.rough(o, amount=.2, size=1.5, seed=0, detail=2)  uneven: rocks, bark, bushes, ground
 rs.part(name, piece, ...)  keeps pieces apart in Roblox under that name, so scripts can move them: wheels, doors, turrets, lids
 rs.light(name, at, color='#ffb866', range=16, brightness=1.5, shadows=False)  a real light that comes along to Roblox: one at every lantern, fire, candle group and screen
+
+Shapes that make it look professional
+rs.loft(name, [((x, y, z), (width, height), round, turn), ...], mat, sides=24, bevel=0)  a smooth skin over slices: stocks, grips, receivers, limbs, boats, car bodies, bottles. round 0 is a box, 1 is round
+rs.sweep(name, [(x, y, z), ...], [(out, up), ...], mat, closed=False)  pushes an outline along a path with clean corners: mouldings, skirtings, picture and window frames, rims, gutters, bumpers
+rs.fuse(name, piece, ..., detail=.06)  melts pieces that overlap into one skin without seams: bodies, creatures, hands, statues, melted or soft things. rs.retopo(o, faces=1500) makes it lighter and even
+rs.warp(o, bend=0, twist=0, taper=0, axis='Z', to='X')  bends, twists or tapers a finished piece: horns, claws, banners, bent planks, twisted columns
+rs.scatter(o, count, over, size=(.8, 1.25), tilt=8, flat=.5, seed=1, sink=0)  copies at random on a surface: rocks, grass, leaves, rubble, rivets
+rs.bolt(name, r, at, mat, rot)  a screw head    rs.rail(name, start, length, width, mat, way='-Y')  a mounting rail with teeth
+rs.point(name, at, rot, on)  a named spot for scripts: Muzzle, Seat, Exhaust. rs.pivot(part, at, axis)  where a part turns. rs.arms()  first-person arms. See the skill rigs
 All of them take and give back pieces, and mirror, row, ring, copy, move and rough also take lists. bpy, bmesh, Vector, Matrix, math and random work too. Your names are still there in the next call.
 
 How to get a good one
@@ -588,7 +597,13 @@ Look inside something, or at one corner, with look_blender from and to, two plac
 Triangles: a prop under 5000, a vehicle or creature under 20000, a building under 60000. Fewer sides on small round things (8 to 14).
 
 Textures
-looks: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales, panel
+looks: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales, panel, gravel, fur, crystal, parquet, varnished_wood, brushed_metal, anodized, gunmetal, galvanized, polymer, rubber, plastic, carbon_fiber, canvas, skin, glass, hazard, chain_fence, grate
+- None of them fits (a rug, a banner, alien skin, a sign, tiles with symbols)? Paint your own with rs.paint(mat, draw, color, color2, tile=4, deep=.04). draw gets d, a and b and gives back height, colour, roughness and metal, each 0 to 1, and glow if it should shine:
+  def rug(d, a, b):
+      weave, ring = d.noise(40, 3), d.low(d.abs(d.dot(.5, .5, .5) - d.dot(.5, .5, .34)), 1); star = d.high(d.line(.5, .2, .5, .8, .05), d.line(.2, .5, .8, .5, .05)); k = d.high(ring, star)
+      return .5 + k * .2 + weave * .15, d.mix(d.shade(a, .8 + weave * .3), b, k), .9, 0
+  rs.paint(cloth, rug, '#7a1f2b', '#e0b95a', tile=4)
+  d.x and d.y go from 0 to 1. There is noise(cells, detail), spots, blocks(rows, cols, gap), dot(x, y, r), rect(x, y, w, h), line(x1, y1, x2, y2, width), step(a, b, x), mix, shade, rgb, sin, cos, abs, low, high, where. Always some noise in colour and roughness: one even colour looks like plastic.
 - First the shape, then the textures: a texture never saves a bad shape, and every rs.texture makes the next picture a little slower. texture_blender does the same to a finished model, with many materials in one call.
 - They lay themselves around every piece: flat on walls, around pillars and barrels, boards along the long side. turn=90 turns them across.
 - quality: high has colour, bumps and shine, for realistic, horror, fantasy and anything seen close. basic is one clean painted picture without shine, for cartoon, simulator and low poly games, for small props and for phones. One game uses one of the two.
@@ -596,16 +611,17 @@ looks: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, that
 - wear 0 is new, .25 normal, .6 old. top puts something on it: [{'what': 'moss', 'amount': .3}]. Also dirt, snow, rust, cracks, scratches, stains, chips, wet. One or two, where a story explains them: moss low and in the shade, rust where water runs, dirt at the ground.
 - Two or three strong textures in a model are enough: walls, roof, wood. Trims, glass, lamps, doors and small metal stay plain or nearly plain, so the eye can rest. Neighbours differ in brightness: light walls, dark roof, middle wood.
 - The same kind of thing in two places: two materials with another seed and a slightly different colour, so it doesn't look copied.
+- bake_blender for what is seen close: weapons, props, vehicles, characters. It turns all materials into one set of pictures with soft edges, worn corners, dust on top and dirt in the corners, and makes it one light mesh. style realistic or stylized. Order: shape, textures, check_blender with fix, bake_blender, look, then rig_blender or blender_to_studio. Something to change? undo, change it, bake again. Not for houses.
 - Each texture with high quality is 3 pictures in Roblox. Use up to 6 in one model, and the same material again in the next one. They are uploaded to the person's account the first time only.
 - They come along with blender_to_studio. For parts, floors and walls made in Studio: texture_to_studio, then the Material and MaterialVariant of the part.
 
 Recipes
 - Car: chassis, lower body, hood, cabin with taper .8, rs.cut wheel arches (cylinders along x), glass box just inside the cabin with cut windows, bumpers, grille with a row of bars, lights, mirrors, door lines and handles, exhaust. Wheels: tire, rim, 5 spokes with rs.ring around X, each wheel an rs.part.
 - Sword: rs.plate blade with a pointed outline and bevel, a thinner dark groove, guard, grip with rs.tube rings around it, pommel ball. Standing up, 5 to 6 high.
-- Gun: a body box, barrel along y, sights, grip turned 15 degrees, trigger guard with rs.tube, magazine as an rs.part. Front to -y.
+- Gun: 3 to 4 studs, front to -y. Receiver with rs.loft (round .3), lower part with rs.plate from a real side outline, rs.cut for the port and slots, handguard with rs.loft, barrel and muzzle brake with rs.lathe, rs.rail on top, sight with a glass lens, grip as a loft that leans back, trigger guard with rs.tube, stock as a loft, rs.bolt for pins. Magazine, Bolt and Trigger each an rs.part with rs.pivot. Looks: anodized receiver, gunmetal barrel, polymer grip, rubber pad. Then bake_blender. For first person read the skill rigs.
 - Tree: trunk rs.tube with r2, 3 to 5 branches, crowns of rs.ball detail 2 with rs.rough .35, two greens.
 - Rock: rs.ball detail 2, flat egg shape, rs.rough .4, a smaller second one next to it. Sink it a little.
-- Creature: body from 2 or 3 eggs that go into each other, big head, eyes (white, dark, small shine), legs and arms as tubes with r2, tail, belly in a lighter colour. Head, legs and arms each an rs.part.
+- Creature: balls and tubes that overlap, melted with rs.fuse into one skin, belly in a lighter colour, eyes, horns and claws as hard pieces. Then bones and a walk: the skill rigs has a whole one.
 - A whole house or building: read the skill blender_house.
 - Furniture: frame, legs with taper, cushions with bevel .25, buttons, feet.
 
@@ -992,6 +1008,113 @@ track:Play(0.1)
 - An uploaded animation only plays in games of the same owner. For a group game, the person has to upload it for the group.
 - If uploading is off, tell the person: Studio Settings, Allow Local Plugins To Create Assets.
 - Without Blender: generate_animation with keyframes and no easing, so it flows. There is no reach, so lower the LowerTorso and bend knees yourself, and check it with screen_record from the front and the side.`,
+
+  rigs: String.raw`# Bones: characters, animals, machines and first-person weapons
+
+You make everything yourself: the model, its bones, its movements and the scripts. The order is always the same:
+1. Model it in Blender (skill blender). 2. check_blender with fix. 3. bake_blender when it is seen close, before the bones. 4. rig_blender, and look at the bent picture. 5. animate_rig or animate_fps, and look. 6. rig_to_studio. 7. The scripts that play it.
+For a normal Roblox player or NPC with its own body you need none of this: animate_blender and animation_to_studio.
+
+## Model it so it can bend
+- Stand it in a calm pose: legs straight down and apart, arms 30 to 45 degrees away from the body, mouth a little open, tail straight back. Front to -y, feet on z 0. What touches gets glued together.
+- One skin: let the big shapes overlap and melt them with rs.fuse(name, pieces, detail=.08). Muscles, cheeks and brows are more balls in the same fuse. Then rs.retopo(o, 3000) when it is too heavy.
+- Eyes, teeth, claws, horns and armour stay hard pieces of their own. They follow the nearest bone as one solid thing.
+- Joints need stuff to bend: make legs and arms a little thicker at knee and elbow, and never a single long tube with nothing in between.
+
+## rig_blender
+- kind auto is nearly always right. humanoid: people and two-legged monsters. r15 or r6: a Roblox body with its own shape, so Roblox animations fit. creature: four legs, wings, tail, snake, fish. arms: rs.arms. mechanical: everything made with rs.part. custom: your own bones.
+- Look at the bent picture first: does the skin tear, does a belly get pulled by a leg, does a hard piece bend? A joint in the wrong place: call it again with joints and only the wrong ones, like {"LeftKnee": [1.1, .2, 2.4]}. Names and places are in the answer.
+- A shape it can't know (a crane, a spider with ten legs, a plant, a mouth, a cloth): kind custom with bones. Each has name, parent, at, tip. Chains for everything that should swing: 4 to 6 bones for a tail, 3 for an ear or strap. rigid true for what must not bend.
+- Machines: every moving piece is an rs.part, and rs.pivot(part, at, axis) says where and around which line it turns. parents hangs one on another: a barrel on a turret, the turret on the body.
+
+## animate_rig
+- Creatures: move idle, walk, trot, run, attack, swim, slither, fly. Make at least idle, walk, run and attack. speed and strength fit it to the weight: a giant .6 and 1, a rat 1.5 and .8.
+- Your own: keys with bones in degrees, and reach for feet and hands. Wind up 0.15 to 0.3 s the other way, hit fast in 0.08 to 0.15, go past it a little, settle in 0.3. The body leads, the head and the limbs follow, tails come last by themselves (loose).
+- markers say when something happens: Hit, Step, Open, Fire. Scripts wait for them, never for a guessed number.
+- Doors, lids, levers: a small move back first, then open with a bit of overshoot. Heavy things start slowly.
+
+## animate_fps: arms and a weapon
+- Arms: rs.arms(gloves="full", "fingerless" or "none", sleeves=True) in its own model. Give it glove, sleeve and skin materials that fit the game. A style of your own: model it yourself, with the same joints and kind arms.
+- Weapon, 3 to 4 studs long for a rifle, barrel to -y. Points: rs.point("RightGrip", at) in the middle of the grip, LeftGrip under the handguard, Sight behind and in line with the sight, Muzzle at the end, Eject at the port. Parts: Magazine, Bolt or Slide, Trigger, Hammer, each with rs.pivot. Points on parts: rs.point("MagGrip", at, on="Magazine"), BoltGrip on the bolt.
+- Rig both, then animate_fps with the weapon. It gives back how far each hand is off. More than .05: move the point, not the animation. hold moves the whole thing in the picture: the weapon fills the right lower third, the middle of the screen stays free.
+- A sword or axe: RightGrip on the handle, clips idle, walk, equip, swing, swing_back. Pistols: hands right grip, left under.
+
+## In Studio
+rig_to_studio puts the model where it belongs and the animations in ReplicatedStorage.Rigs, next to RigPlayer, which moves the bones. Animations need no upload.
+Creatures (body character) stand, walk and run by themselves, as fast as they really move: only call humanoid:MoveTo or a path. An attack, on the server:
+local RigPlayer = require(ReplicatedStorage.Rigs.RigPlayer)
+local hit = RigPlayer.act(wolf, "attack", "Hit") -- everybody sees it. hit is how many seconds until the bite
+task.wait(hit) -- now look who is really in front of it, then TakeDamage
+model:SetAttribute("Clip", "sit") keeps one animation going, nil goes back. Hunting and waves are in the skill enemies.
+Props, in a LocalScript: local rig = RigPlayer.new(door) rig:Start() rig:Play("open", { hold = true }) and later rig:Stop("open", .4).
+All of RigPlayer: new(model, clips), Has(name), Play(name, { fade, speed, weight, from, looped, hold, restart }), Stop(name, fade), Step(dt) or Start(), Destroy(), OnMarker = function(clip, marker), Extra[bone] = CFrame for a head that looks at someone, clips(name of the model).
+
+## First person: write the scripts yourself
+The heart of it, in a LocalScript. Build aiming, sway, recoil, shooting, reloading and the screen around it, each in its own ModuleScript, and the server decides hits and ammo (skill combat).
+` + '```lua' + String.raw`
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Rigs = ReplicatedStorage:WaitForChild("Rigs")
+local RigPlayer = require(Rigs:WaitForChild("RigPlayer"))
+
+local camera = workspace.CurrentCamera
+local arms, gun = Rigs:WaitForChild("Arms"):Clone(), Rigs:WaitForChild("Rifle"):Clone()
+-- the arms have one animation for each weapon, called "Rifle reload". The weapon's own clips find them by "reload"
+local players = { RigPlayer.new(arms, RigPlayer.clips("Arms")), RigPlayer.new(gun, RigPlayer.clips("Rifle")) }
+for _, model in { arms, gun } do
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		end
+	end
+	model.Parent = camera
+end
+for _, rig in players do
+	rig.Instant = true -- it sits in front of the camera, so it may not be a frame late
+end
+
+local function play(name: string, options: any?) -- both always play the same
+	for _, rig in players do
+		rig:Play("Rifle " .. name, options)
+	end
+end
+play("equip")
+play("idle")
+
+RunService:BindToRenderStep("FirstPerson", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	for _, rig in players do
+		rig:Step(dt)
+	end
+	arms.PrimaryPart.CFrame = camera.CFrame
+	gun.PrimaryPart.CFrame = camera.CFrame
+end)
+` + '```' + String.raw`
+- Aiming: move both by the same CFrame, so that the attachment Sight of the weapon sits in the middle of the camera. Blend with 1 - math.exp(-14 * dt), and lower FieldOfView.
+- Sway and bob are springs on top of camera.CFrame: a few degrees against the mouse, a small eight while walking. Recoil is a push back and up that comes home, and the camera itself kicks less than the weapon.
+- rig.OnMarker of the weapon tells when the magazine is out and in: count the ammo up there.
+- On death and unequip: rig:Destroy() for both, destroy the models, and RunService:UnbindFromRenderStep.
+
+## Example: a small beast, from shape to walking
+` + '```python' + String.raw`
+rs.start('Beast')
+fur = rs.mat('Fur', '#5b4a63', rough=.9); rs.texture(fur, 'fur', '#6b5675', '#2b2233', tile=1.6)
+pale = rs.mat('Belly', '#b9a5a0', rough=.9)
+horn = rs.mat('Horn', '#d9cba6', rough=.5); eye = rs.mat('Eye', '#ffc53a', glow=2, roblox='Neon')
+b = [rs.ball('chest', (2, 2.7, 2.2), (0, -1, 2.95), fur), rs.ball('waist', (1.5, 2.6, 1.55), (0, .3, 2.95), fur), rs.ball('hips', (1.75, 2, 1.8), (0, 1.35, 2.85), fur), rs.ball('belly', (1.25, 3, 1.2), (0, -.2, 2.35), pale),
+     rs.tube('neck', [(0, -1.4, 3.3), (0, -2.1, 3.75), (0, -2.8, 4.05)], .72, fur, r2=.56), rs.ball('skull', (1.3, 1.45, 1.15), (0, -3.05, 4.15), fur), rs.ball('snout', (.78, 1.3, .55), (0, -3.85, 3.95), fur, (8, 0, 0)), rs.ball('jaw', (.62, 1.1, .32), (0, -3.65, 3.62), pale, (-8, 0, 0)), rs.ball('nose', (.4, .3, .3), (0, -4.42, 4.0), horn)]
+for x in (-1, 1):
+    b += [rs.ball('brow', (.5, .55, .28), (x * .36, -3.5, 4.48), fur, (20, x * 18, 0)), rs.ball('cheek', (.5, .8, .6), (x * .42, -3.05, 3.85), fur), rs.warp(rs.cyl('ear', .24, .95, (x * .6, -2.75, 4.85), fur, r2=.05, bevel=0), bend=35, to='X' if x > 0 else '-X'),
+          rs.ball('shoulder', (.85, 1.35, 1.7), (x * .78, -1.15, 2.6), fur), rs.tube('front leg', [(x * .86, -1.1, 2.1), (x * .88, -.95, 1.35), (x * .88, -1.15, .35)], .36, fur, r2=.22), rs.ball('elbow', (.5, .6, .55), (x * .88, -.92, 1.4), fur), rs.ball('paw', (.66, .95, .44), (x * .88, -1.35, .23), fur),
+          rs.ball('thigh', (.95, 1.55, 1.75), (x * .72, 1.35, 2.35), fur, (-15, 0, 0)), rs.tube('back leg', [(x * .82, 1.15, 1.75), (x * .84, 1.45, 1.3), (x * .84, 1.9, .95)], .36, fur, r2=.2, curve=False), rs.tube('hock', [(x * .84, 1.9, .98), (x * .84, 1.62, .3)], .21, fur), rs.ball('paw', (.62, .95, .42), (x * .84, 1.4, .22), fur)]
+b.append(rs.tube('tail', [(0, 2, 3.3), (0, 2.9, 3.35), (0, 3.9, 2.95), (0, 4.9, 3.1)], .34, fur, r2=.1))
+skin = rs.fuse('Skin', *b, detail=.07, triangles=9000)
+rs.mirror(rs.warp(rs.cyl('Horn', .17, 1.3, (.34, -2.95, 5.15), horn, sides=12, bevel=0), bend=80, taper=.92, to='Y'))
+rs.mirror(rs.ball('Eye', (.2, .16, .2), (.4, -3.66, 4.24), eye, detail=2))
+for x in (-1, 1):
+    for y in (-1.8, .95):
+        for k in (-1, 0, 1): rs.cyl('Claw', .075, .34, (x * .86 + k * .17, y, .14), horn, r2=.01, rot=(105, 0, 0), sides=8, bevel=0)
+` + '```' + String.raw`
+Then check_blender, rig_blender {"kind": "creature"}, animate_rig with idle, walk, run and attack, and rig_to_studio {"body": "character"}.`,
 
   sounds: String.raw`# Sounds and voices
 

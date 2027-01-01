@@ -14,7 +14,7 @@ local UPLOAD_ICON = true
 
 local dataModel = Util.dataModel()
 Tools.plugin = plugin
-Link.info = { place = game.Name, placeId = game.PlaceId, version = "V5" }
+Link.info = { place = game.Name, placeId = game.PlaceId, version = "V6" }
 
 if dataModel ~= "Edit" then -- a playtest started: join in, without any window
 	if dataModel == "Server" then
