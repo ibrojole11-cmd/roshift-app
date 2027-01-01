@@ -1150,449 +1150,185 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - Turn the music down to a third while someone speaks, with a tween of 0.3 seconds.
 - Without ElevenLabs: search_asset with type audio. Never make up an id.`,
 
-  ui: `# Screens and menus that look expensive
+  ui: `# Screens that look like a top Roblox game
 
-Two ways to make a screen. Choose for each screen, and say in one sentence which one you took and why:
-- **Built by a LocalScript.** For everything that comes from data or changes while you play: shops, inventories, quest lists, leaderboards, pets, upgrades, health and coin bars, messages, damage numbers, name tags over enemies, choices in a dialogue. One LocalScript in StarterPlayerScripts makes the ScreenGui with the kit below. New items show up by themselves, and ten screens stay the same style. You can't see it in Studio before you press Play, so look at it in a playtest.
-- **Ready objects in StarterGui.** For screens that stay the same and that the person wants to see, move and restyle by hand in Studio: title screen, settings, credits, controls, a logo, a Figma design. A ScreenGui made with edit_instances, and one small LocalScript in it that only connects the buttons with WaitForChild. screen_capture shows it at once.
-- **Both, the best for most windows in a game somebody edits by hand.** The window and one finished card are objects, the card is called Template and has Visible off. The LocalScript clones it for every item in the data.
-How to choose: does the game already have screens? Do it their way. Did the person say "let me edit it" or send a design? Objects. Does the number of things come from a table, or does it change each second? Script. Not sure: a script for what lives in the game, objects for what you see before it.
-Not every screen is a flat window either: a price over a shop item or a name over a head is a BillboardGui, a scoreboard or a keypad on a wall is a SurfaceGui, a 3D item in a slot is a ViewportFrame, "press E" is a ProximityPrompt, a loading screen is a LocalScript in ReplicatedFirst. The best screen is sometimes none: show it in the world.
-Made by a script: set everything first and Parent last, ResetOnSpawn off, build it once and then only change texts and sizes, never make it again each frame. A SurfaceGui with buttons lives in StarterGui or PlayerGui, with the part as its Adornee.
+Nothing here is a finished screen to copy. It is how good UI is made: you design every screen yourself, for this game, with its own things on it. Two games you make must never end up with the same shop.
 
-What people see as "premium" is care, not decoration: one style, clear order, depth, and an answer to every touch. Decide these four before the first Frame, and say them in one sentence:
-1. **Style**, from the kind of game:
-   - Cartoon, simulator, tycoon: FredokaOne or LuckiestGuy titles, corners 14 to 20, outline 3 to 4 in dark navy (never black), bright buttons with a thick lower edge.
-   - Shooter, sport, competitive: BuilderSansExtraBold or Oswald, corners 4 to 8, outline 1 or none, dark see-through panels, one neon accent, numbers big.
-   - Horror: almost nothing on screen. Off-white on black, SpecialElite or Oswald, thin lines, slow fades, no bounce.
-   - Fantasy, RPG: dark wood or parchment, gold lines, Merriweather or Fondamento titles, corners 4 to 6, a double outline.
-   - Sci-fi: Michroma or Jura, cyan on deep blue, two opposite corners cut with TopLeftRadius and BottomRightRadius at 14 and the others at 2.
-   - Cosy, roleplay: cream panels, brown text, Nunito, corners 18, soft shadow and no outline.
-2. **Colours**: panel, a darker well inside it, line, text, soft text, and one colour for each meaning: go or buy, info, money, stop. The same meaning has the same colour on every screen. 60% panel, 30% well, 10% accents.
-3. **The one thing** each screen is for. It gets the biggest size and the brightest colour. The second thing is half as loud, the rest is quiet. Two bright buttons next to each other means nothing was chosen.
-4. **What is on it**: write the list, then take away a third. One screen, one job.
+## 1. Which way to build it
+Choose for each screen, and say in one sentence which one you took and why:
+- **A LocalScript builds it.** For everything that comes from data or changes while you play: shops, inventories, quests, leaderboards, upgrades, health and money, messages, damage numbers, names over heads. One LocalScript per screen in StarterPlayerScripts, and one ModuleScript you write for this game with its colours, fonts and helpers, so ten screens stay one style. You only see it in a playtest.
+- **Ready UI objects in StarterGui.** For screens that stay the same and that the person wants to see, move and restyle by hand: title screen, settings, credits, controls, a Figma design. Real Frames, TextLabels and TextButtons with clear names, and one small LocalScript in the ScreenGui that only connects them. screen_capture shows it at once.
+- **Both, best for most windows somebody edits by hand.** The window and one finished card are objects, the card is called Template with Visible off. The LocalScript clones it for every item.
+Does the game already have screens? Do it their way and take their colours, font and corners. Did the person say "let me edit it"? Objects. Does the number of things come from a table? Script.
+Both ways get exactly the same care. Objects in StarterGui also need shadow, edge, body, light, pictures and answers to touch.
+Not every screen is a flat window: a price over an item or a name over a head is a BillboardGui, a scoreboard on a wall is a SurfaceGui, "press E" is a ProximityPrompt. The best screen is sometimes none: show it in the world.
 
-What cheap UI has, and what to do instead
-- Flat grey boxes with a black border → the layers of the kit below: shadow, outline, body with a soft gradient, darker well, light top edge.
-- Everything the same size → title 28 to 36, normal 18 to 22, small 14 to 16. Nothing under 14 on a phone.
-- Uneven gaps → only 4, 8, 12, 16, 24, 32. Space around a group is at least twice the space inside it. A corner inside a corner is smaller: outer radius minus the gap.
-- Rainbow gradients → the same colour, 10 to 15% darker at the bottom. A strong gradient only on the one special thing.
-- Black shadows and lines → a very dark version of the panel colour. Darker steps keep their colour: more saturation, less brightness.
-- White text straight on bright green, yellow or the 3D world → a dark outline of 2 to 3, or dark text. Text needs 4.5 to 1 against what is behind it, big titles 3 to 1.
-- Emoji and letters as icons → pictures from search_asset, all in one style, or the real item in a ViewportFrame. Never make up an id. No fitting icon: a short word is better than a wrong picture.
-- Text in the middle of everything → names left, numbers right, only titles and buttons centred.
-- An empty list → a friendly line and a button to the place where you get the first one.
-- One size for all → scale and layouts, see the kit. Things under a layout can't be moved or grown without pushing their neighbours: move a face inside them.
+## 2. Design it before the first Frame
+Write these six lines for yourself. If one is empty, you aren't ready to build:
+1. **Style**, in three words from this game, like "sunny, chunky, toy". Everything below follows from them.
+2. **Colours**: panel, darker well inside it, line, text, soft text, one accent, and one colour for each meaning: go or buy, info, money, stop. The same meaning has the same colour on every screen. 60% panel, 30% well, 10% accents.
+3. **The one thing** this screen is for. It gets the most space, the brightest colour and the only glow. The second thing is half as loud, the rest is quiet.
+4. **What is on it.** Write the list, then take away a third.
+5. **The picture**: which 3D item, character or scene makes you want to look? A screen of only boxes and words always looks cheap.
+6. **One idea of its own** that fits the game: a wooden sign that hangs from two ropes, a header like a shop's striped awning, slots like ice blocks, a health bar like a potion tube. One is enough, built from simple shapes.
 
-Every button has five looks: normal, hover or selected, pressed, off, busy. Off still answers when pressed: "You need 40 more coins". Press is felt in .05 seconds, hover in .12, a window opens in .2 with a small overshoot and closes in .12. Nothing takes longer than .4, and nothing bounces in horror or while people fight.
+Starting points for style. Change the colours to fit the game's own world:
+| Kind of game | Fonts | Corners, edge | Colours | Feeling |
+|---|---|---|---|---|
+| Simulator, tycoon, obby | FredokaOne, LuckiestGuy titles, BuilderSansBold text | 14 to 20, edge 3 to 4 | deep blue or purple panels #2f3761, well #20264a, edge #12152e, green #3fc24c, gold #ffc531 | thick lower edges, small bounce |
+| Shooter, sport | BuilderSansExtraBold, Oswald | 3 to 8, edge 1 or none | #11151c at .2 see-through, white text, one neon accent | big numbers, fast, no bounce |
+| Sci-fi | Michroma, Jura | two opposite corners 14, the others 2 | #0b1a2c, line #1d4a6b, accent #43d7ff | thin lines, glow only on what is chosen |
+| Horror | SpecialElite, Oswald | 0 to 2, thin line | #0b0a0a, text #d9d2c5, one dull red | nearly empty, slow fades |
+| Fantasy, RPG | Merriweather, Fondamento | 4 to 6, dark edge and a thin gold line inside | wood #3a261a, parchment #e9d8b0, gold #d9a441 | heavy, warm, calm |
+| Cosy, roleplay | Nunito, FredokaOne | 16 to 24, no edge, soft shadow | cream #fff6e6, brown text #5a4332, pastel accents | round, soft, lots of air |
 
-Phones first: thumbs cover the lower corners. Touch targets 44 pixels or more after scaling, 8 between them, nothing important bottom left (thumbstick) or bottom right (jump). ScreenInsets stays on CoreUISafeInsets, so Roblox's own buttons and the notch are clear. Gamepad: first button selected on opening, B closes. Never colour alone: add a word, an icon or a shape.
+## 3. Depth: the layers every surface gets
+Flat boxes are the first sign of cheap UI. From back to front:
+1. **Shadow**: UIShadow in a very dark version of the panel colour, never black. Window: BlurRadius 24, Offset down 10, Transparency .5. Card or button: 10, 4 and .6.
+2. **Edge**: UIStroke on the outside, a dark shade of the same colour.
+3. **Body**: the colour with a soft UIGradient, Rotation 90, white to #d5d9ea. A gradient multiplies, so white changes nothing.
+4. **Light from above**: a second UIShadow with Inset on, white, Transparency .6 to .8, Offset down 2 to 3, BlurRadius 1. It makes things look solid.
+5. **Well**: what is inside a window lies in a darker area, so cards stand out on it.
+6. **Thickness** for buttons and menu tiles in cartoon style: a base in the colour 40% darker, and a face on top that is 6 pixels shorter. The face moves down when pressed.
+Darker steps stay rich: with Color3:ToHSV() make S a little higher while V goes down. Mixing with black gives mud.
+A corner inside a corner is smaller: outer radius minus the gap between them.
 
-**Make this once as game.ReplicatedStorage.UIKit**, set Theme to the game's style, and build every screen from it. That is what makes ten screens look like one game. If the game already has screens, take the colours, font and corners from those.
+## 4. Order, sizes and gaps
+- Only these gaps: 4, 8, 12, 16, 24, 32. Space around a group is at least twice the space inside it.
+- Title 32 to 40, name 20 to 24, normal 16 to 18, small 14 to 15. Never under 14. Words on a button are about 40% of its height, so a big Play button also has big letters.
+- Names left, numbers right. Only titles, buttons and short labels in the middle.
+- Cards are mostly picture: the picture takes half or more, then name, one small line, and the button over the full width.
+- Something should break the box: a coin half outside its pill, a header icon that sticks out over the window's corner, a small count over a button. That gives life. Once per group, and never over a word.
+- Money with commas in a shop (12,480), short on the game screen (12.4K).
+- Text on bright colours or over the 3D world: UIStroke 2 to 3 in a dark shade of that colour. Small numbers on a bar: 1. Thin fonts: none. Text needs 4.5 to 1 against what is behind it.
+- A gradient in strong colours, a badge like BEST DEAL and a moving shine are for the one special thing. On everything they are noise.
+- A tag in a corner never covers the thing in the picture: move the thing a little to the other side or make it smaller. A thing that gets bigger under the mouse still has to fit in its card.
+
+## 5. Pictures: make them yourself
+The biggest difference between cheap and expensive. Never emoji, never a letter as icon, never a made-up image id, never a plain circle as a coin.
+- **Show the real thing.** The pet, sword or egg from the game, cloned into a ViewportFrame. Without a model for it, build a small one from 4 to 20 parts first: coin, gem, chest, star, heart, potion, egg. Chunky and simple, 2 to 4 clear colours, a lighter part where the light falls. Keep them in ReplicatedStorage.Items by name, so every screen uses the same ones.
+- A ViewportFrame has no shadows and dull light, so give it Ambient (172, 172, 184), LightColor (140, 138, 130), LightDirection (.5, -1, .9), FieldOfView 25, and look a little from the side and from above. The thing fills 80 to 90% of its frame.
+- **Glow behind it**: a Frame in the rarity colour with a UIGradient of Type Radial, Transparency from .1 in the middle to 1 at the edge. It is cut off straight at the frame, so keep it square and let it end before the corners.
+- A photo or drawn icon can come from search_asset, all in one style. People: Players:GetUserThumbnailAsync.
+- Up to about 30 at once. In long lists only make the ones you can see. Take scripts and sounds out of the clone.
+
+How to fit any model exactly, also turned parts (view is the ViewportFrame, model the clone in it):
 \`\`\`lua
---!strict
--- ReplicatedStorage.UIKit: one look for every screen. Change Theme to fit the game, not the single screens
-local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-
-type Props = { [string]: any }
-local hex, WHITE = Color3.fromHex, Color3.new(1, 1, 1)
-local UIKit = {}
-UIKit.Theme = {
-	Panel = hex("#2f3761"), Well = hex("#20264a"), Line = hex("#12152e"), Text = hex("#ffffff"), Soft = hex("#b9c2e4"),
-	Go = hex("#3fc24c"), Info = hex("#3b86f7"), Gold = hex("#ffc531"), Stop = hex("#ee464d"), Off = hex("#69718f"),
-	Rarity = { Common = hex("#93a0b8"), Uncommon = hex("#4fc75a"), Rare = hex("#3f8efc"), Epic = hex("#a75bf0"), Legendary = hex("#ffae2b") } :: { [string]: Color3 },
-	Title = Enum.Font.FredokaOne, Body = Enum.Font.BuilderSansBold, Corner = 16, Outline = 3,
-}
-local Theme = UIKit.Theme
-
-function UIKit.make(class: string, props: Props, parent: Instance?): any
-	local thing = Instance.new(class) :: any
-	for key, value in props do
-		thing[key] = value
+local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+for _, part in model:GetDescendants() do
+	if part:IsA("BasePart") then
+		local at, half = part.CFrame, part.Size / 2
+		local x, y, z = at.RightVector * half.X, at.UpVector * half.Y, at.LookVector * half.Z
+		local reach = Vector3.new(math.abs(x.X) + math.abs(y.X) + math.abs(z.X), math.abs(x.Y) + math.abs(y.Y) + math.abs(z.Y), math.abs(x.Z) + math.abs(y.Z) + math.abs(z.Z))
+		low, high = low:Min(at.Position - reach), high:Max(at.Position + reach)
 	end
-	thing.Parent = parent
-	return thing
 end
-local make = UIKit.make
-
-function UIKit.dark(color: Color3, amount: number): Color3 -- darker, but still rich
-	local h, s, v = color:ToHSV()
-	return Color3.fromHSV(h, math.min(1, s * (1 + amount / 2)), v * (1 - amount))
-end
-
-function UIKit.tween(object: Instance, seconds: number, goal: Props, style: Enum.EasingStyle?, direction: Enum.EasingDirection?)
-	local still = GuiService.ReducedMotionEnabled -- some players turn movement off
-	TweenService:Create(object, TweenInfo.new(if still then 0 else seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out), goal):Play()
-end
-
-function UIKit.screen(name: string, order: number): ScreenGui -- HUD 1, windows 10, messages 50
-	return make("ScreenGui", { Name = name, DisplayOrder = order, ResetOnSpawn = false, ClipToDeviceSafeArea = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, Players.LocalPlayer:WaitForChild("PlayerGui"))
-end
-
-function UIKit.panel(props: Props, parent: Instance, color: Color3?): Frame
-	local frame = make("Frame", props)
-	frame.BackgroundColor3, frame.BorderSizePixel = color or Theme.Panel, 0
-	make("UICorner", { CornerRadius = UDim.new(0, Theme.Corner) }, frame)
-	make("UIStroke", { Color = Theme.Line, Thickness = Theme.Outline }, frame)
-	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("#d5d9ea")) }, frame)
-	make("UIShadow", { Color = Theme.Line, Transparency = .55, BlurRadius = UDim.new(0, 18), Offset = UDim2.fromOffset(0, 8) }, frame)
-	frame.Parent = parent
-	return frame
-end
-
-function UIKit.text(words: string, size: number, props: Props, parent: Instance, line: Color3?): TextLabel
-	local label = make("TextLabel", { BackgroundTransparency = 1, Font = if size >= 24 then Theme.Title else Theme.Body, Text = words, TextSize = size, TextColor3 = Theme.Text, Size = UDim2.fromScale(1, 1), TextTruncate = Enum.TextTruncate.AtEnd })
-	for key, value in props do
-		label[key] = value
-	end
-	if line or size >= 24 then
-		make("UIStroke", { Color = line or Theme.Line, Thickness = 2 }, label)
-	end
-	label.Parent = parent
-	return label
-end
-
--- a button with a thick lower edge: lifts on hover, sinks when pressed. set(words, color, off) changes it later
-function UIKit.button(words: string, color: Color3, props: Props, parent: Instance, pressed: () -> ())
-	local base = make("TextButton", { Text = "", AutoButtonColor = false, BorderSizePixel = 0, Size = UDim2.fromOffset(170, 56) })
-	for key, value in props do
-		base[key] = value
-	end
-	make("UICorner", { CornerRadius = UDim.new(0, Theme.Corner - 4) }, base)
-	make("UIStroke", { Color = Theme.Line, Thickness = Theme.Outline, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, base)
-	local face = make("Frame", { BorderSizePixel = 0, BackgroundColor3 = color, Size = UDim2.new(1, 0, 1, -6) }, base)
-	make("UICorner", { CornerRadius = UDim.new(0, Theme.Corner - 4) }, face)
-	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, hex("#dcdfe8")) }, face)
-	make("UIShadow", { Inset = true, Color = WHITE, Transparency = .6, BlurRadius = UDim.new(0, 1), Offset = UDim2.fromOffset(0, 3) }, face) -- light on the top edge
-	local label = UIKit.text(words, 22, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0) }, face, Theme.Line)
-	local hover, down, off = false, false, false
-	local function show()
-		local now = if off then Theme.Off else color
-		base.BackgroundColor3 = UIKit.dark(now, .4)
-		UIKit.tween(face, if down then .05 else .12, { Position = UDim2.fromOffset(0, if down then 5 elseif hover and not off then -2 else 0), BackgroundColor3 = if hover and not off then now:Lerp(WHITE, .14) else now })
-	end
-	local function on(event: RBXScriptSignal, isOver: boolean, isDown: boolean)
-		event:Connect(function()
-			hover, down = isOver, isDown
-			show()
-		end)
-	end
-	on(base.MouseEnter, true, false)
-	on(base.MouseLeave, false, false)
-	on(base.SelectionGained, true, false)
-	on(base.SelectionLost, false, false)
-	on(base.MouseButton1Down, true, true)
-	base.MouseButton1Up:Connect(function()
-		down, hover = false, UserInputService.PreferredInput ~= Enum.PreferredInput.Touch -- a finger doesn't hover
-		show()
-	end)
-	base.Activated:Connect(pressed)
-	base.Parent = parent
-	show()
-	return {
-		object = base :: TextButton,
-		set = function(newWords: string, newColor: Color3, isOff: boolean?)
-			label.Text, color, off = newWords, newColor, isOff == true
-			show()
-		end,
-	}
-end
-
-local current: (() -> ())? = nil -- closes the window that is open now
-function UIKit.window(words: string, size: Vector2, screen: ScreenGui) -- put things in .body, it scrolls by itself
-	local middle = { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5) }
-	local shade = make("TextButton", { Text = "", AutoButtonColor = false, Selectable = false, Modal = true, BorderSizePixel = 0, BackgroundColor3 = Theme.Line, BackgroundTransparency = 1, AnchorPoint = middle.AnchorPoint, Position = middle.Position, Size = UDim2.fromScale(1.5, 1.5), Visible = false }, screen)
-	local holder = make("Frame", { BackgroundTransparency = 1, AnchorPoint = middle.AnchorPoint, Position = middle.Position, Visible = false }, screen)
-	local fit = make("UIScale", {}, holder)
-	local box = UIKit.panel({ AnchorPoint = middle.AnchorPoint, Position = middle.Position, Size = UDim2.fromScale(1, 1), Active = true }, holder)
-	local pop = make("UIScale", {}, box)
-	UIKit.text(words, 32, { Position = UDim2.fromOffset(24, 12), Size = UDim2.new(1, -112, 0, 56), TextXAlignment = Enum.TextXAlignment.Left }, box)
-	local body = make("ScrollingFrame", { Position = UDim2.fromOffset(16, 80), Size = UDim2.new(1, -32, 1, -96), BackgroundColor3 = Theme.Well, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 8, ScrollBarImageColor3 = Theme.Soft }, box)
-	make("UICorner", { CornerRadius = UDim.new(0, Theme.Corner - 6) }, body)
-	make("UIPadding", { PaddingTop = UDim.new(0, 16), PaddingBottom = UDim.new(0, 16), PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16) }, body)
-
-	local function resize() -- small screens get a smaller window that scrolls, not tiny text
-		local space = screen.AbsoluteSize
-		local scale = math.clamp(space.Y / 720, .8, 1.5)
-		fit.Scale = scale
-		holder.Size = UDim2.fromOffset(math.min(size.X, space.X * .94 / scale), math.min(size.Y, space.Y * .94 / scale))
-	end
-	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-	resize()
-
-	local shown = false
-	local function close()
-		if not shown then
-			return
-		end
-		shown, current = false, nil
-		GuiService.SelectedObject = nil
-		UIKit.tween(shade, .12, { BackgroundTransparency = 1 })
-		UIKit.tween(pop, .12, { Scale = .9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		task.delay(.12, function()
-			if not shown then
-				shade.Visible, holder.Visible = false, false
-			end
-		end)
-	end
-	local function open()
-		if shown then
-			return
-		end
-		if current then
-			current()
-		end
-		shown, current = true, close
-		shade.Visible, holder.Visible, pop.Scale = true, true, .9
-		UIKit.tween(shade, .18, { BackgroundTransparency = .45 })
-		UIKit.tween(pop, .22, { Scale = 1 }, Enum.EasingStyle.Back)
-		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-			GuiService:Select(box)
-		end
-	end
-	UIKit.button("X", Theme.Stop, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 12), Size = UDim2.fromOffset(56, 56), SelectionOrder = 99 }, box, close)
-	shade.Activated:Connect(close)
-	UserInputService.InputBegan:Connect(function(input)
-		if shown and input.KeyCode == Enum.KeyCode.ButtonB then
-			close()
-		end
-	end)
-	return { body = body :: ScrollingFrame, open = open, close = close }
-end
-
-function UIKit.toast(words: string, color: Color3) -- a short message that comes and goes by itself
-	local screen = UIKit.screen("Toast", 50)
-	local pill = UIKit.panel({ AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, -150), Size = UDim2.fromOffset(0, 48), AutomaticSize = Enum.AutomaticSize.X }, screen, color)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 22), PaddingRight = UDim.new(0, 22) }, pill)
-	UIKit.text(words, 20, { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, TextTruncate = Enum.TextTruncate.None }, pill, Theme.Line)
-	UIKit.tween(pill, .25, { Position = UDim2.new(.5, 0, 0, 72) }, Enum.EasingStyle.Back)
-	task.delay(2.4, function()
-		UIKit.tween(pill, .15, { Position = UDim2.new(.5, 0, 0, -150) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		task.wait(.2)
-		screen:Destroy()
-	end)
-end
-
-return UIKit
+local middle, size = (low + high) / 2, high - low
+local camera = Instance.new("Camera")
+camera.FieldOfView = 25
+local away = math.max(size.X + size.Z * .3, size.Y + size.Z * .25) / .44 -- .44: how much of the frame it fills
+camera.CFrame = CFrame.lookAt(middle + Vector3.new(-.42, .3, -1).Unit * away, middle)
+camera.Parent = view
+view.CurrentCamera = camera
 \`\`\`
-Recipes for each kind of screen, with a finished HUD and shop on this kit: the guide screens.
 
-From Figma: figma_to_studio brings the frame in. Its layers are called Design and below, with the names from Figma. FitScreen keeps it the right size. Then screen_capture it, compare it with the picture from read_figma, fix what is off, and connect the buttons in a LocalScript with Activated. Texts that change in the game are set by script, so keep their labels.
+## 6. Buttons and states
+- Five looks: normal, hover or selected (a bit lighter, 2 pixels up), pressed (face goes down, darker), off (grey-blue, still readable), busy ("..."). AutoButtonColor off, you make them yourself.
+- Off still answers: "You need 1,520 more coins". Never silence.
+- A price button has the coin picture and the number. Not enough money: grey, same place, same size. Already yours: blue "Equip". In use: quiet "Equipped".
+- Connect Activated, it works for mouse, finger and gamepad. MouseEnter and SelectionGained both mean hover. After a tap on a phone nothing may stay lit.
+- Every list also has a look for: empty (a friendly line and where to get the first one), loading, and a name that is too long (TextTruncate).
 
-**Judge it before you say it's done.** screen_capture in a playtest, wide and in a phone shape, with the window open. Give 1 to 5 points for each and fix the lowest until all are 4 or more:
+## 7. Movement
+Press .05 seconds, hover .12, a window opens in .2 from Scale .9 with EasingStyle.Back and closes in .12. Pictures in cards pop up one after another, .03 apart. Numbers count up. A new item jumps once. Nothing takes longer than .4, nothing moves forever except one quiet thing. No bounce in horror or in a fight. With GuiService.ReducedMotionEnabled, set it at once.
+Things under a UIListLayout or UIGridLayout can't be moved: move a Frame inside them. Never tween Thickness of a UIStroke on text.
+
+## 8. Every screen size
+- Design for 1280 x 720, then put a UIScale on each group: math.clamp(screen height / 720, .62, 1.5) for the game screen, .8 to 1.5 for windows. When the window doesn't fit, make it smaller and let it scroll, not the text. Listen to AbsoluteSize of the ScreenGui.
+- Anchor groups to the edge they belong to, with AnchorPoint at the same place.
+- On a phone (height under 500) a window takes nearly the whole screen and the game screen hides while it is open.
+- Touch targets 44 pixels or more after scaling, 8 between them. Nothing important bottom left (thumbstick) or bottom right (jump). Leave ScreenInsets on CoreUISafeInsets.
+- Gamepad: the first button is selected on opening, ButtonB closes. Never colour alone: add a word or a shape.
+- Messages go low in the middle, above the hotbar, never over a window's title or tabs.
+
+## 9. Built by a LocalScript: how
+- First write the module for this game: a table with colours, fonts, corner and edge, and a function for each thing you need more than once: surface (section 3), text, picture (section 5), button that gives back a way to change words, colour and off, window with open and close. Write them for this style, don't bring the same ones to every game.
+- Then the screen: one function per piece (header, offer, card, row), data in a table, no numbers repeated.
+- Set every property first and Parent last. ResetOnSpawn off, ZIndexBehavior Sibling. Build once, afterwards only change texts, colours and sizes. Nothing in a loop each frame.
+- The screen only shows and asks. The server decides about money and items.
+
+## 10. Ready UI objects in StarterGui: how
+- Make the whole tree in one execute_luau in Edit, with two or three local helpers of your own, and parent the ScreenGui last. Small changes afterwards with edit_instances. Never one object per call.
+- A clear tree with names a person understands: ScreenGui Title > Logo, Buttons (UIListLayout) > Play > Face > Words. Groups are Frames with BackgroundTransparency 1, and each has a UIScale called Fit.
+- Use AnchorPoint and layouts so that somebody can move a group and everything in it follows. A card that repeats is one Template with Visible off.
+- Put the 3D picture in now too: ViewportFrame with the model and its Camera. Studio doesn't save which camera it uses, so the script sets CurrentCamera again.
+- The LocalScript inside finds things with WaitForChild, sets Fit and the cameras, gives each button its looks and its job. It makes nothing new and sets no colours that are already there.
+- screen_capture right after building. You see exactly what the player gets, so go on until it is good.
+
+## 11. What Roblox does differently than you think
+- UICorner doesn't clip children. ClipsDescendants cuts straight, so keep things away from round corners.
+- UIGradient doesn't work on ScrollingFrame and TextBox. Put a Frame behind them. On a TextLabel it colours the letters.
+- UIStroke on a TextButton goes around the letters. For the edge set ApplyStrokeMode Border, or leave its Text empty and use a TextLabel inside.
+- Setting CornerRadius sets all four corners, so set it first and single corners after it.
+- Several UIShadows or UIStrokes on one object are fine, each with its own ZIndex. Under 100 shadows on the screen.
+- A UIStroke of 3 outside needs room: 4 pixels or more of UIPadding in a list that clips.
+- A progress bar below 5% looks broken with round ends: hide the fill at 0 and give it a smallest width.
+
+## 12. From Figma
+figma_to_studio brings the frame in, with its layers below Design. screen_capture it, compare with the picture from read_figma, fix what is off, then connect the buttons in a LocalScript. Texts that change in the game are set by script.
+
+## 13. Judge it like a stranger
+Look with screen_capture, in a playtest for a LocalScript, wide and in a phone shape, with the window open. First look for these signs of cheap UI and remove every one:
+flat boxes without layers, grey or default colours, a default font, a word or circle where a picture belongs, everything the same size, big empty areas, buttons with tiny letters, text cut off or over something else, different gaps, more than one thing that shouts, the same look for can buy and can't buy.
+Then give 1 to 5 points for each, and rebuild the lowest until all are 4 or more:
 1. Order: half close your eyes. Is the one important thing what you still see?
-2. Reading: every word readable, nothing cut off, nothing over something else?
-3. Depth and care: layers, equal gaps, straight edges, the same corners everywhere?
-4. Style: does it belong to this game, and to its other screens?
-5. Answers: do hover, press, success and "not enough" each show something?`,
+2. Reading: every word readable, nothing cut off?
+3. Depth and care: layers, equal gaps, the same corners everywhere?
+4. Picture and idea: is there something you want to look at, and something only this game has?
+5. Style: does it belong to this game and to its other screens?
+6. Answers: do hover, press, success and "not enough" each show something?
+The first version is never the last. Would it look normal next to the biggest games on Roblox? If not, say to yourself what is weaker, and fix that.`,
 
-  screens: `# Recipes for every kind of screen
+  screens: `# What belongs on each kind of screen
 
-Read the guide ui first: the kit it makes (ReplicatedStorage.UIKit) is used here, and Juice comes from the guide feel.
+Read the guide ui first: how to style, build and judge. These are plans with sizes for a screen of 1280 x 720, not finished screens. Design each one new for this game, and change the plan when the game needs something else.
 
-- **HUD**: top left money, top middle goal or timer, bottom middle health and hotbar, left middle a column of 2 to 4 menu buttons. The middle of the screen stays empty. Show things only while they matter: ammo with a gun, a boss bar with a boss. Numbers short: 1.2K, 3.4M.
-- **Shop**: tabs at the top or left (at most 5), your money always visible, one featured offer twice as wide, then a grid. Card: glow in the rarity colour, big icon that takes half of it, name, price button. Three states: price in green, too expensive in grey, "Owned" or "Equip" in blue. The best deal gets one badge, not every card. Prices in Robux look different from game money.
-- **Inventory**: slots of 72 to 88 with rarity as background, amount bottom right, "new" dot top left, equipped as outline and tick. Tap opens a side panel with a big picture, stats and Equip, green or red arrows against what you wear. On phones that panel comes from the bottom. Empty slots are darker wells, not nothing. Filters above 30 items.
-- **Main menu**: the game itself behind it with a slow camera and light blur, the logo top left or middle, one huge Play, the rest small below. No panel around everything. Fade into the game within half a second.
-- **Settings**: groups with a title, one row each: name left, control right. Switches slide in .12, sliders show their number. It works at once, without Save.
-- **Daily reward**: seven cards in a row, day 7 bigger. Taken days are dim with a tick, today glows and moves a little, tomorrow is locked. One Claim button. After it the reward jumps to its counter.
-- **Battle pass**: a long row to scroll, a progress line through it, free on top, premium below with a gold background. Start scrolled to the level the player is at.
-- **Level up or unlock**: dim the game, a light burst behind, the new thing big in the middle, title above, what it gives below, one button. Under 3 seconds and it can be skipped. Never during a fight: then only a message at the side.
-- **Quests**: at most 3 on the HUD at the right, one line each with a thin bar. Done: tick, flash, it slides away.
-- **Dialogue**: box at the bottom, name on a small tag over its edge, 30 to 45 letters a second with MaxVisibleGraphemes, tap shows it all, answers as buttons in a column.
+## Game screen (HUD)
+- **Top left: money.** Pills 160 x 44 in the well colour, 16 apart. The coin or gem, 56 big, sticks out at the left end. Number 26.
+- **Left middle: menu**, 2 to 4 tiles of 86 x 90, each in its own colour: a 3D picture of 72 and the word at the bottom, 18. A red count at the corner only when something waits.
+- **Top middle: goal or timer**, only while there is one. 44 high, as wide as its words.
+- **Right top: quests**, at most 3. Row 250 x 66: picture 50, one line, a bar 18 high with "3.1K / 5K" in it.
+- **Bottom middle: hotbar**, 5 slots of 76, 12 apart. Key number top left, amount bottom right, chosen slot with a gold edge of 4 and a little higher. Empty slots are darker wells. Health as a bar over the full width of the hotbar, 12 above it, with a heart at its left end.
+- The middle stays empty. Nothing is shown that doesn't matter now: ammo with a gun, a boss bar with a boss. Health may hide when it is full.
+- What changes answers: money jumps and counts, lost health leaves a white piece that follows after .3 seconds, under a quarter it turns red.
+
+## Shop
+- Window about 900 x 620. Header 72: a picture that sticks out at the corner, the title, tabs (at most 5, the chosen one bright, the others like wells), your money, close.
+- First **one featured offer** over the full width, 170 to 180 high: the thing itself very big at the left with a glow, name 36, rarity in its colour, two or three small boxes with what it does, price button bottom right, a gold edge. It is the only thing that shouts.
+- Then the cards, 4 in a row, about 190 x 234: stage of half the card in a darker rarity colour with glow and picture, what it gives as a small tag in the corner, name left, rarity below it, price button over the full width. The next row is partly visible, so people scroll.
+- Sorted by price, so the next thing you can afford is near the top. Never a wall of one colour: rarity colours the stage, not every pixel of the card.
+- States: can buy, not enough, buying, Equip, Equipped. After buying, the picture jumps and the button changes at once.
+- Opens at the shop keeper or from the menu. The client sends only the id, in a pcall, and waits for the answer before the next one. Robux looks different from game money and uses Roblox's own window.
+
+## Others
+- **Inventory**: slots of 76 to 88 with the picture, rarity as stage, amount bottom right, "new" dot top left, equipped with edge and tick. Tap opens a side panel with the thing big and slowly turning, stats and Equip, arrows up or down against what you wear. On a phone that panel comes from the bottom. Filters above 30 items.
+- **Upgrades or abilities**: list left, the chosen one right with a big picture, now > next in fixed columns, the gain in green on the bar, cost, and "You keep 240" below it. One button.
+- **Title screen**: the game itself is the background, with a slow camera on its most beautiful place. Logo top middle or left, as a real logo: two lines in different sizes, a gradient in the letters, a thick dark edge and a soft lighter one around it, slightly tilted, with a thing from the game sitting on it. One huge Play, about 320 x 96. Settings and the rest small beside or below it, much quieter. No panel around everything. Play fades into the game within half a second.
+- **Settings**: groups with a title, one row each 56 high: name and a short line left, control right. Switches slide in .12, sliders show their number. It works at once, without Save.
+- **Daily reward**: seven cards, day 7 twice as wide with the best picture. Taken days dim with a tick, today glows, later ones locked. One Claim button. The reward flies to its counter.
+- **Battle pass**: a long row to scroll, a line of progress through it, free on top, premium below in gold. Starts at the player's level.
+- **Level up or unlock**: dim the game, rays and glow behind, the new thing big in the middle, title above, what it gives below. Under 3 seconds, can be skipped. Never during a fight.
+- **Dialogue**: box at the bottom with the speaker's head in a ViewportFrame, name on a tag over its edge, 30 to 45 letters a second with MaxVisibleGraphemes, tap shows it all, answers as buttons in a column.
 - **Leaderboard**: place, picture, name left, score right. Gold, silver and bronze for the first three, your own row always visible in the accent colour.
-- **Round end**: win or loss in one big word, then your own numbers counting up one after another, then what you earned, then Again.
-- **Buying with Robux**: Roblox's own window does the payment. Say exactly what you get, no fake timers, no close button that hides.
+- **Round end**: win or loss in one big word, your own numbers counting up one after another, what you earned, then Again.
+- **Loading**: in ReplicatedFirst, one strong picture or colour, the logo, a thin bar that tells the truth, one tip.
 
-A HUD, with coins, health and a status line:
-\`\`\`lua
---!strict
--- StarterPlayerScripts.Hud: coins, health and what is going on, for every screen size
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Juice = require(ReplicatedStorage:WaitForChild("Juice")) :: any -- from the guide feel
-local UIKit = require(ReplicatedStorage:WaitForChild("UIKit")) :: any -- from the guide ui
-
-local player, Theme, make = Players.LocalPlayer, UIKit.Theme, UIKit.make
-local screen: ScreenGui = UIKit.screen("Hud", 1)
-local scales: { UIScale } = {}
-local function part(props: { [string]: any }, color: Color3?): Frame -- a panel that follows the screen height
-	local frame = UIKit.panel(props, screen, color)
-	table.insert(scales, make("UIScale", {}, frame))
-	return frame
-end
-
-local coinBox = part({ Position = UDim2.fromOffset(16, 12), Size = UDim2.fromOffset(164, 48) })
-local coin = make("Frame", { BackgroundColor3 = Theme.Gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, 26, .5, 0), Size = UDim2.fromOffset(32, 32) }, coinBox)
-make("UICorner", { CornerRadius = UDim.new(1, 0) }, coin)
-make("UIStroke", { Color = UIKit.dark(Theme.Gold, .45), Thickness = 3 }, coin)
-local coins: TextLabel = UIKit.text("0", 26, { Position = UDim2.fromOffset(52, 0), Size = UDim2.new(1, -64, 1, 0), TextXAlignment = Enum.TextXAlignment.Left }, coinBox)
-
-local bar = part({ AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -20), Size = UDim2.fromOffset(320, 30) }, Theme.Well)
-local late = make("Frame", { BackgroundColor3 = Theme.Text, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, bar) -- shows what was just lost
-local fill = make("Frame", { BackgroundColor3 = Theme.Go, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1) }, bar)
-for _, piece in { late, fill } do
-	make("UICorner", { CornerRadius = UDim.new(0, Theme.Corner) }, piece)
-end
-local health: TextLabel = UIKit.text("", 18, { ZIndex = 2 }, bar, Theme.Line)
-
-local status = part({ AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 12), Size = UDim2.fromOffset(0, 44), AutomaticSize = Enum.AutomaticSize.X, Visible = false })
-make("UIPadding", { PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 20) }, status)
-local statusText: TextLabel = UIKit.text("", 20, { Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, TextTruncate = Enum.TextTruncate.None }, status)
-
-local function fit()
-	for _, scale in scales do
-		scale.Scale = math.clamp(screen.AbsoluteSize.Y / 720, .75, 1.5)
-	end
-end
-screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-fit()
-
-local function showStatus()
-	local text = workspace:GetAttribute("Status")
-	status.Visible = type(text) == "string" and text ~= ""
-	statusText.Text = if type(text) == "string" then text else ""
-end
-workspace:GetAttributeChangedSignal("Status"):Connect(showStatus)
-showStatus()
-
-local function short(n: number): string -- 1250 becomes 1.2K
-	for _, step in { { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } do
-		local size, letter = step[1] :: number, step[2] :: string
-		if n >= size then
-			return \`{math.floor(n / size * 10) / 10}{letter}\`
-		end
-	end
-	return tostring(math.floor(n))
-end
-
-task.spawn(function()
-	local value = player:WaitForChild("leaderstats"):WaitForChild("Coins") :: IntValue
-	local shown, turn = value.Value, 0
-	coins.Text = short(shown)
-	value.Changed:Connect(function()
-		turn += 1
-		local mine, from, to = turn, shown, value.Value
-		if to > from then
-			Juice.pop(coin)
-		end
-		for i = 1, 10 do -- counts there, and stops when a newer change comes in
-			if turn ~= mine then
-				return
-			end
-			shown = from + (to - from) * i / 10
-			coins.Text = short(math.round(shown))
-			task.wait(.03)
-		end
-	end)
-end)
-
-local function follow(character: Model)
-	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-	local before = humanoid.Health
-	local function show()
-		local now = humanoid.Health
-		local left = math.clamp(now / humanoid.MaxHealth, 0, 1)
-		health.Text = \`{math.ceil(now)} / {humanoid.MaxHealth}\`
-		UIKit.tween(fill, .12, { Size = UDim2.fromScale(left, 1), BackgroundColor3 = if left > .5 then Theme.Go elseif left > .25 then Theme.Gold else Theme.Stop })
-		UIKit.tween(late, .6, { Size = UDim2.fromScale(left, 1) })
-		if now < before - 1 then
-			Juice.shake(.35, .25)
-		end
-		before = now
-	end
-	humanoid.HealthChanged:Connect(show)
-	show()
-end
-player.CharacterAdded:Connect(follow)
-if player.Character then
-	follow(player.Character)
-end
-\`\`\`
-Turn off Roblox's own health bar with StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false) when you make one.
-
-A shop window. The list is one shared module and the server checks every purchase again, from the text about shops:
-\`\`\`lua
---!strict
--- StarterPlayerScripts.ShopScreen
--- ReplicatedStorage.ShopItems gives a list of { id, name, price, icon, rarity }. The server sets the attribute Owns_<id> on the player
--- ReplicatedStorage.Remotes.BuyItem is a RemoteFunction: it gets only the id and answers true, or false and the reason
-local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Juice = require(ReplicatedStorage:WaitForChild("Juice")) :: any
-local ShopItems = require(ReplicatedStorage:WaitForChild("ShopItems")) :: any
-local UIKit = require(ReplicatedStorage:WaitForChild("UIKit")) :: any
-local buyItem = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BuyItem") :: RemoteFunction
-
-type Item = { id: string, name: string, price: number, icon: string, rarity: string }
-local player, Theme, make = Players.LocalPlayer, UIKit.Theme, UIKit.make
-local coins = player:WaitForChild("leaderstats"):WaitForChild("Coins") :: IntValue
-local shop = UIKit.window("Shop", Vector2.new(740, 520), UIKit.screen("Shop", 10))
-make("UIGridLayout", { CellSize = UDim2.fromOffset(152, 218), CellPadding = UDim2.fromOffset(16, 16), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, shop.body)
-
-local function addCard(item: Item, order: number)
-	local color = Theme.Rarity[item.rarity] or Theme.Rarity.Common
-	local card = UIKit.panel({ Name = item.id, LayoutOrder = order }, shop.body, UIKit.dark(color, .5))
-	local glow = make("Frame", { BackgroundColor3 = color, BorderSizePixel = 0, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 0, 112) }, card)
-	make("UIGradient", { Type = Enum.GradientType.Radial, Transparency = NumberSequence.new(.15, 1) }, glow)
-	local icon = make("ImageLabel", { BackgroundTransparency = 1, Image = item.icon, ScaleType = Enum.ScaleType.Fit, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, 0, 62), Size = UDim2.fromOffset(96, 96) }, card)
-	UIKit.text(item.name, 18, { Position = UDim2.fromOffset(8, 120), Size = UDim2.new(1, -16, 0, 26) }, card, Theme.Line)
-
-	local busy, button = false, nil :: any
-	local function refresh()
-		if player:GetAttribute(\`Owns_{item.id}\`) then
-			button.set("Owned", Theme.Info, true)
-		else
-			button.set(tostring(item.price), Theme.Go, coins.Value < item.price)
-		end
-	end
-	button = UIKit.button("", Theme.Go, { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -8), Size = UDim2.new(1, -16, 0, 56) }, card, function()
-		if busy or player:GetAttribute(\`Owns_{item.id}\`) then
-			return
-		elseif coins.Value < item.price then
-			UIKit.toast(\`You need {item.price - coins.Value} more coins\`, Theme.Stop)
-			return
-		end
-		busy = true
-		button.set("...", Theme.Off, true)
-		local reached, bought, reason = pcall(function()
-			return buyItem:InvokeServer(item.id)
-		end)
-		busy = false
-		refresh()
-		if reached and bought then
-			Juice.pop(icon)
-			UIKit.toast(\`{item.name} is yours!\`, Theme.Go)
-		else
-			UIKit.toast(if reached and type(reason) == "string" then reason else "That didn't work. Try again", Theme.Stop)
-		end
-	end)
-	coins.Changed:Connect(refresh)
-	player:GetAttributeChangedSignal(\`Owns_{item.id}\`):Connect(refresh)
-	refresh()
-end
-for order, item in ShopItems :: { Item } do
-	addCard(item, order)
-end
-
--- what opens it: every ProximityPrompt with the tag OpenShop, for example at the shop keeper
-local function opens(prompt: Instance)
-	if prompt:IsA("ProximityPrompt") then
-		prompt.Triggered:Connect(function()
-			shop.open()
-		end)
-	end
-end
-for _, prompt in CollectionService:GetTagged("OpenShop") do
-	opens(prompt)
-end
-CollectionService:GetInstanceAddedSignal("OpenShop"):Connect(opens)
-\`\`\`
-Build the other windows the same way: one LocalScript each, UIKit.window, a layout in body, rows or cards made from data.`,
+## Scripts behind them
+- Values come from leaderstats and attributes the server sets. Show them once at the start, then on Changed or GetAttributeChangedSignal.
+- Counting up: a turn number that goes up with every change, so an old count stops when a new one starts.
+- Health: listen to CharacterAdded and take player.Character if it is already there.
+- An own hotbar: turn Roblox's off with StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false), and equip with Humanoid:EquipTool.
+- One window at a time. Opening one closes the other. Close with X, a tap outside and ButtonB.`,
 
   playtesting: String.raw`# Testing the game
 

@@ -15,4 +15,4 @@ checked: 2026-12-31
 - Gamepad: GuiService.SelectedObject to the first button when a menu opens, and nil on close.
 - Text: TextWrapped, AutomaticSize or TextScaled with a UITextSizeConstraint (min 12). Never cut words.
 - In the world: BillboardGui over heads (Size in scale is studs, AlwaysOnTop, MaxDistance), SurfaceGui on parts, ProximityPrompt for "press E" on every device.
-- For looks and working code read the guide ui.
+- For looks read the guide ui, and for what belongs on each kind of screen the guide screens.
