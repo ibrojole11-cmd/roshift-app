@@ -8,7 +8,7 @@ local Selection = game:GetService("Selection")
 local Util = require(script.Parent.Util)
 
 type Args = { [string]: any }
-type Help = { folder: (string) -> Instance, kit: (Args, string) -> any, aim: (Args) -> (() -> (), string?), record: (Args, string, (() -> ())?) -> Args, plugin: () -> Plugin? }
+type Help = { folder: (string) -> Instance, kit: (Args, string) -> any, aim: (Args) -> (() -> (), string?), record: (Args, string, (() -> ())?) -> Args, dummy: (string) -> (Model, BasePart, Animator), plugin: () -> Plugin? }
 local TAG = "RoshiftVfx"
 local STAGES: { [string]: string } = { anticipation = "1 Build-up", main = "2 Main", shockwave = "3 Shockwave", secondary = "4 Secondary", fade = "5 Fade", ambient = "Always" }
 local FACTS = { start = "Start", length = "Length", loop = "Loop", hit = "AfterHit", late = "AtStop", burst = "Burst", every = "Every", times = "Times", flicker = "Flicker", wander = "Wander", around = "Around" }
@@ -574,6 +574,94 @@ function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
 			error(result, 0)
 		end
 		result.emitted = playing.emitted
+		return result
+	end
+
+	function tool.play_ability(args, call) -- a character does the move on a clean floor far above the place, with the same script as in the game
+		local models: { [string]: Model } = {}
+		for _, e in args.effects do
+			local model = Util.need("ReplicatedStorage.VFX"):FindFirstChild(e.effect)
+			if not model or not model:IsA("Model") then
+				error(`The effect {e.effect} isn't in ReplicatedStorage.VFX any more. Use vfx_gen with retry to build it again.`, 0)
+			end
+			models[e.effect] = model
+		end
+		local clip = Util.need(args.clip) :: KeyframeSequence
+		local ability = (require :: any)(Util.need("ReplicatedStorage.Abilities.AbilityPlayer"):Clone())
+		local vfx = (require :: any)(Util.need("ReplicatedStorage.VFX.VfxPlayer"):Clone())
+		local effects, seen = {}, {}
+		for _, e in args.effects do
+			local copy = table.clone(e)
+			copy.offset, copy.turn = Util.vec(e.offset), Util.vec(e.turn)
+			table.insert(effects, copy)
+		end
+		local stage = Instance.new("Folder")
+		stage.Name, stage.Archivable = "Roshift Preview", false
+		local ground = CFrame.new(0, 3000, 0)
+		local floor = blank("Floor", Vector3.new(512, 1, 512))
+		floor.CFrame, floor.Transparency, floor.Color, floor.Material = ground * CFrame.new(0, -.5, 0), 0, Color3.fromHex("#34373f"), Enum.Material.SmoothPlastic
+		floor.Parent = stage
+		local beat: RBXScriptConnection?
+		local back: (() -> ())?
+		local over: (() -> ())?
+		local ok, result = pcall(function()
+			local rig, root, animator = help.dummy("R15")
+			rig.Parent = stage
+			stage.Parent = workspace.CurrentCamera -- nothing in here is saved with the place
+			local human = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
+			root.CFrame = ground * CFrame.new(0, root.Size.Y / 2 + human.HipHeight, 0)
+			local move = Instance.new("Animation")
+			move.AnimationId = game:GetService("AnimationClipProvider"):RegisterAnimationClip(clip)
+			local track = animator:LoadAnimation(move)
+			track.Looped = false
+			local function world(p: { number }): { number }
+				local v = ground:PointToWorldSpace(Util.vec(p))
+				return { v.X, v.Y, v.Z }
+			end
+			local look, eye = Util.vec(args.look), Util.vec(args.eye) -- Roshift's own preview sees a smaller angle than Studio's camera, so this one stands closer
+			local near = look + (eye - look) * (.476 / math.tan(math.rad(workspace.CurrentCamera.FieldOfView) / 2))
+			back = help.aim({ camera_position = world({ near.X, near.Y, near.Z }), look_at = world(args.look) })
+			return help.record({ fps = args.fps, seconds = args.seconds, width = 860, hide_ui = true }, call, function()
+				local t = 0
+				track:Play(0)
+				beat = game:GetService("RunService").Heartbeat:Connect(function(dt)
+					t += dt
+					if t < args.length then
+						animator:StepAnimations(dt)
+					elseif track.IsPlaying then
+						track:Stop(.2)
+					else
+						animator:StepAnimations(dt)
+					end
+				end)
+				over = ability.show({ animation = "", length = args.length, moments = {}, effects = effects }, rig, function()
+					return math.min(t, args.length), t < args.length
+				end, { play = function(model: Model, where: any, options: any)
+					seen[model.Name] = true
+					return vfx.play(model, where, options)
+				end }, { models = models, preview = true, parent = stage, shake = false })
+			end)
+		end)
+		if beat then
+			beat:Disconnect()
+		end
+		if over then
+			over()
+		end
+		if back then
+			back()
+		end
+		stage:Destroy()
+		if not ok then
+			error(result, 0)
+		end
+		local missed = {}
+		for name in models do
+			if not seen[name] then
+				table.insert(missed, name)
+			end
+		end
+		result.missed = missed
 		return result
 	end
 

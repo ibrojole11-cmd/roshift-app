@@ -49,7 +49,7 @@ function ask(dm, tool, args, seconds = 60) { // one tool, in one side of Studio
 
 /* ---- what the dashboard is told, the moment it changes ---- */
 const watchers = new Set(); let said = '';
-const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 7), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
+const state = () => { const e = peer('Edit'); return { studio: connected(), wanted, place: e?.info.place || '', placeId: e?.info.placeId || 0, playing: !!peer('Server'), note: lastNote, oldPlugin: !!e && !newPlugin(e, 8), ...BLENDER.state(), links: CONNECT.has(), account: ACCOUNT.turn(), usage, paid }; };
 let paid = null; // the last time the browser came back from Stripe's page
 const newPlugin = (p, need = 2) => (+/\d+/.exec(p.info.version || '')?.[0] || 1) >= need; // Studio only loads a new plugin when it is opened again
 function tell(force) { const now = JSON.stringify(state()); if (now === said && !force) return; said = now; for (const w of watchers) w.write(`data: ${now}\n\n`); }
@@ -260,6 +260,7 @@ const BRAIN = require('./brain.js')({ use, state }); Object.assign(own, BRAIN.ow
 const PLAY = require('./playtest.js')({ use, ask, peer, repair, tool: n => byName.get(n), check, keep, frames: FRAMES, movie: pictures.movie });
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const VFX = require('./vfx.js')({ ask, peer, connected, current: () => newPlugin(peer('Edit'), 7), keep: (...a) => keep(...a), blob: m => blob(m), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN });
+own.make_ability = require('./ability.js')({ ask, connected, current: () => newPlugin(peer('Edit'), 8), blender: async name => { try { return await BLENDER.use('bake', { name }, 90); } catch (e) { throw /^KeyError: 'bake'/.test(e.message) ? Error(OLD_BLENDER) : e; } }, keep: (...a) => keep(...a), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN, vfx: VFX });
 const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
 
 const span = (a, b) => b == null ? `at least ${a}` : a == null ? `at most ${b}` : a === b ? a : `${a} to ${b}`;
@@ -291,7 +292,7 @@ async function run(name, args = {}) { // runs one tool, whoever asks for it
   if (args?.rig === 'R6' && /^generate_/.test(name) && peer('Edit') && !newPlugin(peer('Edit'), 5)) throw Error(REOPEN);
   if (name === 'check_model' && peer('Edit') && !newPlugin(peer('Edit'))) throw Error(REOPEN);
   let r; try { r = await ask(dm, name, rest, seconds); } catch (e) { e.message = e.message.replace(/Nothing found at (nil)?\.(?= )/, 'A path is missing.'); throw e; }
-  if (name === 'screen_capture') return { width: r.width, height: r.height, data_model: r.data_model, media: [keep(Buffer.from(r.png, 'base64'), { type: 'screenshot' })] };
+  if (name === 'screen_capture') return { width: r.width, height: r.height, data_model: r.data_model, ...(r.note && { note: r.note }), media: [keep(Buffer.from(r.png, 'base64'), { type: 'screenshot' })] };
   if (name === 'screen_record') {
     const shots = r.pictures.sort((a, b) => a.at - b.at), { png, frames } = pictures.movie(shots), some = [...new Set([0, 1, 2, 3, 4, 5].map(i => Math.round(i * (shots.length - 1) / 5)))];
     return { frames, seconds: r.seconds, media: [keep(png, { type: 'recording' })], [FRAMES]: some.map(i => shots[i].png) }; // the AI can't watch a moving picture, so it gets 6 moments of it

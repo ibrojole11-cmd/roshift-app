@@ -1004,6 +1004,7 @@ track:GetMarkerReachedSignal("Hit"):Connect(function() -- damage, sound and effe
 end)
 track:Play(0.1)
 - Load each one once for a character and keep the track. Play with a fade of 0.05 for attacks, 0.1 to 0.2 for the rest. Damage is still decided on the server.
+- With visual effects: don't play them beside the track with guessed waits. make_ability joins the animation and effects from vfx_gen at exact moments.
 - To replace the normal walk, run, jump or idle, change the AnimationId values in the character's Animate script when it spawns.
 - An uploaded animation only plays in games of the same owner. For a group game, the person has to upload it for the group.
 - If uploading is off, tell the person: Studio Settings, Allow Local Plugins To Create Assets.

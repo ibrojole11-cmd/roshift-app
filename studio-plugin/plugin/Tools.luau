@@ -576,12 +576,29 @@ function tool.stop_play(_args)
 	return { stopping = true }
 end
 
-local function capture(options: Args): any
-	local StudioCaptureService = game:GetService("StudioCaptureService")
-	if not StudioCaptureService:RequestScreenshotPermissionAsync() then
+local function camera(): any -- may pictures be taken, and can they be taken right now? Says in words why not
+	local found, service = pcall(game.GetService, game, "StudioCaptureService" :: any)
+	if not found or not service then
+		error("This version of Roblox Studio can't give pictures to plugins yet. Update Studio and try again.", 0)
+	end
+	local capturer = service :: any
+	if not capturer:RequestScreenshotPermissionAsync() then
 		error("Screenshots aren't allowed yet. Studio asks for permission the first time: press Allow, or turn it on in Studio Settings.", 0)
 	end
-	return StudioCaptureService:CaptureScreenshot(options)
+	local limit = os.clock() + 3
+	while true do
+		local ok, can = pcall(function()
+			return capturer:CanCaptureScreenshot()
+		end)
+		if not ok or can then -- an older Studio doesn't have this question yet, so it's simply tried
+			return capturer
+		elseif os.clock() > limit then
+			error(if Util.dataModel() == "Edit"
+				then "Studio can't take a picture of the place right now. Its 3D view has to be the tab in front, not a script, and no playtest may be running over it."
+				else "Studio can't take a picture of the playtest right now. The window of the game has to be in front.", 0)
+		end
+		task.wait(.2)
+	end
 end
 local function finish(shot: any): any
 	local limit = os.clock() + 15
@@ -673,9 +690,16 @@ local function picture(args: Args): Args
 end
 function tool.screen_capture(args)
 	local back, note = aim(args)
-	local ok, shot = pcall(function()
-		return shrink(finish(capture(picture(args))), args.width or 1280)
-	end)
+	local ok, shot
+	for round = 1, 2 do -- one that failed by chance gets a second try
+		ok, shot = pcall(function()
+			return shrink(finish(camera():CaptureScreenshot(picture(args))), args.width or 1280)
+		end)
+		if ok or string.find(tostring(shot), "allowed yet", 1, true) then
+			break
+		end
+		task.wait(.4)
+	end
 	back()
 	if not ok then
 		error(shot, 0)
@@ -684,8 +708,32 @@ function tool.screen_capture(args)
 end
 local function record(args: Args, call: string, go: (() -> ())?): Args -- plugins can't read Roblox's own video files, so this sends the frames and the server joins them. go: what has to start when the camera is ready
 	local fps, seconds = math.clamp(args.fps or 5, 1, 10), math.clamp(args.seconds or 4, .5, 15)
-	local back, shots = aim(args), {}
+	local service = camera() -- asked once, before anything moves
+	local back = aim(args)
+	local busy, sent, lost, trouble = 0, 0, 0, nil :: string?
 	local started = os.clock()
+	local function take(at: number) -- each picture is made small and sent off while the next ones are taken, so they don't pile up
+		local good, shot = pcall(service.CaptureScreenshot, service, picture(args))
+		if not good then
+			lost += 1
+			trouble = Util.why(shot)
+			return
+		end
+		busy += 1
+		task.spawn(function()
+			local ok, why = pcall(function()
+				local small = shrink(finish(shot), args.width or 640)
+				Link.post("/plugin/part", { call = call, at = at, png = Util.base64(small:GetBuffer()) })
+			end)
+			busy -= 1
+			if ok then
+				sent += 1
+			else
+				lost += 1
+				trouble = Util.why(why)
+			end
+		end)
+	end
 	local ok, why = pcall(function()
 		if go then
 			go()
@@ -694,28 +742,28 @@ local function record(args: Args, call: string, go: (() -> ())?): Args -- plugin
 			local late = started + i / fps - os.clock()
 			if late > 0 then
 				task.wait(late)
+			elseif late < -1.5 / fps then
+				continue -- this computer is slower than that, so some pictures are left out and the time stays right
 			end
-			table.insert(shots, { at = os.clock() - started, shot = capture(picture(args)) })
+			if sent == 0 and lost >= 3 then
+				break -- it won't get better
+			end
+			if busy < 6 then
+				take(os.clock() - started)
+			end
 		end
 	end)
+	local took, limit = os.clock() - started, os.clock() + 20
+	while busy > 0 and os.clock() < limit do -- the camera stays until the last picture is really taken
+		task.wait()
+	end
 	back()
 	if not ok then
 		error(why, 0)
+	elseif sent == 0 then
+		error(`Nothing could be recorded. {trouble or "Studio gave no picture back. Make sure its window is open and not minimized."}`, 0)
 	end
-	local sent = 0
-	for _, frame in shots do
-		local good, shot = pcall(function()
-			return shrink(finish(frame.shot), args.width or 640)
-		end)
-		if good then
-			Link.post("/plugin/part", { call = call, at = frame.at, png = Util.base64(shot:GetBuffer()) })
-			sent += 1
-		end
-	end
-	if sent == 0 then
-		error("No frames could be recorded.", 0)
-	end
-	return { frames = sent, seconds = os.clock() - started }
+	return { frames = sent, seconds = took, lost = if lost > 0 then lost else nil }
 end
 function tool.screen_record(args, call)
 	return record(args, call)
@@ -1260,10 +1308,7 @@ function tool.generate_material(args)
 end
 
 -- Plays an animation in the place you build in, on a character that is only there while it plays
-local playing = 0
-local function preview(clip: KeyframeSequence, seconds: number, kind: string): number
-	playing += 1
-	local mine = playing
+local function dummy(kind: string): (Model, BasePart, Animator)
 	local rig = Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), if kind == "R6" then Enum.HumanoidRigType.R6 else Enum.HumanoidRigType.R15)
 	rig.Name, rig.Archivable = "Roshift Preview", false
 	for _, part in rig:GetDescendants() do
@@ -1271,8 +1316,19 @@ local function preview(clip: KeyframeSequence, seconds: number, kind: string): n
 			part.Color = Color3.fromHex(if part.Name == "Head" or string.find(part.Name, "Hand") or string.find(part.Name, "LowerArm") or string.find(part.Name, " Arm") then "#f0c39a" elseif string.find(part.Name, "Leg") or part.Name == "LowerTorso" then "#454c5e" elseif string.find(part.Name, "Foot") then "#f4f5f7" else "#3f7df0")
 		end
 	end
-	local root, eye = rig:FindFirstChild("HumanoidRootPart") :: BasePart, workspace.CurrentCamera.CFrame
+	local root = rig:FindFirstChild("HumanoidRootPart") :: BasePart
 	root.Anchored = true
+	local humanoid = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
+	animator.Parent = humanoid
+	return rig, root, animator :: Animator
+end
+local playing = 0
+local function preview(clip: KeyframeSequence, seconds: number, kind: string): number
+	playing += 1
+	local mine = playing
+	local rig, _, animator = dummy(kind)
+	local eye = workspace.CurrentCamera.CFrame
 	local flat = eye.LookVector * Vector3.new(1, 0, 1)
 	flat = if flat.Magnitude > .05 then flat.Unit else Vector3.new(0, 0, -1)
 	local spot = eye.Position + flat * 14
@@ -1280,18 +1336,15 @@ local function preview(clip: KeyframeSequence, seconds: number, kind: string): n
 	local ground = if down then down.Position else Vector3.new(spot.X, math.max(0, eye.Position.Y - 8), spot.Z)
 	rig.Parent = workspace.CurrentCamera -- nothing in here is saved with the place
 	rig:PivotTo(CFrame.lookAt(ground + Vector3.new(0, 3, 0), ground + Vector3.new(0, 3, 0) - flat) * CFrame.Angles(0, math.rad(35), 0))
-	local humanoid = rig:FindFirstChildOfClass("Humanoid") :: Humanoid
-	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
-	animator.Parent = humanoid
 	local try = Instance.new("Animation")
 	try.AnimationId = AnimationClipProvider:RegisterAnimationClip(clip) -- an id that only works here, so it plays before it is uploaded
-	local track = (animator :: Animator):LoadAnimation(try)
+	local track = animator:LoadAnimation(try)
 	track.Looped = true
 	track:Play(0)
 	task.spawn(function()
 		local since = os.clock()
 		while mine == playing and rig.Parent and os.clock() - since < seconds do
-			(animator :: Animator):StepAnimations(task.wait())
+			animator:StepAnimations(task.wait())
 		end
 		track:Stop(0)
 		rig:Destroy()
@@ -1944,7 +1997,7 @@ function tool.import_kit(args)
 	return { made = if #made > 40 then { table.unpack(made, 1, 40) } else made, count = #made, unchanged = same, kept = if #kept > 0 then kept else nil }
 end
 
-Vfx.add(tool, { folder = folder, kit = tool.import_kit, aim = aim, record = record, plugin = function()
+Vfx.add(tool, { folder = folder, kit = tool.import_kit, aim = aim, record = record, dummy = dummy, plugin = function()
 	return Tools.plugin
 end })
 

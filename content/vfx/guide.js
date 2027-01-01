@@ -74,5 +74,13 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 4. Status working means it isn't there yet: ask with status. Only say it's in Studio when in_studio is true. Waiting for Studio or failed: tell the person what's missing and use retry after that.
 5. Hook it up to the game: require(game.ReplicatedStorage.VFX.VfxPlayer).play("Name", position), from a server script for everybody. { follow = true } with a part or character for auras and trails, { to = position } for what flies, { scale = 2 }, and .stop() for what goes on. The copy in the Workspace is for looking and editing: set its attribute AutoPlay to Off or delete it when the game plays the effect itself.
 
+## Joined with a move: make_ability
+A summon, a spell, a punch or a slash is one thing: body and effect. Make each effect first, small ones for the wind-up and the big one for the strike, then the move, then make_ability.
+- The move in poses: stand, gather (slow, the body goes away from where the power goes), strike (.1 to .2 seconds), hold .3 to .7 so the effect is seen, back to standing. Summons: one hand charges, then the palm slams down or both arms rise.
+- The big effect starts exactly on the strike pose, not when the move starts. A charge starts with the gathering and ends just before the strike.
+- on: RightHand with a small offset for what sits in the hand, ground with offset [0, 0, -6] for what appears in front. follow: turn for what the hand holds, move for what only goes along, stay for a circle or impact. Something that goes on needs stop.
+- Give the strike a marker, like Hit: the script waits for it with cast.wait("Hit") and does the damage then.
+- Look at the square film: the eye has to read hand, strike, effect as one. Too early or late? Send only effects with the new at.
+
 ## Changing one
 Read it first with action read. Then send only what is different in changes: { layers: { "ground wave": { length: 1.4 } } }. What isn't named stays, also what the person moved by hand. null takes something out, a new name adds something. Slower, stronger, bigger or more of everything: boost { time, bright, size, count }. Another colour: colors { main }, and the pictures get painted again in it. "More cinematic" means a longer build-up, stronger contrast between the hit and the rest, more depth and a slower ending, not simply more particles.`;

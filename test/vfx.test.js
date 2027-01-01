@@ -1,5 +1,5 @@
 // the effect maker without Studio: checks a design, paints and models everything, changes it, and refuses what is broken
-const fs = require('fs'), os = require('os'), path = require('path'), { compile, change } = require('../content/vfx/design.js'), { start } = require('../content/vfx/worker.js'), D = require('./vfx-design.js'), copy = () => structuredClone(D);
+const fs = require('fs'), os = require('os'), path = require('path'), { compile, change } = require('../content/vfx/design.js'), { start } = require('../content/vfx/worker.js'), { bake } = require('../content/vfx/body.js'), D = require('./vfx-design.js'), copy = () => structuredClone(D);
 let good = 0, bad = 0; const is = (what, ok, more = '') => { if (ok) good++; else { bad++; console.log('FAIL', what, JSON.stringify(more).slice(0, 600)); } }, says = (what, edit, re) => { const d = copy(); edit(d); const p = compile(d).problems; is(what, p.length && p.length < 4 && re.test(p.join('\n')), p); };
 (async () => {
   const plan = compile(copy()); is('a good design has no problems', !plan.problems.length, plan.problems); is('layers start at their own time', new Set(plan.items.map(i => i.start)).size > 6);
@@ -8,6 +8,9 @@ let good = 0, bad = 0; const is = (what, ok, more = '') => { if (ok) good++; els
   const before = JSON.stringify(D), c = change(copy(), { colors: { main: '#9a3cff' }, layers: { [D.layers[0].name]: null } }); const next = c.design || c; is('a change takes only that out', next.layers.length === D.layers.length - 1 && next.colors.main === '#9a3cff' && JSON.stringify(D) === before);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vfx-')), files = {}; for (const k in plan.pictures) files[k] = k + '.png'; for (const k in plan.shapes) files['#' + k] = k + '.mesh';
   const r = await start({ plan, dir, files }, () => {}); is('everything is painted and modelled', !r.problems.length, r.problems); is('every file is there', Object.values(files).every(f => fs.statSync(path.join(dir, f)).size > 300)); is('with a preview', fs.statSync(path.join(dir, 'preview.png')).size > 1e5 && r.moments.length === 9);
+  const pose = (time, arm) => ({ time, poses: { RightUpperArm: [arm, 0, 0] } }), move = [pose(0, 0), pose(.3, -60), pose(.5, 90), pose(1, 0)], cast = { plan, files, dir, start: .5, on: 'RightHand', offset: [0, -.3, 0], turn: [0, 0, 0], follow: 'turn' };
+  const two = await start({ casts: [cast], ...bake(move), dir }, () => {}), png = f => { const b = fs.readFileSync(path.join(dir, f)); return [b.readUInt32BE(16), b.readUInt32BE(20), b.includes('acTL')]; }; is('a move with its effect, as a square film', png('preview.png').join() === '480,480,true' && two.moments.length === 9, [png('preview.png'), two]);
+  let ability; try { const make = require('../content/ability.js')({ connected: () => false, current: () => true, home: dir, vfx: { get: () => null }, keep: () => ({}) }); await make({ name: 'X', keyframes: move, effects: [{ effect: 'Nothing', at: .5 }] }); } catch (e) { ability = e.message; } is('an ability without its effect says so', /Nothing/.test(ability || ''), ability);
   fs.rmSync(dir, { recursive: true, force: true }); is('no ready effect in the app', !fs.readdirSync(path.join(__dirname, '../content/vfx')).some(f => /design-|recipe|library|preset/.test(f)));
   console.log(`vfx: ${good} good, ${bad} bad`); process.exit(bad ? 1 : 0);
 })();
