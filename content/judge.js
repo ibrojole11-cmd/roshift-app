@@ -49,7 +49,7 @@ function judge(name, a, ctx) {
   }
   if (name === 'edit_instances') { const lost = (a.changes || []).filter(c => c?.action === 'delete' && !made.has(whole(c.path))); return lost.length ? `It deletes ${lost.length > 3 ? lost.length + ' things' : lost.map(c => last(c.path) || 'something').join(', ')}, which Roshift didn’t make in this chat.` : ''; }
   if (name === 'playtest') { for (const c of a.checks || []) { const code = [c?.expect, ...(c?.steps || []).filter(s => s?.tool === 'execute_luau').map(s => s.args?.code)].map(bare).join('\n'), any = anywhere(code) || (/:\s*(SetAsync|UpdateAsync|IncrementAsync|RemoveAsync)\s*\(/.test(code) ? 'Its test code changes saved data of your players.' : ''); if (any) return any; } return ''; }
-  if (name === 'insert_asset') return a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : '';
+  if (name === 'insert_asset') return a.allow_scripts ? 'Its scripts will be on, and models can hide harmful ones.' : '';
   if (/^make_(voice|sound|music)$/.test(name)) return 'credits';
   if (name === 'connect_blender') return ctx.blender ? '' : 'opens';
   if (name === 'export_blender') return 'files'; if (name === 'undo_redo') return a.also_theirs ? 'That can also take back something you did yourself.' : '';
@@ -65,7 +65,7 @@ function remember(made, name, a, result) { // what the AI just made, so it may t
   if (name === 'multi_edit' && (result?.created || (a.edits || []).every(e => !e?.old_string))) add(result?.path || a.path);
   else if (name === 'edit_instances') for (const c of a.changes || []) { if (c?.action === 'create') add(`${c.parent || c.path || ''}.${c.name || c.class_name}`); }
   else if (name === 'execute_luau') { const t = bare(a.code); for (const m of t.matchAll(/([A-Za-z_]\w*)\s*(?::\s*[\w.]+\s*)?=\s*Instance\.new\s*\([^)]*\)/g)) { const n = new RegExp(`\\b${m[1]}\\.Name\\s*=\\s*["']([^"']+)["']`).exec(t); if (n) made.add('name ' + n[1].toLowerCase()); } }
-  else if (/^(generate_|insert_asset|blender_to_studio|rig_to_studio|figma_to_studio|sound_to_studio|vfx_gen|make_ability|import_assets)/.test(name)) { for (const p of [result?.path, ...(Array.isArray(result?.paths) ? result.paths : []), ...(Array.isArray(result?.items) ? result.items.map(x => x?.path) : [])]) if (typeof p === 'string') add(p); }
+  else if (/^(generate_|insert_asset|add_sounds|blender_to_studio|rig_to_studio|figma_to_studio|sound_to_studio|vfx_gen|make_ability|import_assets)/.test(name)) { for (const p of [result?.path, ...(Array.isArray(result?.paths) ? result.paths : []), ...(Array.isArray(result?.added) ? result.added.map(x => x?.path) : []), ...(Array.isArray(result?.items) ? result.items.map(x => x?.path) : [])]) if (typeof p === 'string') add(p); }
   return made;
 }
 module.exports = { judge, remember, UP };

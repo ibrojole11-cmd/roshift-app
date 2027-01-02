@@ -4,7 +4,7 @@ const P = require('./project.js'), R = require('./review.js'), LIB = require('./
 const BROKEN = /(n['’]?t|not|never) (even )?(work|run|show|do anything)|nothing happens|\b(broken?|bugs?|bugged|errors?|glitch\w*|lag\w*|slow\w*|crash\w*|cheat\w*|hack\w*|exploit\w*|fix\w*|check|review|problems?|wrong|secure|safe)\b/i;
 const SCREEN = /\b(ui|guis?|huds?|menus?|interface|(shop|store|start|title|loading|end|win|death|inventory|settings|pass|reward) ?screens?|inventory|backpack|leaderboards?|scoreboards?|hotbar|crosshair|kill ?feed|loadout|health ?bar|battle ?pass|daily rewards?)\b|\b(add|make|build|create|want|need|give|new|better|upgrade|improve|redesign|polish|restyle)\b.{0,40}\b(shop|store)\b/i; // something people will look at on the screen
 const ONLY_WORDS = /\bdo ?n?['’]?o?t (build|change|make|edit|touch)( it| any\w*)?( yet)?( in my game)?\s*($|[.,;!\n]|just|only)|\b(just|only) (tell|explain|the plan|a plan|answer)|^\s*(why|whats?|where|when|who|which|is|are|does|how (do|does|can|much|many))\b(?! if)/i; // a question, not a job
-const CHANGES = new Set(['multi_edit', 'execute_luau', 'edit_instances', 'insert_asset', 'import_assets', 'undo_redo', 'generate_procedural_model', 'blender_to_studio', 'generate_mesh', 'generate_animation', 'generate_avatar', 'vfx_gen', 'make_ability']), WAIT = 8000;
+const CHANGES = new Set(['multi_edit', 'execute_luau', 'edit_instances', 'insert_asset', 'add_sounds', 'import_assets', 'undo_redo', 'generate_procedural_model', 'blender_to_studio', 'generate_mesh', 'generate_animation', 'generate_avatar', 'vfx_gen', 'make_ability']), WAIT = 8000;
 
 module.exports = function setup({ use, state }) {
   let game = null, stale = true, place = null; const chats = new Map(); // game: the last look at the open place. stale: something may have changed scripts behind our back
@@ -52,7 +52,7 @@ module.exports = function setup({ use, state }) {
       return t;
     }
     if (!CHANGES.has(name)) return ''; if (name === 'execute_luau' && args.data_model && args.data_model !== 'Edit') return '';
-    if (name !== 'multi_edit') { if (/^(execute_luau|undo_redo|insert_asset|import_assets)$/.test(name)) stale = true; run.changed = true; return ''; }
+    if (name !== 'multi_edit') { if (/^(execute_luau|undo_redo|insert_asset|add_sounds|import_assets)$/.test(name)) stale = true; run.changed = true; return ''; }
     const path = result?.path || args.path; run.touched.add(path); if (game) game.scripts = game.scripts.filter(s => s.path !== path);
     try { const p = await look(), found = R.review(p, { only: new Set([path]), alone: true }).filter(o => o.level !== 'tip').slice(0, 8); return found.length ? `\nRoshift read the script and found:\n${R.words(found)}\nFix these now. If something is only missing because you haven't made it yet, make it next.` : ''; } catch { return ''; }
   }

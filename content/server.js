@@ -262,7 +262,7 @@ const PLAY = require('./playtest.js')({ use, ask, peer, repair, tool: n => byNam
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const VFX = require('./vfx.js')({ ask, peer, connected, current: () => newPlugin(peer('Edit'), 7), keep: (...a) => keep(...a), blob: m => blob(m), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN });
 own.make_ability = require('./ability.js')({ ask, connected, current: () => newPlugin(peer('Edit'), 8), blender: async name => { try { return await BLENDER.use('bake', { name }, 90); } catch (e) { throw /^KeyError: 'bake'/.test(e.message) ? Error(OLD_BLENDER) : e; } }, keep: (...a) => keep(...a), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN, vfx: VFX });
-const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120 };
+const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, find_sounds: 90, add_sounds: 90 };
 
 const span = (a, b) => b == null ? `at least ${a}` : a == null ? `at most ${b}` : a === b ? a : `${a} to ${b}`;
 function tidy(schema, args) { // something optional that is sent empty counts as not sent

@@ -4,9 +4,11 @@
 local AnimationClipProvider = game:GetService("AnimationClipProvider")
 local AssetService = game:GetService("AssetService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ContentProvider = game:GetService("ContentProvider")
 local GenerationService = game:GetService("GenerationService")
 local InsertService = game:GetService("InsertService")
 local LogService = game:GetService("LogService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local MaterialService = game:GetService("MaterialService")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
@@ -14,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ScriptEditorService = game:GetService("ScriptEditorService")
 local Selection = game:GetService("Selection")
 local ServerStorage = game:GetService("ServerStorage")
+local SoundService = game:GetService("SoundService")
 local StarterGui = game:GetService("StarterGui")
 local StudioTestService = game:GetService("StudioTestService")
 local UserInputService = game:GetService("UserInputService")
@@ -28,7 +31,7 @@ Tools.plugin = nil :: Plugin?
 local tool: { [string]: (Args, string) -> any } = {}
 
 -- These change the place, so each one becomes a single undo step
-local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true, import_vfx = true }
+local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, add_sounds = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true, import_vfx = true }
 
 -- Every step is named after the answer it belongs to, like "Roshift mk3f9a 12 edit_instances". So only Roshift's own steps are undone, and never yours by accident
 local stepped = 0
@@ -1421,26 +1424,146 @@ function tool.generate_avatar(args)
 end
 
 ---------------------------------------------------------------- assets
-function tool.search_asset(args)
-	local kind, page, out = args.type or "model", args.page or 0, {}
-	local limit = math.min(args.limit or 20, 30)
-	if kind == "audio" then
-		local search = Instance.new("AudioSearchParams")
-		search.SearchKeyword = args.query
-		for i, item in AssetService:SearchAudioAsync(search):GetCurrentPage() :: { any } do
-			if i <= limit then
-				table.insert(out, { id = item.Id, name = item.Title, creator = item.Artist, seconds = item.Duration })
+-- Sounds from the Creator Store, the same ones as in Studio's Toolbox under Audio
+local function look(search: Args, limit: number): ({ Args }, string?)
+	local ask, out, seen = Instance.new("AudioSearchParams"), {}, {}
+	ask.SearchKeyword = search.query
+	ask.AudioSubType = if search.kind == "music" then Enum.AudioSubType.Music else Enum.AudioSubType.SoundEffect -- without this Roblox only looks for music
+	if search.shortest then
+		ask.MinDuration = math.floor(search.shortest)
+	end
+	if search.longest then
+		ask.MaxDuration = math.max(1, math.ceil(search.longest))
+	end
+	local pages: any, why: any = nil, nil
+	for try = 1, 3 do -- Roblox only allows a few searches at a time
+		local ok, got = pcall(AssetService.SearchAudioAsync, AssetService, ask)
+		if ok then
+			pages, why = got, nil
+			break
+		end
+		why = Util.why(got)
+		if not string.find(why, "429") then
+			break
+		end
+		task.wait(try * 2)
+	end
+	if not pages then
+		return out, if string.find(why, "got null") then "Roblox filtered these words. Use other words." elseif string.find(why, "429") then "Roblox wants a break from searching. Try this one again in a minute." else why
+	end
+	for _ = 1, 3 do
+		for _, item in pages:GetCurrentPage() :: { any } do
+			local id = tonumber(item.Id)
+			if id and not seen[id] and #out < limit then
+				seen[id] = true
+				table.insert(out, { id = id, name = item.Title, by = item.Artist, seconds = item.Duration, about = if type(item.Tags) == "table" and #item.Tags > 0 then table.concat(item.Tags, ", ", 1, math.min(#item.Tags, 6)) else nil })
 			end
 		end
-	else
-		local found: any = if kind == "image" then InsertService:GetFreeDecalsAsync(args.query, page) else InsertService:GetFreeModelsAsync(args.query, page)
-		for i, item in found[1].Results do
-			if i <= limit then
-				table.insert(out, { id = item.AssetId, name = item.Name, creator = item.CreatorName })
-			end
+		if #out >= limit or pages.IsFinished or not pcall(pages.AdvanceToNextPageAsync, pages) then
+			break
 		end
 	end
-	return { assets = out, type = kind, page = page }
+	return out, if #out == 0 then "Nothing found. Use one or two plain words." else nil
+end
+function tool.find_sounds(args)
+	local found = {}
+	for i, search in args.searches do
+		if i > 1 then
+			task.wait(0.4)
+		end
+		local sounds, note = look(search, math.clamp(args.limit or 8, 1, 20))
+		table.insert(found, { query = search.query, kind = search.kind or "effect", sounds = if #sounds > 0 then sounds else nil, note = note })
+	end
+	return { found = found }
+end
+
+local function group(name: string): SoundGroup
+	local have = SoundService:FindFirstChild(name)
+	if have and have:IsA("SoundGroup") then
+		return have
+	end
+	local made = Instance.new("SoundGroup")
+	made.Name = name
+	made.Parent = SoundService
+	return made
+end
+function tool.add_sounds(args)
+	local added, failed, ready = {}, {}, {}
+	local waiting = 0
+	for i, want in args.sounds do -- all at the same time, each one is really loaded first
+		waiting += 1
+		task.spawn(function()
+			local ok, why = pcall(function()
+				local about: any = nil
+				local known = pcall(function()
+					about = MarketplaceService:GetProductInfoAsync(want.id, Enum.InfoType.Asset)
+				end)
+				if known and about.AssetTypeId ~= Enum.AssetType.Audio.Value then
+					error("This id isn't a sound.", 0)
+				end
+				local sound = Instance.new("Sound")
+				sound.SoundId = "rbxassetid://" .. want.id
+				local state = Enum.AssetFetchStatus.None
+				ContentProvider:PreloadAsync({ sound }, function(_, status)
+					state = status
+				end)
+				local till = os.clock() + 8
+				while sound.TimeLength == 0 and state ~= Enum.AssetFetchStatus.Failure and os.clock() < till do
+					task.wait(0.1)
+				end
+				if sound.TimeLength == 0 then
+					sound:Destroy()
+					error("It doesn't play in this game. Pick another one from the search.", 0)
+				end
+				ready[i] = { sound = sound, title = known and about.Name or nil }
+			end)
+			if not ok then
+				failed[i] = Util.why(why)
+			end
+			waiting -= 1
+		end)
+	end
+	local till = os.clock() + 45
+	while waiting > 0 and os.clock() < till do
+		task.wait(0.1)
+	end
+	local bad = {}
+	for i, want in args.sounds do
+		local got = ready[i]
+		local ok, why = false, failed[i] or "Roblox didn't answer in time. Try this one again."
+		if got then
+			ok, why = pcall(function()
+				local sound: Sound = got.sound
+				local parent = if want.parent then Util.need(want.parent) else SoundService
+				sound.Name = want.name
+				sound.Volume = want.volume or 0.5
+				sound.Looped = want.looped == true
+				if want.speed then
+					sound.PlaybackSpeed = want.speed
+				end
+				if want.distance then
+					sound.RollOffMode = Enum.RollOffMode.InverseTapered
+					sound.RollOffMaxDistance = want.distance
+				end
+				if want.group then
+					sound.SoundGroup = group(want.group)
+				end
+				local old = parent:FindFirstChild(want.name)
+				if old and old:IsA("Sound") then -- sent again means: use this one instead
+					old.Parent = nil
+				end
+				sound.Parent = parent
+				table.insert(added, { path = Util.path(sound), title = got.title, seconds = math.round(sound.TimeLength * 100) / 100, sound_id = sound.SoundId })
+			end)
+		end
+		if not ok then
+			table.insert(bad, { name = want.name, id = want.id, error = Util.why(why) })
+		end
+	end
+	if #added == 0 then
+		error(`None of the sounds worked. {bad[1].name}: {bad[1].error}`, 0)
+	end
+	return { added = added, failed = if #bad > 0 then bad else nil }
 end
 
 local function scriptsIn(root: Instance, allow: boolean): { string }

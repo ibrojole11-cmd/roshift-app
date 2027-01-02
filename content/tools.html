@@ -51,18 +51,18 @@ const tries = {
   script_read: { path: S }, script_search: { query: 'Roshift' }, script_grep: { query: 'coins' },
   edit_instances: { changes: [{ action: 'create', class_name: 'Part', parent: W, name: 'Roshift Block', properties: { Size: [6, 1, 6], Position: [0, 3, -16], Color: '#6ea8fe', Material: 'SmoothPlastic', Anchored: true } }] },
   inspect_instance: { path: B }, search_game_tree: { path: W, max_depth: 2 }, execute_luau: { code: 'print("Hello from Roshift")\nreturn #workspace:GetChildren()' },
-  generate_animation: { prompt: 'wave', name: 'Roshift Wave' }, generate_material: { prompt: 'old mossy brick', name: 'Roshift Brick', apply_to: [B] },
+  generate_animation: { name: 'Roshift Wave', keyframes: [{ time: 0, poses: { RightUpperArm: [0, 0, 0] } }, { time: 0.3, poses: { RightUpperArm: [0, 0, 150] } }, { time: 0.6, poses: { RightUpperArm: [0, 0, 120] } }, { time: 1, poses: { RightUpperArm: [0, 0, 0] } }] }, generate_material: { prompt: 'old mossy brick', name: 'Roshift Brick', apply_to: [B] },
   generate_procedural_model: { name: 'Roshift Tree', position: [14, 0, -16], parts: [{ name: 'Trunk', shape: 'cylinder', size: [1.5, 7, 1.5], position: [0, 3.5, 0], color: '#694028', material: 'Wood' }, { name: 'Leaves', shape: 'ball', size: [7, 7, 7], position: [0, 9, 0], color: '#4b974b', material: 'Grass' }] },
   generate_mesh: { prompt: 'a small treasure chest', name: 'Roshift Chest', position: [-14, 3, -16] }, generate_avatar: { prompt: 'red', name: 'Roshift Guy', position: [7, 4, -16] },
-  search_asset: { query: 'tree' }, insert_asset: () => ({ asset_id: last.search_asset?.assets?.[0]?.id || 0, position: [-24, 3, -16] }),
+  find_sounds: { searches: [{ query: 'coin', longest: 2 }], limit: 5 }, add_sounds: () => ({ sounds: [{ id: last.find_sounds?.found?.[0]?.sounds?.[0]?.id || 0, name: 'Roshift Coin' }] }),
   store_image: { path: 'roshift-icon.png' }, upload_image: () => ({ images: [last.store_image?.image || 'roshift://image/1'] }),
-  import_assets: { folder: 'Roshift Import Tool', items: [{ name: 'Wave', type: 'animation', prompt: 'wave' }] },
+  import_assets: { folder: 'Roshift Import Tool', items: [{ name: 'Wave', type: 'animation', keyframes: [{ time: 0, poses: { Head: [0, 0, 0] } }, { time: 0.5, poses: { Head: [0, 30, 0] } }, { time: 1, poses: { Head: [0, 0, 0] } }] }] },
   undo_redo: { action: 'undo' }, screen_capture: { camera_position: [0, 14, 14], look_at: [0, 3, -16] }, skill: { name: 'building' }, http_get: { url: 'https://github.com/Roblox/creator-docs/blob/main/content/en-us/studio/mcp.md', search: 'screen_capture' }, subagent: { type: 'explore', keywords: ['coins'] },
   start_stop_play: { action: 'play' }, character_navigation: { position: [12, 3, 12] }, user_keyboard_input: { actions: [{ type: 'press', key: 'W', seconds: 0.6 }, { type: 'press', key: 'Space' }] }, user_mouse_input: { actions: [{ type: 'move', x: 0.5, y: 0.5 }, { type: 'click', x: 0.5, y: 0.5 }] },
   screen_record: { seconds: 3, fps: 5 }, get_console_output: { limit: 30 },
 };
-const after = { script_read: 'multi_edit', script_grep: 'multi_edit', inspect_instance: 'edit_instances', generate_material: 'edit_instances', insert_asset: 'search_asset', upload_image: 'store_image', undo_redo: 'import_assets', character_navigation: 'start_stop_play', user_keyboard_input: 'start_stop_play', user_mouse_input: 'start_stop_play' };
-const makers = ['multi_edit', 'edit_instances', 'generate_animation', 'generate_material', 'generate_procedural_model', 'generate_mesh', 'generate_avatar', 'insert_asset'];
+const after = { script_read: 'multi_edit', script_grep: 'multi_edit', inspect_instance: 'edit_instances', generate_material: 'edit_instances', add_sounds: 'find_sounds', upload_image: 'store_image', undo_redo: 'import_assets', character_navigation: 'start_stop_play', user_keyboard_input: 'start_stop_play', user_mouse_input: 'start_stop_play' };
+const makers = ['multi_edit', 'edit_instances', 'generate_animation', 'generate_material', 'generate_procedural_model', 'generate_mesh', 'generate_avatar', 'add_sounds'];
 const argsOf = n => typeof tries[n] === 'function' ? tries[n]() : tries[n], show = v => JSON.stringify(v, null, 2);
 function mark(n, words, kind = '') { const e = rows[n].is; e.textContent = words; e.className = 'is ' + kind; }
 async function run(n, own) {

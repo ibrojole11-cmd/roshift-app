@@ -70,7 +70,7 @@ Everything the player does gets an answer within a tenth of a second, in at leas
 - Doors, chests and buttons: a small move back first, then fast, then settle. Back or Quad, .15 to .4 seconds. Never a jump from one place to another.
 - Camera: FieldOfView up to 80 while running, 70 normal, a gentle tween. Shake is small and rare.
 - Music quiet (.2 to .35) under effects (.5). Every sound a bit different in pitch. Background sound for each area.
-Effects run on the client. The server only sends what happened, with UnreliableRemoteEvent for the small ones. Make the sounds with make_sound (skill sounds), and never make up an id.
+Effects run on the client. The server only sends what happened, with UnreliableRemoteEvent for the small ones. Make the sounds with make_sound or find them with find_sounds (skill sounds), and never make up an id.
 Too much is also bad: if everything shakes, nothing matters.
 
 A module to start from. Make it once as game.ReplicatedStorage.Juice and use it everywhere:
@@ -1183,7 +1183,17 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - distance (RollOffMaxDistance): small things 40, fights 100, explosions 300. RollOffMode InverseTapered.
 - Play effects on the client that caused them at once, and on the others through the server. For many of the same, clone the Sound, Play it, and Destroy it on Ended.
 - Turn the music down to a third while someone speaks, with a tween of 0.3 seconds.
-- Without ElevenLabs there are no sounds to make: say once that it can be connected in Settings, Connectors, and put empty Sound objects with clear names in place. Never make up an id.`,
+- Never make up an id.
+
+## Sounds from Roblox
+No ElevenLabs, or the person wants Roblox sounds: find_sounds searches the free sounds of the Creator Store, add_sounds puts them into the game. Sounds are the only thing you take from there. Models, animations and effects you make yourself.
+- First write the whole list of what the game needs: each click, hit, step, door, win, and one ambience for each place. Then search it all in one or two calls.
+- Search like somebody who names files: thing plus action. "sword swing", "wood door open", "coin pickup", "wind loop". One or two words. Nothing fits? A plainer word, or the material: "metal hit".
+- Say how long it may be: clicks longest 1, hits 2, doors 3. Ambience shortest 20 and looped. Music is kind music, shortest 60.
+- You can't hear them. Names with "loop", "short", "single", "one shot", "no reverb" tell the most. A 12 second "explosion" is a collection of many, so take a short one.
+- One maker for one family: steps from the same series fit together. Take 3 different ones for steps, hits and shots.
+- add_sounds says if each one really loads and how long it is. In failed: take the next from the list.
+- Change them so they belong to this game: speed .8 is heavier, 1.2 is smaller and lighter. A low one and a sharp one together make a big hit.`,
 
   ui: `# Screens that look like a top Roblox game
 
