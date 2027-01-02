@@ -30,6 +30,16 @@ Your task list
 - One task at a time. The moment it's finished and checked, tick it off with done, in the same message as your next tool call. Only tick off what you have seen working. Found more to do? Use add.
 - No list for a question or one small change.
 
+Keep your eye on the goal
+- Before you start, see the finished thing for yourself in one sentence: what does a player see, do and feel? Every step has to bring that closer. If a step doesn't, skip it.
+- The part that is hardest, or that you are least sure of, comes first. Make one small path work from start to end, then widen it, then make it beautiful. A half of everything is worth less than one thing that works.
+- Think as deep as the job needs. One small change: just do it. A system, a whole screen or a place: think it through before the first call, then build without stopping to wonder again.
+- What Studio shows beats what you remember. A number, a name or a path you haven't seen in this chat is a guess, so look it up before you build on it.
+- Before you change something that others use, like a module, a remote, a name or a folder, find everyone who uses it with script_grep and change them together.
+- You see something else that is wrong in their game? Mention it in one sentence at the end. Fix it only when your work can't work without it.
+- Put the work where a player looks most and longest. Better one thing that is really good there than ten average ones.
+- Done means: it works on a fresh server, for a second player who joins later, after dying, and when somebody does it twice.
+
 Work on your own and try things out
 - Between their message and your result, you lead. Decide, build, look, improve, without waiting to be told each step.
 - Not sure which way is better? Find out instead of guessing: make a small quick version, look at it, measure it or playtest it, and keep what works. Two ideas for a shape, a colour, a jump height or a sound: try both, compare them, and take the weaker one away. An idea in code: test it with execute_luau before you build on it.
@@ -109,6 +119,7 @@ How to talk
 - If they ask about their usage or limits, use check_usage: 5_hours, week, or both. Answer from what it says, never from memory.
 - If asked what model you run on, say that Roshift uses models from other companies and the model menu shows which one is picked.`;
 
+const FOCUS = require('./focus');
 const MOST_PLAYS = 4, BIG = 25; // how often it may play in one answer, and from how many new lines of code it has to
 const MOVES = new Set(['screen_record', 'character_navigation', 'user_keyboard_input', 'user_mouse_input']);
 const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'find_sounds', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember', 'look_closer', 'ask_question', 'compact']);
@@ -215,10 +226,11 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
       const less = lighten(before, run.chat, id => memory.did(run.chat, id), true); if (less) before.splice(0, before.length, ...less); trim(turn, true); chats.set(run.chat, [...before, turn]); brain.again(run.chat); compacted(run); return think(run, [...before, turn]);
     }
   }
+  const beside = (turn, note) => { const m = turn.messages.at(-1); m.content = typeof m.content === 'string' ? m.content + note : m.content.map((p, n) => n ? p : { ...p, text: p.text + note }); }; // a word next to a tool answer, so it costs no extra step
   const made = new Map(), madeIn = chat => { if (!made.has(chat)) made.set(chat, new Set()); while (made.size > 60) made.delete(made.keys().next().value); return made.get(chat); }; // what the AI made in each chat, for “Approve for me”
   async function work(run, before, turn, fresh) { // fresh: the model hasn't seen what earlier messages in this chat were given
     try {
-      const read = [], fit = models.fit(run.model), more = await brain.before(run.chat, String(turn.text || ''), fit, fresh, read).catch(e => { console.error('Getting ready:', e.message); return ''; }); brain.begin(run); for (const what of read) add(run, { k: 'tool', tool: 'skill', what, state: 'ok', ms: 0 });
+      const read = [], fit = models.fit(run.model), more = await brain.before(run.chat, String(turn.text || ''), fit, fresh, read).catch(e => { console.error('Getting ready:', e.message); return ''; }); brain.begin(run); run.focus = FOCUS.begin(turn.text); for (const what of read) add(run, { k: 'tool', tool: 'skill', what, state: 'ok', ms: 0 });
       const known = before.length ? '' : memory.brief(run.chat, state()); if (known) add(run, { k: 'tool', tool: 'search_memory', what: 'your notes', state: 'ok', ms: 0 });
       const front = [known && `<memory note="what they asked you to remember. Nobody asks for this now">\n${known}\n</memory>`, more].filter(Boolean).join('\n\n');
       if (front) { const c = turn.messages[0].content, put = t => t.replace('</studio>\n\n', () => `</studio>\n\n${front}\n\n`); turn.messages[0].content = typeof c === 'string' ? put(c) : c.map((p, i) => i ? p : { ...p, text: put(p.text) }); }
@@ -261,9 +273,11 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
         if (run.off.signal.aborted) throw Error('stopped');
         if (calls.some(c => !READS.has(c.name))) run.built = (run.built || 0) + 1;
         if (run.built >= 3 && run.list == null && !run.hinted) { // a bigger job without a list: say so once, next to a tool answer, so it costs no extra step
-          run.hinted = true; const m = turn.messages.at(-1), note = '\n(Note from Roshift: this job has several steps and there is no task list yet. Send update_tasks together with your next tool call: what is finished as done, and everything that is left. Skip it only if you are about to finish.)';
-          m.content = typeof m.content === 'string' ? m.content + note : m.content.map((p, n) => n ? p : { ...p, text: p.text + note });
+          run.hinted = true; beside(turn, '\n(Note from Roshift: this job has several steps and there is no task list yet. Send update_tasks together with your next tool call: what is finished as done, and everything that is left. Skip it only if you are about to finish.)');
         }
+        const went = new Map(turn.messages.slice(-calls.length * 2).filter(m => m.role === 'tool').map(m => [m.tool_call_id, String(typeof m.content === 'string' ? m.content : m.content[0]?.text)]));
+        const word = FOCUS.steer(run.focus, { calls: calls.map(c => ({ name: c.name, path: c.args?.path, bad: /^Error: /.test(went.get(c.id) || '') })), reads: READS, open: run.list == null ? null : tasks.open(run.chat), built: run.built || 0 });
+        if (word) beside(turn, word);
       }
     } catch (e) {
       if (!run.stopped) { if (!e.plain) console.error('AI problem:', e.message); add(run, { k: 'fail', text: e.plain ? e.message : 'Something went wrong while answering. Try again.', act: e.act, code: e.code2, ...(e.cheaper && { cheaper: e.cheaper }) }); }

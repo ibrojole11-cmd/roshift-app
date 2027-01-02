@@ -33,8 +33,9 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     })();
   }
   const mine = async () => ({ Authorization: `Bearer ${await token()}` });
-  let offer = { at: 0, yearly: false, off: 0 }; // what the server sells right now: yearly plans, and percent off a month
-  const offers = async () => { if (Date.now() - offer.at > 3e5) try { const { code, data } = await ask('/functions/v1/billing'); if (code === 200 && data) offer = { at: Date.now(), yearly: data.yearly === true, off: [10].includes(data.off) ? data.off : 0 }; else offer.at = Date.now() - 24e4; } catch { offer.at = Date.now() - 24e4; } return offer; }; // no answer: asked again in a minute
+  let offer = { at: 0, yearly: false, off: 0, save: 0 }; // what the server sells right now: yearly plans, percent off a month, and percent off a year
+  const some = n => Number.isInteger(n) && n > 0 && n < 91 ? n : 0;
+  const offers = async () => { if (Date.now() - offer.at > 3e5) try { const { code, data } = await ask('/functions/v1/billing'); if (code === 200 && data) { const d = data.sale || data; offer = { at: Date.now(), yearly: d.yearly === true, off: some(d.off), save: data.sale ? some(d.save) : 20 }; } else offer.at = Date.now() - 24e4; } catch { offer.at = Date.now() - 24e4; } return offer; }; // no answer: asked again in a minute
   const trips = []; // the random words of payments that were opened. Stripe's page comes back with one, so no other website can pretend
   const pay = async body => {
     const word = b64(18), { code, data } = await ask('/functions/v1/billing', { ...body, app: true, back: `${port}.${word}` }, await mine());
@@ -63,7 +64,7 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     },
     async logout() { const was = me; set(null); if (was) await ask('/auth/v1/logout?scope=local', {}, { Authorization: `Bearer ${was.access_token}` }).catch(() => {}); return {}; },
     async status() { // who is logged in, their plan and what they bought
-      if (!me) return { in: false }; let row = null, late = false; const { yearly, off } = await offers(), sale = { yearly, off };
+      if (!me) return { in: false }; let row = null, late = false; const { yearly, off, save } = await offers(), sale = { yearly, off, save };
       try { const { code, data } = await ask('/rest/v1/accounts?select=plan,paid_plan,status,renews_at,cancels,extra_bought_cents,extra_used_cents,launch_spot' + (yearly ? ',yearly' : ''), null, await mine()); if (code === 200) row = data?.[0] || {}; } catch (e) { if (e.out) return { in: false }; late = true; }
       if (!me) return { in: false }; const { name, email, photo, id } = me.user, base = { in: true, id, name, email, photo, sale };
       if (!row) return { ...base, known: false, offline: late };

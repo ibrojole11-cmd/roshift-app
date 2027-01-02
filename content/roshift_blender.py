@@ -421,6 +421,19 @@ def move(o, by):
     for x in (o if isinstance(o, (list, tuple)) else [o]): x.location = Vector(x.location) + Vector(by)
     return o
 # ---------------------------------------------------------------- textures. Drawn here from numbers, so they repeat without a seam and belong to nobody else
+class _Got(tuple):  # several pictures at once. Works as a, b = d.spots(5), as got.edge, and where one picture is expected it is the first one
+    def __new__(cls, **kw): t = tuple.__new__(cls, kw.values()); t._names = tuple(kw); return t
+    def __getattr__(t, k):
+        if k.startswith("_") or k not in t._names: raise AttributeError(f"There is no {k} in this. It gives: {', '.join(t._names)}." if not k.startswith("_") else k)
+        return t[t._names.index(k)]
+    def __array__(t, dtype=None, copy=None): return np.asarray(t[0], dtype)
+    def __mul__(t, o): return t[0] * o
+    def __add__(t, o): return t[0] + o
+    def __sub__(t, o): return t[0] - o
+    def __rsub__(t, o): return o - t[0]
+    def __truediv__(t, o): return t[0] / o
+    __rmul__, __radd__ = __mul__, __add__
+    __array_priority__ = 1000
 class _Draw:  # one square that repeats. x goes right and y goes up, both from 0 to 1
     def __init__(s, n, seed):
         s.n, s.rng = n, np.random.default_rng(int(seed) & 0xffffffff); a = (np.arange(n, dtype=np.float32) + .5) / n; s.x, s.y = np.meshgrid(a, a); s.one = np.ones((n, n), np.float32)
@@ -441,18 +454,18 @@ class _Draw:  # one square that repeats. x goes right and y goes up, both from 0
         for b in (-1, 0, 1):
             for a in (-1, 0, 1):
                 u, v = (i + a) % cx, (j + b) % cy; ex, ey = x - i - a - px[v, u], y - j - b - py[v, u]; d = np.hypot(ex, ey); closer = d < near; ox, oy = np.where(closer, ex, ox), np.where(closer, ey, oy); second = np.where(closer, near, np.minimum(second, d)); who = np.where(closer, v * cx + u, who); near = np.where(closer, d, near)
-        s.off = (ox, oy); return near, second - near, who, shade.ravel()[who]
+        s.off = (ox, oy); return _Got(near=near, edge=second - near, who=who, shade=shade.ravel()[who])
     def blocks(s, rows, cols, gap, shift=.5, at=None, uneven=0):  # rows of blocks: how far inside each one, its shade, where in it from 0 to 1, its row
         x, y = at or (s.x, s.y); y = (y % 1) * rows; row = np.floor(y).astype(np.int32) % rows; x = (x % 1) * cols + (row * shift if shift != "any" else s.rng.random(rows, np.float32)[row] * cols); base = np.floor(x); fx = x - base; col = base.astype(np.int32) % cols; fy = y - np.floor(y)
         if uneven: cutx = .5 + (s.rng.random((rows, cols), np.float32) - .5) * uneven; c = cutx[row, col]; left = fx < c; fx = np.where(left, fx / c, (fx - c) / (1 - c)); wide = np.where(left, c, 1 - c); col = col * 2 + np.where(left, 0, 1)
         else: wide = 1.0
-        in_ = np.minimum(np.minimum(fx, 1 - fx) * wide / cols, np.minimum(fy, 1 - fy) / rows); return np.clip((in_ - gap / 2) * 1.0, 0, 1), s.rng.random((rows, cols * 2), np.float32)[row, col], fx, fy, row
+        in_ = np.minimum(np.minimum(fx, 1 - fx) * wide / cols, np.minimum(fy, 1 - fy) / rows); return _Got(inside=np.clip((in_ - gap / 2) * 1.0, 0, 1), shade=s.rng.random((rows, cols * 2), np.float32)[row, col], fx=fx, fy=fy, row=row)
     def stamp(s, count, shape, size=1.4):  # the same small shape many times, each one turned another way. shape gets (along, across, shade) and says how high it is there, below 0 is nothing
         x, y = s.x * count, s.y * count; i, j = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32); px, py, turn, shade, tall = (s.rng.random((count, count), np.float32) for _ in range(5)); h, c, t = s.one * -1, s.one * 0, s.one * 0
         for b in (-1, 0, 1):
             for a in (-1, 0, 1):
                 u, v = (i + a) % count, (j + b) % count; dx, dy, w = x - i - a - px[v, u], y - j - b - py[v, u], turn[v, u] * math.tau; k, l = np.cos(w), np.sin(w); p, q = (dx * k + dy * l) * size, (dy * k - dx * l) * size; up = shape(p, q, shade[v, u]); up = np.where(up > 0, up * .6 + tall[v, u] * .4, -1); hit = up > h; h = np.where(hit, up, h); c = np.where(hit, shade[v, u], c); t = np.where(hit, q, t)
-        return h, c, t
+        return _Got(height=h, shade=c, across=t)
     def grain(s, rough=1.0, low=2, high=None, tall=1.0):  # uneven the way real things are: big shapes strong, small ones weaker. rough 0 is fine sand, 1 is stone, 1.8 soft clouds. low and high: how many lumps fit side by side. tall above 1 stretches it along x
         f = np.hypot(np.fft.rfftfreq(s.n)[None] * s.n * tall, np.fft.fftfreq(s.n)[:, None] * s.n); f[0, 0] = 1; k = f ** -rough * (f >= low) * (1 if high is None else f <= high); k[0, 0] = 0
         return _even_out(np.fft.irfft2(np.fft.rfft2(s.rng.standard_normal((s.n, s.n), np.float32)) * k, (s.n, s.n)).astype(np.float32))
@@ -482,7 +495,7 @@ class _Draw:  # one square that repeats. x goes right and y goes up, both from 0
                 g = (j + b) % count, (i + a) % count; px, py, turn, big, thin, lift, shade = (k[g] for k in r[:7]); w = turn * math.tau; k, l = np.cos(w), np.sin(w); dx, dy = x - i - a - .5 - (px - .5) * .9, y - j - b - .5 - (py - .5) * .9; rad = size * (.35 + .65 * big * big) * .95; p, q = (dx * k + dy * l) / rad, (dy * k - dx * l) / (rad * (1 - long * thin)); m = np.sqrt(p * p + q * q)
                 for z in range(4): w = (z + r[7 + z][g] * .8) * math.pi / 2; m = np.maximum(m, (p * np.cos(w) + q * np.sin(w)) / (1 - sharp * .45 * r[11 - z][g]))
                 t = np.clip(1 - m, 0, 1); up = (np.minimum(t / max(1 - flat, .05), 1) ** .62 * (.55 + .45 * lift) + (p * (shade - .5) + q * (big - .5)) * .22 * sharp) * (m < 1) * (shade >= rare); hit = up > h; h, c, e = np.where(hit, up, h), np.where(hit, shade, c), np.where(hit, t, e)
-        return np.clip(h, 0, 1), c, e
+        return _Got(height=np.clip(h, 0, 1), shade=c, rim=e)
     def planes(s, cells, tall=1.0, at=None):  # broken flat faces, each one leaning another way
         cy = max(1, round(cells * tall)); *_, who, r = s.spots(cells, cy, 1, at or s.bend(.5 / cells, cells * 1.4, 4)); dx, dy = s.off; tx, ty = ((s.rng.random(cells * cy, np.float32)[who] - .5) * 1.5 for _ in (0, 1)); return np.clip(.5 + (r - .5) * .55 + dx * tx + dy * ty, 0, 1)
     def cracks(s, cells, width=.03, much=.6):  # a net of cracks that get thinner and stop. 1 is inside one
@@ -503,10 +516,10 @@ class _Draw:  # one square that repeats. x goes right and y goes up, both from 0
     def rings(s, lines=8, wild=1.0, knots=2, tall=3):  # lines that grew: wood, agate, layers of stone. They run along x and flow around knots. Gives 0 to 1 over each line, slow then sudden, and where the knots are
         slow = s.noise(1, 4, .4, max(1, round(tall * .7))); pull, eye = s.one * 0, s.one * 0
         for i in range(knots): kx, ky, big = *s.rng.random(2), .6 + s.rng.random() * .7; dx, dy = s.x - kx, s.y - ky; dx -= np.round(dx); dy -= np.round(dy); q = np.hypot(dx * 8 / big, dy * 17 / big); pull += dy * lines * 1.5 * np.exp(-q * q * .55) - q * 1.1 * np.exp(-q * 1.5); eye = np.maximum(eye, np.exp(-(q * 2.3) ** 2))
-        w = (s.y * lines + (slow - .5) * 3.2 * wild + pull + (s.grain(.55, 6, None, 26) - .5) * .13 + (s.noise(3, 3, .5, 4) - .5) * .7 * wild) % 1; return np.where(w < .8, (w / .8) ** 2.2, 1 - _step(.8, 1, w)), eye
+        w = (s.y * lines + (slow - .5) * 3.2 * wild + pull + (s.grain(.55, 6, None, 26) - .5) * .13 + (s.noise(3, 3, .5, 4) - .5) * .7 * wild) % 1; return _Got(lines=np.where(w < .8, (w / .8) ** 2.2, 1 - _step(.8, 1, w)), knots=eye)
     def weave(s, n, over=None, twist=3.0, fuzz=.5):  # yarn that goes over and under. over(i, j) says where the one along x lies on top: (i + j) % 2 == 0 is plain, (i + j) % 4 < 2 is twill. Gives the height, where the one along x is on top, and a shade for each yarn
         wob = (s.noise(7, 3) - .5) * .5 / n; u, v = (s.x + wob) * n, (s.y + wob) * n; i, j = np.floor(u).astype(int) % n, np.floor(v).astype(int) % n; fu, fv = u % 1 - .5, v % 1 - .5; top = (over or (lambda i, j: (i + j) % 2 == 0))(i, j); tx, ty, sx, sy = (.38 + s.rng.random(n, np.float32) * .13)[j], (.38 + s.rng.random(n, np.float32) * .13)[i], s.rng.random(n, np.float32)[j], s.rng.random(n, np.float32)[i]
-        rx, ry = np.sqrt(np.clip(1 - (fv / tx) ** 2, 0, 1)), np.sqrt(np.clip(1 - (fu / ty) ** 2, 0, 1)); ax, ay = np.clip(np.cos(fu * math.pi), 0, 1) ** .5, np.clip(np.cos(fv * math.pi), 0, 1) ** .5; hx, hy = rx * np.where(top, .55 + .45 * ax, .42), ry * np.where(top, .42, .55 + .45 * ay); up = hx > hy; h = np.maximum(hx, hy); tw = np.where(up, np.sin((u * twist + fv * 2.2) * math.tau), np.sin((v * twist + fu * 2.2) * math.tau)); return np.clip(h * .82 + tw * .1 * (h > .2) + (s.grain(.4, 60) - .5) * .12 * fuzz, 0, 1), up, np.where(up, sx, sy)
+        rx, ry = np.sqrt(np.clip(1 - (fv / tx) ** 2, 0, 1)), np.sqrt(np.clip(1 - (fu / ty) ** 2, 0, 1)); ax, ay = np.clip(np.cos(fu * math.pi), 0, 1) ** .5, np.clip(np.cos(fv * math.pi), 0, 1) ** .5; hx, hy = rx * np.where(top, .55 + .45 * ax, .42), ry * np.where(top, .42, .55 + .45 * ay); up = hx > hy; h = np.maximum(hx, hy); tw = np.where(up, np.sin((u * twist + fv * 2.2) * math.tau), np.sin((v * twist + fu * 2.2) * math.tau)); return _Got(height=np.clip(h * .82 + tw * .1 * (h > .2) + (s.grain(.4, 60) - .5) * .12 * fuzz, 0, 1), top=up, shade=np.where(up, sx, sy))
     def poly(s, points, soft=.004):  # an outline of your own: [(x, y), ...]. 1 inside
         p = np.array(points, np.float32); inside, far = np.zeros((s.n, s.n), bool), s.one * 9
         for (x1, y1), (x2, y2) in zip(p, np.roll(p, -1, 0)):
@@ -972,7 +985,7 @@ class _Model:  # the whole surface of a model, every dot of its picture at once.
     def spots(s, size, at=None):  # round cells in space: how far to the nearest middle, how far to the line between two, and a number for each cell
         s._n += 1; x, y, z = at or (s.x, s.y, s.z); x, y, z = x / size, y / size, z / size; i, j, l = (np.floor(a).astype(np.int64) for a in (x, y, z)); near, second, who = s.one * 9, s.one * 9, s.one * 0
         for a, b, c in itertools.product((-1, 0, 1), repeat=3): h = [_hash3(i + a, j + b, l + c, s._seed * 31 + s._n * 7 + t) for t in range(4)]; d = np.sqrt((i + a + h[0] - x) ** 2 + (j + b + h[1] - y) ** 2 + (l + c + h[2] - z) ** 2); near_ = d < near; second = np.where(near_, near, np.minimum(second, d)); who = np.where(near_, h[3], who); near = np.where(near_, d, near)
-        return near, second - near, who
+        return _Got(near=near, edge=second - near, who=who)
     def dot(s, at, r, soft=.02): return _step(r + soft, r - soft, np.sqrt((s.x - at[0]) ** 2 + (s.y - at[1]) ** 2 + (s.z - at[2]) ** 2))  # a ball in space. 1 inside
     def line(s, a, b, width, soft=.02): a, b = np.array(a, np.float32), np.array(b, np.float32); d = b - a; p = np.stack((s.x, s.y, s.z), -1) - a; t = np.clip(p @ d / max(float(d @ d), 1e-9), 0, 1); return _step(width / 2 + soft, width / 2 - soft, np.linalg.norm(p - t[:, None] * d, axis=1))  # a stripe from a to b
     def band(s, v, a, b, soft=.02): return _step(a - soft, a + soft, v) * _step(b + soft, b - soft, v)  # 1 where v lies between a and b, like m.band(m.z, 1, 1.3)

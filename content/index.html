@@ -934,13 +934,13 @@ const modes = [
 const FROM = { 'claude-opus-5-6': 'plus', 'gpt-6.3-astra': 'plus', 'claude-fable-5-2': 'max' }; // the first plan that has it. The server checks this too
 const efforts = ['Low', 'Medium', 'High', 'Extra high']; // each step costs one more dollar sign. Extra high comes with Plus and Max
 const account = { name: 'You', email: '', photo: '', plan: 'none', known: false, paid: false, bought: { total: 0, used: 0 } }; // filled in by server.js with your real account, see askAccount()
-const plans = [ // cheapest first. The same as on the website. price: a normal month, year: a whole year with 20% off
-  { id: 'lite', name: 'Lite', price: 10, year: 96, use: 'Standard usage', about: 'For getting your first game going', has: ['Sonnet 5.6 and GPT-6.2 Sol', 'DeepSeek V4.1 Flash, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra and Haiku 5.5', 'Priority AI', 'Roblox Studio, Blender, Figma and ElevenLabs'] },
-  { id: 'plus', name: 'Plus', price: 20, year: 192, use: '2× usage', about: 'For building every week', has: ['Every frontier model, except Fable 5.2', 'Twice the usage of Lite', 'Extra high reasoning', 'Everything in Lite'] },
-  { id: 'max', name: 'Max', price: 40, year: 384, use: '4× usage', about: 'For going all in', has: ['Fable 5.2, only on Max', 'Twice the usage of Plus', 'Everything in Plus'] },
+const plans = [ // cheapest first. The same as on the website. price: a normal month. The discounts come from the server, see sale
+  { id: 'lite', name: 'Lite', price: 10, use: 'Standard usage', about: 'For getting your first game going', has: ['Sonnet 5.6 and GPT-6.2 Sol', 'DeepSeek V4.1 Flash, GLM 5.3 Flash, GPT-6 Luna, GPT-6.1 Terra and Haiku 5.5', 'Priority AI', 'Roblox Studio, Blender, Figma and ElevenLabs'] },
+  { id: 'plus', name: 'Plus', price: 20, use: '2× usage', about: 'For building every week', has: ['Every frontier model, except Fable 5.2', 'Twice the usage of Lite', 'Extra high reasoning', 'Everything in Lite'] },
+  { id: 'max', name: 'Max', price: 40, use: '4× usage', about: 'For going all in', has: ['Fable 5.2, only on Max', 'Twice the usage of Plus', 'Everything in Plus'] },
 ];
-const sale = { yearly: false, off: 0 }; let payYear = false; // from the server: does it take yearly payments, and how many percent are off a month. So the app never shows a price that isn't charged
-const byYear = () => sale.yearly && payYear, monthly_ = p => p.price * (1 - sale.off / 100), priceNow = p => byYear() ? p.year / 12 : monthly_(p);
+const sale = { yearly: false, off: 0, save: 0 }; let payYear = false; // from the server: does it take yearly payments, and how many percent are off a month (off) and a whole year (save). So the app never shows a price that isn't charged
+const byYear = () => sale.yearly && payYear, monthly_ = p => p.price * (100 - sale.off) / 100, yearly_ = p => p.price * 12 * (100 - sale.save) / 100, priceNow = p => byYear() ? yearly_(p) / 12 : monthly_(p), cash = n => Number.isInteger(n = Math.round(n * 100) / 100) ? n : n.toFixed(2);
 const myPlan = () => plans.find(p => p.id === account.plan), planName = () => myPlan()?.name || 'No plan'; // the plan you have, if any
 const studio = { name: 'Roblox Studio', about: 'Where Roshift builds and playtests your game', logo: 'studio-logo' };
 const connectors = [
@@ -2886,7 +2886,7 @@ function renderAccount(view) {
 const day = (d, year) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(year && { year: 'numeric' }) });
 function planLine() { // what is true about your plan right now
   const p = myPlan(), on = account.renews && day(new Date(account.renews));
-  return !account.known ? 'Your plan can’t be loaded right now' : !p ? 'Pick a plan below to start' : !account.paid ? `${p.use}, free for you` : account.late ? 'Your last payment didn’t go through' : `${account.yearly ? `$${p.year} a year` : `$${monthly_(p)} a month`}${on ? `, ${account.cancels ? 'ends' : 'renews'} ${on}` : ''}`;
+  return !account.known ? 'Your plan can’t be loaded right now' : !p ? 'Pick a plan below to start' : !account.paid ? `${p.use}, free for you` : account.late ? 'Your last payment didn’t go through' : `${account.yearly ? `$${cash(yearly_(p))} a year` : `$${cash(monthly_(p))} a month`}${on ? `, ${account.cancels ? 'ends' : 'renews'} ${on}` : ''}`;
 }
 function planCard() {
   const p = myPlan();
@@ -2894,9 +2894,9 @@ function planCard() {
     <div class="manage">${p ? '<span class="badge">Current plan</span>' : ''}${account.paid ? '<button type="button" class="btn" data-billing>Manage</button>' : ''}</div></header>
     <dl>${shown().map(l => `<div><dt>${esc(l.name)}</dt><dd>${saysUsed(l)}</dd></div>`).join('')}</dl>${account.launch ? '<p class="perk">Launch offer: your 5-hour limit drains 25% slower</p>' : ''}</div>`;
 }
-const termRow = () => !sale.yearly ? '' : `<div class="seg3 term" role="group" aria-label="How often you pay">${[['Monthly', false, sale.off], ['Yearly', true, 20]].map(([t, y, off]) => `<button type="button" data-term="${y ? 'year' : 'month'}" aria-pressed="${y === payYear}">${t}${off ? `<em>${off}% off</em>` : ''}</button>`).join('')}</div>`;
+const termRow = () => !sale.yearly ? '' : `<div class="seg3 term" role="group" aria-label="How often you pay">${[['Monthly', false, sale.off], ['Yearly', true, sale.save]].map(([t, y, off]) => `<button type="button" data-term="${y ? 'year' : 'month'}" aria-pressed="${y === payYear}">${t}${off ? `<em>${off}% off</em>` : ''}</button>`).join('')}</div>`;
 const planRows = () => `<h3>Plans</h3>${termRow()}<div class="plans" data-label="Change plan"><span class="lead2" hidden>Change plan upgrade downgrade</span>${plans.map(p => { const same = p.id === account.plan, mine = same && (!account.paid || !sale.yearly || payYear === !!account.yearly), paid = mine && (account.paid || !account.known);
-  return `<div class="plan is-${p.id}"><b>${p.name}</b><p class="about">${p.about}</p><p class="price">${priceNow(p) < p.price ? `<s>$${p.price}</s>` : ''}<b>$${priceNow(p)}</b><span>a month</span></p>${sale.yearly || sale.off ? `<p class="deal2">${byYear() ? `$${p.year} billed once a year` : 'Billed monthly. Cancel anytime.'}</p>` : ''}${mine ? `<button type="button" class="btn mine" disabled>${paid ? 'Your plan' : 'Free for you'}</button>` : `<button type="button" class="btn" data-plan="${p.id}">${same ? `Switch to ${payYear ? 'yearly' : 'monthly'}` : `${account.paid ? 'Switch to' : 'Get'} ${p.name}`}</button>`}<p class="puse">${icon('gauge')}${p.use}</p><ul>${p.has.map(x => `<li>${icon('check')}<span>${x}</span></li>`).join('')}</ul></div>`; }).join('')}</div>`;
+  return `<div class="plan is-${p.id}"><b>${p.name}</b><p class="about">${p.about}</p><p class="price">${priceNow(p) < p.price ? `<s>$${p.price}</s>` : ''}<b>$${cash(priceNow(p))}</b><span>a month</span></p>${sale.yearly || sale.off ? `<p class="deal2">${byYear() ? `$${cash(yearly_(p))} billed once a year` : 'Billed monthly. Cancel anytime.'}</p>` : ''}${mine ? `<button type="button" class="btn mine" disabled>${paid ? 'Your plan' : 'Free for you'}</button>` : `<button type="button" class="btn" data-plan="${p.id}">${same ? `Switch to ${payYear ? 'yearly' : 'monthly'}` : `${account.paid ? 'Switch to' : 'Get'} ${p.name}`}</button>`}<p class="puse">${icon('gauge')}${p.use}</p><ul>${p.has.map(x => `<li>${icon('check')}<span>${x}</span></li>`).join('')}</ul></div>`; }).join('')}</div>`;
 /* ---- paying: agree, then Stripe's page opens inside the app. In a plain browser, or in an app from before this, it opens in a browser tab ---- */
 const WEB = 'https://test-landing-jako13.vercel.app', law = (id, name) => `<a href="${WEB}/#${id}" target="_blank" rel="noopener">${name}</a>`;
 const tick = text => `<label class="agree"><input type="checkbox" id="agreeBox"><span>${text}</span></label>`;
@@ -2924,7 +2924,7 @@ function askToPay(title, line, text, data) {
   confirmBox({ title, html: `<div class="payline">${line}</div>${tick(text)}`, yes: 'Continue to payment' }, null);
   const go = $('downBody').querySelector('[data-yes]'); go.removeAttribute('data-yes'); go.disabled = true; $('agreeBox').onchange = e => { go.disabled = !e.target.checked; }; go.onclick = () => toStripe('buy', { ...data, agreed: true }, go);
 }
-function buyPlan(id) { const p = plans.find(x => x.id === id); askToPay(account.paid ? `Switch to ${p.name}` : `Get ${p.name}`, `<span><b>${p.name}</b><small>${p.use}</small></span><span><b>$${byYear() ? p.year : monthly_(p)}</b><small>${byYear() ? 'a year' : 'a month'}</small></span>`, `I have read and agree to the ${law('terms', 'Terms of Service')} and ${law('privacy', 'Privacy Policy')}, including the subscription, billing, and cancellation terms.`, { plan: id, ...(sale.yearly && { every: byYear() ? 'year' : 'month' }) }); }
+function buyPlan(id) { const p = plans.find(x => x.id === id); askToPay(account.paid ? `Switch to ${p.name}` : `Get ${p.name}`, `<span><b>${p.name}</b><small>${p.use}</small></span><span><b>$${cash(byYear() ? yearly_(p) : monthly_(p))}</b><small>${byYear() ? 'a year' : 'a month'}</small></span>`, `I have read and agree to the ${law('terms', 'Terms of Service')} and ${law('privacy', 'Privacy Policy')}, including the subscription, billing, and cancellation terms.`, { plan: id, ...(sale.yearly && { every: byYear() ? 'year' : 'month' }) }); }
 const buyMore = n => askToPay('Add extra usage', `<span><b>Extra usage</b><small>Works on any plan</small></span><span><b>$${n}</b><small>one time</small></span>`, `I have read and agree to the ${law('terms', 'Terms of Service')} and the ${law('billing', 'Billing Policy')}.`, { dollars: n });
 /* ---- weekly roll ---- */
 const still = () => prefs.calm || matchMedia('(prefers-reduced-motion:reduce)').matches;
