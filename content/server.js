@@ -215,8 +215,9 @@ const own = {
   look_closer: async () => { throw Error('This only works inside a chat that has a photo or video in it.'); }, // the page does it, see ai.js
   search_memory: async args => MEMORY.search(args, '', state()), remember: async args => MEMORY.remember(args, '', state()),
   async texture_blender({ look = true, ...args }) {
-    let r; try { r = await BLENDER.use('texture', args, 200); } catch (e) { throw /^KeyError: 'texture'/.test(e.message) ? Error(OLD_BLENDER) : e; } if (!look) return r;
-    try { const { png, width, height, views } = await BLENDER.use('look', {}, 200); return { ...r, views, width, height, media: [keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { ...r, look: 'No picture: ' + e.message }; }
+    let r; try { r = await BLENDER.use('texture', args, 200); } catch (e) { throw /^KeyError: 'texture'/.test(e.message) ? Error(OLD_BLENDER) : e; }
+    const { png: close, ...rest } = r, media = close ? [keep(Buffer.from(close, 'base64'), { type: 'blender' })] : [], first = close ? 'First picture, one row for each texture: one tile in the sun, nine tiles together, and its colour, bumps, roughness (dark is shiny) and height alone.' : ''; if (!look) return { ...rest, views: first, media };
+    try { const { png, width, height, views } = await BLENDER.use('look', {}, 200); return { ...rest, views: [first, (first ? 'Second picture: ' : '') + views].filter(Boolean).join(' '), width, height, media: [...media, keep(Buffer.from(png, 'base64'), { type: 'blender' })] }; } catch (e) { return { ...rest, views: first, media, look: 'No picture: ' + e.message }; }
   },
   async texture_to_studio({ material, name, studs_per_tile, apply_to }) { // so the same texture works on normal parts
     if (!connected()) throw Error('Roblox Studio isn’t connected. Open Studio with the Roshift plugin and press Connect.');

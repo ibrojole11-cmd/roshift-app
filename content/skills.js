@@ -550,19 +550,34 @@ beam((-3.4, 5.5, 1.2), (9.8, 5.5, 12), .8, .25); beam((-2.6, 5.5, 4.9), (8.8, 5.
 beam((-1.8, 4.9, 15.8), (11, 4.9, 15.8), .35, .4); [rs.box('Rail Post', (.3, .3, 3), (x, 4.9, 14.3), timber) for x in (-1.6, 2.5, 6.6, 10.8)]
 rs.box('Table', (7, 3.4, .35), (3, -3, 3.9), timber, .08); [rs.box('Leg', (.6, 2.6, 2.7), (3 + x, -3, 2.5), timber, .08) for x in (-2.8, 2.8)]; [rs.box('Bench', (6.4, 1.3, .3), (3, y, 2.5), timber, .08) for y in (-5.8, -.2)]; [rs.box('Bench Leg', (.4, 1.1, 1.3), (3 + x, y, 1.8), timber) for x in (-2.5, 2.5) for y in (-5.8, -.2)]
 rs.light('Room', (-3, -2, 9.5), '#ffc27a', 26, 1.5); rs.light('Upstairs', (-5, 0, 20), '#ffc27a', 26, 1.4)
-# textures last: strong on stone, roof and timber, quiet on plaster and boards
-rs.texture('Stone', 'stone_wall', '#8f887c', wear=.35, top=[{'what': 'moss', 'amount': .22}], tile=8); rs.texture('Plaster', 'plaster', '#f3e3bf', wear=.3, tile=12); rs.texture('Timber', 'wood', '#5a3b26', wear=.35, tile=5)
-rs.texture('Roof', 'roof_tiles', '#9a4a30', wear=.4, top=[{'what': 'moss', 'amount': .15}], tile=6); rs.texture('Floor', 'planks', '#93683f', tile=8)
+# textures last, drawn for this house: strong on stone, roof and timber, quiet on plaster and boards
+def stone_(d, a, b):
+    near, edge, who, r = d.spots(6, 8, .75, d.bend(.03, 9, 4)); big, mid, fine = d.grain(1.7, 2), d.grain(1.1, 9), d.grain(.35, 70); face = d.planes(14); inside = d.step(0, .22, edge - .05 - (mid - .5) * .07)
+    col = d.ramp(d.even(r * .5 + mid * .3 + face * .25 + fine * .15), '#4b4640', '#6f6a62', a, '#a39a89', '#8d7f6c'); wall = d.lay((.12 + fine * .12, d.shade(b, .75 + fine * .5), .97, 0), (inside * (.55 + r * .18 + (face - .5) * .3 + (mid - .5) * .16 + (fine - .5) * .07), col, .78 + (fine - .5) * .2, 0), d.step(.02, .1, inside), .5)
+    moss = (d.grain(.6, 40), d.ramp(d.even(fine * .6 + d.grain(.8, 40) * .7), '#2b3517', '#4f5e24', '#7c8c3a'), .95, 0); return d.lay(wall, moss, d.step(.62, .98, big * .7 + (1 - inside) * .4) * d.step(.25, .6, d.grain(1, 14) + .15), .4)
+def wood_(d, a, b):
+    lines, knots = d.rings(9, 1, 2); fine = d.grain(.5, 8, None, 24); mid = d.grain(1.2, 5); split = d.step(.8, .93, d.grain(.9, 8, None, 30)) * d.step(.45, .8, d.noise(4, 2))
+    return .62 - lines * .16 + fine * .1 - split * .4, d.shade(d.ramp(d.even(lines * .5 + fine * .4 + (mid - .5) * .6), d.tone(a, .9, 1.35), a, b), 1 - split * .6), .76 + fine * .16, 0
+def boards_(d, a, b):
+    inside, r, fx, fy, row = d.blocks(8, 1, .006, 'any'); lines, knots = d.rings(30, 1, 4); lines = d.at(lines, 0, r * .9); fine = d.grain(.5, 8, None, 24); edge = d.step(0, .004, inside)
+    return edge * (.6 + (r - .5) * .16 - lines * .1 + fine * .08), d.shade(d.ramp(d.even(lines * .45 + fine * .35 + (r - .5) * .8), d.tone(a, .9, 1.25), a, b), .25 + edge * .75), .7 + fine * .18, 0
+def plaster_(d, a, b):
+    big, mid, fine = d.grain(1.8, 2), d.grain(1.3, 7), d.grain(.4, 60); return .5 + (mid - .5) * .4 + (fine - .5) * .12, d.shade(d.ramp(d.even(big * .7 + mid * .4), b, a, d.tone(a, .8, 1.04)), .94 + fine * .08), .9 + (mid - .5) * .12, 0
+def roof_(d, a, b):
+    inside, r, fx, fy, row = d.blocks(9, 9, .006, .5, d.bend(.006, 12)); big, mid, fine = d.grain(1.7, 2), d.grain(1.1, 10), d.grain(.35, 70); edge = d.step(0, .005, inside); lip = d.step(.0, .12, fy)
+    return edge * (.85 - fy * .5 + (r - .5) * .1 + (mid - .5) * .08) * (.4 + lip * .6), d.shade(d.ramp(d.even(r * .8 + mid * .35 + big * .3), b, d.tone(a, 1, .8), a, d.tone(a, .8, 1.25)), (.35 + edge * .65) * (.6 + lip * .4) * (.9 + fine * .15)), .84 + (fine - .5) * .16, 0
+rs.paint('Stone', stone_, '#8f887c', '#57503f', tile=8, deep=.14, hollow=1); rs.paint('Plaster', plaster_, '#f0dfb9', '#cdb78d', tile=12, deep=.05, hollow=.3); rs.paint('Timber', wood_, '#5f4029', '#2c1b12', tile=4, deep=.04, grain=True)
+rs.paint('Roof', roof_, '#9a4a30', '#54261b', tile=7, deep=.14, hollow=1); rs.paint('Floor', boards_, '#96693f', '#4a3120', tile=7, deep=.05, grain=True)
 ` + '```',
 
   blender: String.raw`# Building in Blender with run_blender
 
 1 unit is 1 stud. x is right, y is back, z is up, and the front looks to -y. Build on the ground: the lowest point at z 0, the middle at x 0, y 0. at is always the middle of a piece. rot is in degrees.
 
-Use 4 to 8 materials. Each has its own colour, and the ones that should look real get a texture with rs.texture, see Textures below.
+Use 4 to 8 materials. Each has its own colour, and the ones that should look real get a texture you draw yourself, see Textures below.
 rs.start(name)  starts a model, or starts it again from nothing
 rs.mat(name, color, rough=.55, metal=0, glow=0, alpha=1, roblox='SmoothPlastic')  roblox is the Roblox material: SmoothPlastic, Metal, Wood, WoodPlanks, Glass, Neon, Rubber, Fabric, Leather, Brick, Slate, Rock, Grass, Marble
-rs.texture(mat, look, color=None, quality='high', tile=None, wear=.25, bump=1, top=None, turn=0, seed=0)  puts a texture on everything made of mat. rs.texture(mat, None) takes it off
+rs.paint(mat, draw, color, color2, tile=4, deep=.04, hollow=.6, wear=.2, grain=False)  draws your own texture on everything made of mat, see the skill textures. rs.plain(mat) takes it off
 rs.box(name, (x, y, z), at, mat, bevel=.06, rot=(0, 0, 0), taper=1)  taper .8 makes the top smaller
 rs.cyl(name, r, h, at, mat, r2=None, sides=24, bevel=.04, rot)  stands up. r2 is the top radius. rot (0, 90, 0) lays it along x, (90, 0, 0) along y
 rs.lathe(name, [(radius, height), ...], at, mat, sides=32, rot, bevel=0, smooth=35)  from bottom to top: barrels, bottles, pillars, domes, wheels, pots
@@ -597,28 +612,16 @@ Look inside something, or at one corner, with look_blender from and to, two plac
 Triangles: a prop under 5000, a vehicle or creature under 20000, a building under 60000. Fewer sides on small round things (8 to 14).
 
 Textures
-looks: brick, stone_wall, cobble, planks, wood, bark, shingles, roof_tiles, thatch, plaster, concrete, tiles, marble, rock, dirt, sand, grass, leaves, snow, ice, lava, fabric, leather, metal, painted_metal, rust, diamond_plate, corrugated, asphalt, scales, panel, gravel, fur, crystal, parquet, varnished_wood, brushed_metal, anodized, gunmetal, galvanized, polymer, rubber, plastic, carbon_fiber, canvas, skin, glass, hazard, chain_fence, grate
-- None of them fits (a rug, a banner, alien skin, a sign, tiles with symbols)? Paint your own with rs.paint(mat, draw, color, color2, tile=4, deep=.04). draw gets d, a and b and gives back height, colour, roughness and metal, each 0 to 1, and glow if it should shine:
-  def rug(d, a, b):
-      weave, ring = d.noise(40, 3), d.low(d.abs(d.dot(.5, .5, .5) - d.dot(.5, .5, .34)), 1); star = d.high(d.line(.5, .2, .5, .8, .05), d.line(.2, .5, .8, .5, .05)); k = d.high(ring, star)
-      return .5 + k * .2 + weave * .15, d.mix(d.shade(a, .8 + weave * .3), b, k), .9, 0
-  rs.paint(cloth, rug, '#7a1f2b', '#e0b95a', tile=4)
-  d.x and d.y go from 0 to 1. There is noise(cells, detail), spots, blocks(rows, cols, gap), dot(x, y, r), rect(x, y, w, h), line(x1, y1, x2, y2, width), step(a, b, x), mix, shade, rgb, sin, cos, abs, low, high, where. Always some noise in colour and roughness: one even colour looks like plastic.
-- First the shape, then the textures: a texture never saves a bad shape, and every rs.texture makes the next picture a little slower. texture_blender does the same to a finished model, with many materials in one call.
-- They lay themselves around every piece: flat on walls, around pillars and barrels, boards along the long side. turn=90 turns them across.
-- quality: high has colour, bumps and shine, for realistic, horror, fantasy and anything seen close. basic is one clean painted picture without shine, for cartoon, simulator and low poly games, for small props and for phones. One game uses one of the two.
-- tile is how many studs one picture covers. The default fits a player. Check it on the picture: a brick is about .9 long and .3 high, a board .6 to 1 wide, a roof tile .8. Too big looks like a toy, too small turns to grey noise far away. Small props need a smaller tile, hills and big floors a bigger one.
-- wear 0 is new, .25 normal, .6 old. top puts something on it: [{'what': 'moss', 'amount': .3}]. Also dirt, snow, rust, cracks, scratches, stains, chips, wet. One or two, where a story explains them: moss low and in the shade, rust where water runs, dirt at the ground.
-- Two or three strong textures in a model are enough: walls, roof, wood. Trims, glass, lamps, doors and small metal stay plain or nearly plain, so the eye can rest. Neighbours differ in brightness: light walls, dark roof, middle wood.
-- The same kind of thing in two places: two materials with another seed and a slightly different colour, so it doesn't look copied.
-- bake_blender for what is seen close: weapons, props, vehicles, characters. It turns all materials into one set of pictures with soft edges, worn corners, dust on top and dirt in the corners, and makes it one light mesh. style realistic or stylized. Order: shape, textures, check_blender with fix, bake_blender, look, then rig_blender or blender_to_studio. Something to change? undo, change it, bake again. Not for houses.
-- Each texture with high quality is 3 pictures in Roblox. Use up to 6 in one model, and the same material again in the next one. They are uploaded to the person's account the first time only.
-- They come along with blender_to_studio. For parts, floors and walls made in Studio: texture_to_studio, then the Material and MaterialVariant of the part.
+- You draw each one yourself with rs.paint(mat, draw, color, color2, tile, deep): the skill textures shows how. There is no library.
+- First the shape, then the textures: a texture never saves a bad shape. texture_blender does it to a finished model, with a close-up of every one.
+- They lay themselves around every piece: flat on walls, around pillars and barrels, and with grain=True along the long side of boards and beams. turn=90 turns them across. They come along with blender_to_studio. For parts, floors and walls made in Studio: texture_to_studio, then the Material and MaterialVariant of the part.
+- Two or three strong ones in a model are enough: walls, roof, wood. Trims, glass, lamps and small metal stay plain or nearly plain. The same kind of thing in two places: two materials with another seed and a slightly different colour.
+- bake_blender for what is seen close: weapons, props, vehicles, characters. One light mesh with worn edges, dust and dirt where they belong, and with code your own markings painted on. Not for houses.
 
 Recipes
 - Car: chassis, lower body, hood, cabin with taper .8, rs.cut wheel arches (cylinders along x), glass box just inside the cabin with cut windows, bumpers, grille with a row of bars, lights, mirrors, door lines and handles, exhaust. Wheels: tire, rim, 5 spokes with rs.ring around X, each wheel an rs.part.
 - Sword: rs.plate blade with a pointed outline and bevel, a thinner dark groove, guard, grip with rs.tube rings around it, pommel ball. Standing up, 5 to 6 high.
-- Gun: 3 to 4 studs, front to -y. Receiver with rs.loft (round .3), lower part with rs.plate from a real side outline, rs.cut for the port and slots, handguard with rs.loft, barrel and muzzle brake with rs.lathe, rs.rail on top, sight with a glass lens, grip as a loft that leans back, trigger guard with rs.tube, stock as a loft, rs.bolt for pins. Magazine, Bolt and Trigger each an rs.part with rs.pivot. Looks: anodized receiver, gunmetal barrel, polymer grip, rubber pad. Then bake_blender. For first person read the skill rigs.
+- Gun: 3 to 4 studs, front to -y. Receiver with rs.loft (round .3), lower part with rs.plate from a real side outline, rs.cut for the port and slots, handguard with rs.loft, barrel and muzzle brake with rs.lathe, rs.rail on top, sight with a glass lens, grip as a loft that leans back, trigger guard with rs.tube, stock as a loft, rs.bolt for pins. Magazine, Bolt and Trigger each an rs.part with rs.pivot. Draw a fine matt metal for the receiver, a darker smoother one for the barrel, a pebbled plastic for the grip. Then bake_blender. For first person read the skill rigs.
 - Tree: trunk rs.tube with r2, 3 to 5 branches, crowns of rs.ball detail 2 with rs.rough .35, two greens.
 - Rock: rs.ball detail 2, flat egg shape, rs.rough .4, a smaller second one next to it. Sink it a little.
 - Creature: balls and tubes that overlap, melted with rs.fuse into one skin, belly in a lighter colour, eyes, horns and claws as hard pieces. Then bones and a walk: the skill rigs has a whole one.
@@ -669,6 +672,87 @@ for name, x, y in (('Front Left', 2.75, -4.7), ('Front Right', -2.75, -4.7), ('B
 In Studio: everything arrives anchored, one MeshPart for each material, and each rs.part as a model of its own. The front looks to -z and the right side is on the other side of x. Its pivot is the middle of its bottom. Then screen_capture it with target to see it in the game's light, and add lights, sounds, prompts and scripts there.
 If the person changed something in Blender by hand, look first and keep it.`,
 
+  textures: String.raw`# Drawing textures: how to make any surface yourself
+
+There is no library. You draw every texture with a small function, for this game and this object. That is how artists make materials too: shapes, then wear, then colour and shine that follow from both. Learn to take a surface apart, and you can make all of them.
+
+## First think, in this order
+1. What made it? That decides the shapes.
+   - broken or stacked (stone, rubble, ice, dried mud): d.spots, d.stones, d.planes, d.cracks
+   - built (bricks, boards, tiles, panels, plates): d.blocks, d.rect, d.line, d.poly, d.dot for bolts
+   - grown (wood, agate, bark, horn, scales, fur, grass, leaves): d.rings, d.comb, d.stamp, d.ridge
+   - made of yarn (cloth, rope, baskets, carbon fibre): d.weave
+   - poured, pressed or sprayed (plaster, concrete, plastic, rubber, paint, skin): d.grain and d.noise, very soft
+   - drawn (signs, banners, circuits, runes, hazard lines, symbols): d.poly, d.line, d.text, d.blocks
+2. What happened to it since? Water runs down (d.drip), dirt and moss stay low (d.hollow, 1 - h), edges and tops get rubbed (d.crest), paint breaks off in islands, rust starts in wounds, sun bleaches. Pick one or two stories, not all.
+3. What colours are in it? Look at a real one in your mind: 3 to 5, never one. Shadows a little colder or redder, tops warmer or greyer. d.ramp with the height or the noise you already have.
+4. How does it shine? Roughness is half of the realism: polished .15 to .3, painted or varnished .3 to .5, skin, leather, plastic .45 to .65, wood, stone .7 to .85, cloth, soil, rust, moss .9 and up. It never is one number: touched places are smoother, dirty ones rougher.
+5. Metal is 1 on bare metal and 0 on everything else. Rust, paint and dirt on metal are 0. Bare metal is bright: steel #b8babd, iron #a19d98, gold #ffd68a, copper #f7bfa4, aluminium #e6e7e8.
+
+## Three sizes of detail, always
+Big: 2 to 4 soft patches over the tile, so it isn't one colour from far away. Middle: the bricks, boards, stones, folds. Fine: grain you only see from close. Every one of them in height, in colour and in shine. Most weak textures miss one of the three, or have them all equally strong: middle strongest, big about half of it, fine weakest.
+
+## rs.paint(mat, draw, color, color2, tile=4, deep=.04, hollow=.6, wear=.2, quality='high', turn=0, seed=1, size=None, grain=False, roblox=None, worn=None)
+draw(d, a, b) gives back (height, colour, roughness, metal), then glow and holes if it has them (holes: 0 is open). a and b are color and color2. Everything goes from 0 to 1. d.x goes right, d.y up, both 0 to 1 over the tile. Everything of d already repeats; with your own formulas use whole numbers of waves.
+tile: studs one picture covers. Count: a brick .9 by .3, a board .6 to 1 wide, cobbles .5, a stone in a wall 1 to 1.5. So 8 bricks side by side means tile 7. Small props .5 to 2, floors 6 to 12.
+deep: real depth of the bumps in studs: cloth .01, paint .02, wood .04, bricks .08, rough stone .15.
+hollow: how dark low places get: 1 stone, .5 wood, .3 plaster and leather, .1 skin and plastic. wear: dirt in the low places and rubbed tops, added at the end. grain=True: it runs along the long side of each piece, for wood and brushed metal, drawn along x. worn: what shows when bake_blender rubs an edge: steel, raw (fresh wood), pale or none.
+texture_blender does the same to a finished model: send code with def draw(d, a, b) for each material.
+
+## What d can do
+Uneven: noise(cells, detail=4, keep=.5, tall=1) clouds. grain(rough, low=2, high=None, tall=1) like nature: rough 1.7 soft patches, 1.1 stone, .35 fine sand; low is how many of the biggest lumps fit, tall 20 pulls it long along x and .07 along y. ridge(cells, detail) sharp crests. bend(amount, cells) gives (x, y) that wobble, for at=.
+Shapes: spots(cx, cy, loose, at) gives near, edge, who, shade: edge is 0 on the line between two cells. blocks(rows, cols, gap, shift=.5, at, uneven) gives inside, shade, fx, fy, row. stones(count, size, flat, sharp, rare, long) gives height, shade, rim, for chips, gravel and flakes. planes(cells) broken flat faces. rings(lines, wild, knots) gives lines, knots. weave(n, over, twist, fuzz) gives height, top, shade. stamp(count, shape, size) one small shape many times, shape(along, across, shade). cracks(cells, width, much). scratches(count, length, bend, way, spread). dot(x, y, r), rect(x, y, w, h, round=), line(x1, y1, x2, y2, width), poly([(x, y), ...]), text(words, x, y, height, turn).
+Changing: warp(a, amount, cells), at(a, dx, dy) moves it, eat(a, by, amount) crumbles edges, comb(a, way, length) pulls it into strands, soft(a, size), even(a) back to 0 to 1, drip(a, length) runs down, hollow(h, size) low places, crest(h, size) edges.
+Colour: ramp(t, c1, c2, ...), mix(c1, c2, t), shade(c, k), tone(c, colourful, light), rgb('#hex').
+Layers: lay(under, over, t, thick) puts one whole surface on another, each a (height, colour, roughness, metal). thick .3 stands up (moss, snow), 0 thin (dust), -.2 cut in (chipped paint). Masks come from step(a, b, x): close numbers hard edge, far ones soft.
+Maths: step, sin, cos, abs, sqrt, floor, low (smaller of two), high (bigger), where.
+
+## One from start to finish, with the thinking
+Painted steel that stands outside. Made: sprayed, so nearly flat. Since: chips in islands, rust in them, water carries rust down.
+` + '```python' + String.raw`
+def painted_steel(d, a, b):
+    big, mid, fine = d.grain(1.7, 2), d.grain(1.1, 8), d.grain(.35, 70)       # the three sizes
+    where = d.grain(1.6, 5) * .65 + d.grain(1.2, 20) * .35                    # big islands with torn edges: two sizes added
+    bare = d.step(.74, .755, where); near = d.step(.66, .74, where)           # a hard edge, and a stained rim around it
+    paint = (.62 + (fine - .5) * .03, d.shade(d.mix(a, b, big * .5), .9 + (mid - .5) * .25 + fine * .06), .42 + big * .22 + (fine - .5) * .1, 0)
+    flake, r, rim = d.stones(30, .9, .7, .6, .3); k = d.even(mid * .5 + d.grain(.9, 20) * .5 + fine * .3)
+    rust = (.35 + k * .4 + flake * .2, d.ramp(k, '#2a1710', '#5a2c16', '#8d4a21', '#b56a30', '#7a4222'), .9 - k * .1, 0)
+    h, c, rough, metal = d.lay(paint, rust, bare, -.2)                         # the paint is gone there, so it lies deeper
+    run = d.low(1, d.drip(bare, .16) * 3.4) * (.35 + d.grain(.9, 14, None, .07) * .8)   # down from every chip, in thin lines
+    c = d.mix(c, d.shade(d.mix(c, d.rgb('#7a4018'), .6), .8), d.low(.75, run + near * .5) * (1 - bare))
+    return h, c, d.low(1, rough + run * .25), metal
+rs.paint('Hull', painted_steel, '#3f6f86', '#2f5263', tile=5, deep=.03, hollow=.5)
+` + '```' + String.raw`
+
+## Short ways to other families
+- Stones in mortar: near, edge, who, r = d.spots(5, 7, .75, d.bend(.03, 9, 4)). inside = d.step(0, .22, edge - .05 - noise * .07). Height = inside * (.55 + r * .18 + planes + grain). Colour from a ramp of r, so each stone is its own. Then d.lay stones on mortar, and moss where low and damp.
+- Boards: inside, r, fx, fy, row = d.blocks(6, 1, .007, 'any'). lines, knots = d.rings(26, 1.1, 5), moved for each board with d.at(lines, 0, r * .9) so no two are the same. Splits: grain with tall=30, only its top. Nails: dots, metal .9.
+- Cloth: height, top, shade = d.weave(60). Folds and big patches much softer than the yarn. Edges fade to grey, roughness .95.
+- Leather and skin: cells so small you hardly see them (spots 120 to 200), low contrast, more in shine than in colour, deep .01. Creases with ridge. If you see every cell it looks like dry mud.
+- Grass, fur, feathers: several layers of d.stamp or d.comb, lower ones dark, tips light, every blade another shade.
+- Scales, shingles, roof tiles: blocks with shift .5, height falls along fy so each row lies over the next, shadow under its edge.
+- Liquid, lava, energy: warp a noise with itself two or three times. Lava: dark crust from spots, glow only in the cracks, as the fifth value, with real dark between.
+- Modern panels, sci-fi, aircraft: blocks with a thin gap, a few smaller rects and lines, bolts in rows at the edges, each plate a slightly other grey and shine, streaks back from bolts and seams.
+- Signs and symbols: d.text and d.poly with the same chips and grain as what they are painted on.
+
+## Look, then fix
+texture_blender shows each one close: a tile in the sun, nine tiles together, and colour, bumps, shine, height alone. look_blender with textures shows them again. Its fix list is measured, so follow it. Then ask: would I know what it is without its name? Is there one spot I see nine times? Is everything equally sharp and busy? Is it too colourful (real ones are greyer than you think)? Change one thing, look again. Two or three rounds for the main ones.
+
+## Painting the whole model: bake_blender with code
+Tiles can't know where they are on the object. After the model has its textures, bake_blender makes one picture for it and puts wear on its real edges. With code you paint on that picture yourself, and every dot knows its place: stripes, numbers and markings, a pale belly, eyes, burnt exhausts, mud at the bottom, blood, a worn grip.
+` + '```python' + String.raw`
+def draw(m):
+    col = m.mix(m.color, '#d9c9a0', m.text('A-07', (0, -1.5, 1.5), .9) * (m.noise(.25) > .22) * .9)          # a worn number on its front
+    col = m.mix(col, '#e6b32e', m.band((m.x + m.z) * 2.2 % 1, 0, .5) * m.band(m.z, 2.9, 3.2) * m.on('Paint'))  # hazard lines on one band
+    mud = m.step(.5, .9, m.noise(.8) * .7 + (1 - m.up) * .9 - .35)                                            # more the lower it is
+    return m.mix(col, '#4a3a28', mud * .8), m.rough + mud * .3, m.metal * (1 - mud)
+` + '```' + String.raw`
+m has x, y, z in studs, up (0 at the bottom, 1 at the top), nx, ny, nz (where it looks), edge, inside (corners and gaps), color, rough, metal, on('Material'), noise(studs, detail, long=(1, 1, 1)), spots(studs), dot((x, y, z), r), line((x, y, z), (x, y, z), width), band(value, from, to), side('front'), text(words, (x, y, z), height, 'front'), and mix, shade, tone, ramp, rgb, step, low, high, where, sin, cos, abs, sqrt. Give back colour, or (colour, roughness, metal), or those and a height in studs for bumps.
+size 1024 is right for most. 2048 makes 4 pictures of 1024, twice as sharp, for something that fills the screen. Order: shape, textures, check_blender with fix, bake_blender, look, then rig or send. Not for houses: they keep repeating tiles.
+
+## Styles
+Realistic: all of the above, quality high. Cartoon and low poly: quality='basic' and draw less: two or three flat tones, big clear shapes, soft borders, no fine grain, colours more alive. Hand-painted fantasy: big shapes, a light top edge and dark low edge painted into the colour, then bake_blender with style stylized. One game uses one of them.
+Use up to 6 different ones in a model. Two or three strong ones, the rest calm, so the eye can rest. Neighbours differ in brightness. In Roblox each picture is at most 1024, and high quality uses three.`,
   maps: String.raw`# Maps and places
 
 Read the skill style too: it has palettes, how to fill a scene and how to judge it.
@@ -1154,7 +1238,10 @@ end)
 ## Example: a small beast, from shape to walking
 ` + '```python' + String.raw`
 rs.start('Beast')
-fur = rs.mat('Fur', '#5b4a63', rough=.9); rs.texture(fur, 'fur', '#6b5675', '#2b2233', tile=1.6)
+def hair(d, a, b):   # strands that lie in tufts: noise pulled along a direction that wanders
+    way = .5 + (d.noise(3, 2) - .5) * .25; far, near = (d.comb(d.grain(.2, k), way, .09) for k in (60, 110)); tuft = d.grain(1.3, 6); t = d.even(near * .6 + far * .4 + (tuft - .5) * .22)
+    return t, d.ramp(t, d.tone(b, 1, .8), b, a, d.tone(a, .8, 1.35)), .72 + far * .24, 0
+fur = rs.mat('Fur', '#5b4a63', rough=.9); rs.paint(fur, hair, '#6b5675', '#3a2e44', tile=1.6, deep=.006, hollow=.3)
 pale = rs.mat('Belly', '#b9a5a0', rough=.9)
 horn = rs.mat('Horn', '#d9cba6', rough=.5); eye = rs.mat('Eye', '#ffc53a', glow=2, roblox='Neon')
 b = [rs.ball('chest', (2, 2.7, 2.2), (0, -1, 2.95), fur), rs.ball('waist', (1.5, 2.6, 1.55), (0, .3, 2.95), fur), rs.ball('hips', (1.75, 2, 1.8), (0, 1.35, 2.85), fur), rs.ball('belly', (1.25, 3, 1.2), (0, -.2, 2.35), pale),
