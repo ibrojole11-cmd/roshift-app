@@ -328,6 +328,39 @@ function Util.unbase64(text: string): buffer
 	return game:GetService("EncodingService"):Base64Decode(buffer.fromstring(text))
 end
 
+-- Big jobs are done in small bites, a few thousandths of a second for each picture on the screen, so Studio never freezes
+local till = 0
+function Util.breathe()
+	if os.clock() > till then
+		task.wait()
+		till = os.clock() + .006
+	end
+end
+-- Does something for everything in the list, a few at the same time. If one goes wrong, the ones that already started still finish
+function Util.pool<T>(list: { T }, most: number, job: (T, number) -> ())
+	local at, busy, first = 0, 0, nil :: any
+	for _ = 1, math.min(most, #list) do
+		busy += 1
+		task.spawn(function()
+			while at < #list and not first do
+				at += 1
+				local i = at
+				local ok, why = pcall(job, list[i], i)
+				if not ok then
+					first = first or { why }
+				end
+			end
+			busy -= 1
+		end)
+	end
+	while busy > 0 do
+		task.wait()
+	end
+	if first then
+		error(first[1], 0)
+	end
+end
+
 function Util.json(value: any): string
 	return HttpService:JSONEncode(value)
 end

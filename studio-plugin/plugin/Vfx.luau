@@ -8,7 +8,7 @@ local Selection = game:GetService("Selection")
 local Util = require(script.Parent.Util)
 
 type Args = { [string]: any }
-type Help = { folder: (string) -> Instance, kit: (Args, string) -> any, aim: (Args) -> (() -> (), string?), record: (Args, string, (() -> ())?) -> Args, dummy: (string) -> (Model, BasePart, Animator), plugin: () -> Plugin? }
+type Help = { say: (string?) -> (), folder: (string) -> Instance, kit: (Args, string, () -> ()) -> any, aim: (Args) -> (() -> (), string?), record: (Args, string, (() -> ())?) -> Args, dummy: (string) -> (Model, BasePart, Animator), plugin: () -> Plugin? }
 local TAG = "RoshiftVfx"
 local STAGES: { [string]: string } = { anticipation = "1 Build-up", main = "2 Main", shockwave = "3 Shockwave", secondary = "4 Secondary", fade = "5 Fade", ambient = "Always" }
 local FACTS = { start = "Start", length = "Length", loop = "Loop", hit = "AfterHit", late = "AtStop", burst = "Burst", every = "Every", times = "Times", flicker = "Flicker", wander = "Wander", around = "Around" }
@@ -48,8 +48,12 @@ local function meshPart(uri: string): MeshPart
 	end
 	return meshes[uri]:Clone()
 end
-local function paint(part: MeshPart, item: Args)
-	local old = part:FindFirstChildOfClass("SurfaceAppearance")
+local skins: { [string]: SurfaceAppearance } = {}
+local function skinOf(item: Args): SurfaceAppearance -- made once, then copied
+	local key = `{item.texture} {item.white or ""}`
+	if skins[key] then
+		return skins[key]:Clone()
+	end
 	local maps: { [string]: any } = { ColorMap = Content.fromUri(item.texture) }
 	if item.white then
 		maps.EmissiveMask = Content.fromUri(item.white)
@@ -59,6 +63,12 @@ local function paint(part: MeshPart, item: Args)
 	end)
 	skin.Name = "Picture"
 	skin.AlphaMode = Enum.AlphaMode.Transparency
+	skins[key] = skin
+	return skin:Clone()
+end
+local function paint(part: MeshPart, item: Args)
+	local old = part:FindFirstChildOfClass("SurfaceAppearance")
+	local skin = skinOf(item)
 	if item.glow then
 		skin.EmissiveStrength = item.glow
 	end
@@ -329,6 +339,7 @@ local function patch(model: Model, args: Args)
 				drop(old)
 			end
 			make(model, item, there)
+			Util.breathe()
 		end
 	end
 	for _, item in args.change do
@@ -403,22 +414,52 @@ local function check(model: Model, count: number): ({ string }, number, { any })
 	return broken, objects, loads
 end
 
-function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
-	function tool.import_vfx(args)
+function Vfx.add(tool: { [string]: (Args, string, () -> ()) -> any }, help: Help)
+	local function load(loads: { any }): (number, boolean) -- how many Roblox doesn't have ready yet, and whether it's done looking
+		local late: { [string]: boolean }, n, over = {}, 0, false
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync(loads, function(id: string, status: Enum.AssetFetchStatus)
+					if status ~= Enum.AssetFetchStatus.Success and not late[id] then
+						late[id] = true
+						n += 1
+					end
+				end)
+			end)
+			over = true
+		end)
+		local limit = os.clock() + 20
+		while not over and os.clock() < limit do
+			task.wait(.1)
+		end
+		return n, over
+	end
+	function tool.import_vfx(args, _, begin)
 		local template, copies = ofId(args.id)
 		if not template and not args.whole then
 			return { missing = true }
 		end
-		local home = help.folder("ReplicatedStorage.VFX")
-		local other = home:FindFirstChild(args.name)
-		if other and other ~= template then
-			error(`ReplicatedStorage.VFX already has something else called {args.name}. Give the effect another name.`, 0)
+		-- first everything off to the side: shapes, pictures, the finished effect, the check and loading it. Only then the place changes, all at once
+		local shapes: { Args } = {}
+		for _, list in { args.add, args.change } do
+			for _, item in list do
+				if item.mesh or item.texture and item.class == "MeshPart" then
+					table.insert(shapes, item)
+				end
+			end
 		end
-		local kit = help.kit({ items = {
-			{ folder = "ReplicatedStorage.VFX", name = "VfxPlayer", class = "ModuleScript", source = args.player },
-			{ folder = "ReplicatedStorage.VFX.VfxPlayer", name = "Play", class = "RemoteEvent" },
-			{ folder = "ReplicatedStorage.VFX", name = "VfxClient", class = "Script", source = args.client, props = { RunContext = "Client" } },
-		} }, "")
+		local ready = 0
+		Util.pool(shapes, 4, function(item: Args)
+			if item.mesh then
+				meshPart(item.mesh):Destroy()
+			end
+			if item.texture then
+				skinOf(item):Destroy()
+			end
+			ready += 1
+			help.say(`{args.name}: shape {ready} of {#shapes}`)
+		end)
+		help.say(`{args.name}: putting it together`)
 		local made: Model
 		if args.whole then
 			made = Instance.new("Model")
@@ -432,12 +473,44 @@ function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
 			pcall(function()
 				(made :: any).ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 			end)
-			patch(made, args)
+		else
+			made = (template :: Model):Clone()
+		end
+		patch(made, args)
+		local broken, objects, loads = check(made, args.count)
+		if #broken > 0 then
+			error(`Studio found something wrong, so nothing was changed: {table.concat(broken, ". ", 1, math.min(6, #broken))}`, 0)
+		end
+		local notes = {}
+		help.say(`{args.name}: loading the pictures`)
+		local n, over = load(loads)
+		if n > 0 then
+			table.insert(notes, `Roblox is still checking {n} new picture{if n == 1 then "" else "s"} or shape{if n == 1 then "" else "s"}. They show up by themselves, mostly within a few minutes`)
+		elseif not over then
+			table.insert(notes, "Roblox is still loading the new pictures. They show up by themselves")
+		end
+
+		begin()
+		template, copies = ofId(args.id) -- again: you may have moved or copied it in the meantime
+		local home = help.folder("ReplicatedStorage.VFX")
+		local other = home:FindFirstChild(args.name)
+		if other and other ~= template then
+			error(`ReplicatedStorage.VFX already has something else called {args.name}. Give the effect another name.`, 0)
+		end
+		local kit = help.kit({ items = {
+			{ folder = "ReplicatedStorage.VFX", name = "VfxPlayer", class = "ModuleScript", source = args.player },
+			{ folder = "ReplicatedStorage.VFX.VfxPlayer", name = "Play", class = "RemoteEvent" },
+			{ folder = "ReplicatedStorage.VFX", name = "VfxClient", class = "Script", source = args.client, props = { RunContext = "Client" } },
+		} }, "", begin)
+		if args.whole then
 			if template then
-				template:Destroy()
+				template.Parent = nil
 			end
 			made.Parent = home
+		elseif not template then
+			error(`{args.name} was taken out of ReplicatedStorage.VFX while the new version was coming in. Use action retry to build it again.`, 0)
 		else
+			made:Destroy() -- that one was only to check. The real one keeps everything you changed by hand
 			made = template :: Model
 			patch(made, args)
 			for _, copy in copies do
@@ -458,7 +531,7 @@ function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
 				end
 				CollectionService:AddTag(copy, TAG)
 				copy.Parent = old.Parent
-				old:Destroy()
+				old.Parent = nil
 				copies[i] = copy
 			end
 		elseif #copies == 0 then
@@ -471,43 +544,13 @@ function Vfx.add(tool: { [string]: (Args, string) -> any }, help: Help)
 		if args.move and args.position then
 			copies[1]:PivotTo(CFrame.new(Util.vec(args.position)) * copies[1]:GetPivot().Rotation)
 		end
-
-		local broken, objects, loads = check(made, args.count)
-		local notes = {}
-		if #broken == 0 then
-			for _, copy in copies do -- here something may be missing, because the person took it out
-				local _, n = check(copy, args.count)
-				if n == 0 then
-					table.insert(broken, `{Util.path(copy)} is empty`)
-				elseif n < args.count then
-					table.insert(notes, `{Util.path(copy)} has {args.count - n} objects less, because they were taken out by hand`)
-				end
+		for _, copy in copies do -- here something may be missing, because the person took it out
+			local _, there = check(copy, args.count)
+			if there == 0 then
+				error(`Studio found something wrong, so nothing was changed: {Util.path(copy)} is empty`, 0)
+			elseif there < args.count then
+				table.insert(notes, `{Util.path(copy)} has {args.count - there} objects less, because they were taken out by hand`)
 			end
-			local late: { [string]: boolean }, n = {}, 0
-			local over = false
-			task.spawn(function()
-				pcall(function()
-					ContentProvider:PreloadAsync(loads, function(id: string, status: Enum.AssetFetchStatus)
-						if status ~= Enum.AssetFetchStatus.Success and not late[id] then
-							late[id] = true
-							n += 1
-						end
-					end)
-				end)
-				over = true
-			end)
-			local limit = os.clock() + 20
-			while not over and os.clock() < limit do
-				task.wait(.1)
-			end
-			if n > 0 then
-				table.insert(notes, `Roblox is still checking {n} new picture{if n == 1 then "" else "s"} or shape{if n == 1 then "" else "s"}. They show up by themselves, mostly within a few minutes`)
-			elseif not over then
-				table.insert(notes, "Roblox is still loading the new pictures. They show up by themselves")
-			end
-		end
-		if #broken > 0 then
-			error(`Studio found something wrong, so nothing was changed: {table.concat(broken, ". ", 1, math.min(6, #broken))}`, 0)
 		end
 		if kit.kept then
 			for _, text in kit.kept do

@@ -74,6 +74,7 @@ function blob(data) { const id = crypto.randomUUID(); blobs.set(id, data); limit
 function readBlob(body) {
   const b = blobs.get(body.blob); if (!b) throw Error('That picture is gone. Start again.');
   const at = Math.max(0, body.from | 0);
+  if (b.v && body.list === 'all') return { data: Object.fromEntries(['v', 'f', 'n', 'fn', 'uv', 'fuv', 'w'].filter(k => b[k]).map(k => [k, b[k]])) };
   if (b.v) return { data: (['f', 'n', 'fn', 'uv', 'fuv', 'w'].includes(body.list) ? b[body.list] : b.v).slice(at, at + Math.min(8000, body.count | 0)) };
   const row = b.width * 4; return { data: b.data.subarray(body.row * row, (body.row + body.rows) * row).toString('base64') };
 }

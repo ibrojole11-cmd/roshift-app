@@ -20,6 +20,23 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 - **Uneven**: copies with different sizes, turns and starts (copies with random, size, wild, stagger). Perfect symmetry only for magic circles.
 - **Few but good pictures.** 30 particles with a great picture beat 300 dots. Under 600 at the same time for phones.
 
+## What makes each kind believable
+Look at how the real thing behaves, take the two or three things that make people recognise it, and push those. This is what to think about, not what to copy:
+- **Explosion, blast**: a flash that fills the view for two frames, a fireball that swells fast and then hardly grows, turns dark from the outside in and rolls upwards. A wave along the ground that runs ahead of the smoke. Solid pieces with their own trails, in arcs. Smoke 3 to 5 times longer than the fire.
+- **Fire**: bright and narrow at the bottom, torn into loose tongues at the top, always flowing up. Sparks that leave it and swerve. A light that flickers. Above it, hot air and thin smoke.
+- **Smoke, dust, steam**: few big soft puffs with light from above, turning slowly, each growing while it gets thinner. Drag 2 to 5 so it bursts out and then hangs. Dust stays low, steam goes up and is gone quickly, thick smoke casts darkness.
+- **Water, slime, blood, lava**: weight. A crown or arc goes up, slows down, falls back: Acceleration about [0, -60, 0]. Big drops with a bright rim, tiny ones around them, a flat ring and wet spots where it lands. Foam is white and dull, never glowing. Liquids don't make light: props LightEmission 0 to .2, LightInfluence near 1, Brightness 1. Lava glows from inside and has a dark crust.
+- **Electricity**: jumps, never glides. A new shape every 1 to 3 frames, a few hard flashes and pauses between them. White core, thin coloured glow. It looks for things to touch: small arcs to the ground.
+- **Slash, swing, claw**: a thin curved band, sharp at the front edge and torn at the back. There in 0.05 s, gone in 0.25 s. It follows the exact way of the weapon. A few sparks along the cut, a thin line that stays a little longer.
+- **Beam, laser**: charges into a point, a thin line first, then the full width with a little overshoot. Core, body and outside are three layers that run at different speeds. Something at both ends: a flare where it leaves, sparks and glow where it hits. It ends by getting thinner, not paler.
+- **Engine, booster, muzzle**: brightest and hardest right at the opening, longest in the direction of the force. Small regular knots in a strong jet. It flickers in length, and grows and shrinks with the power. A muzzle flash is one to three frames, a different one each time.
+- **Aura, shield, portal, magic circle**: these stay, so they loop without a seam and have two or three slow rhythms that don't fit together (3 s, 4.3 s, 7 s). Calm middle, moving edge. A shield lights up most where you look along it. A portal pulls things inwards.
+- **Heal, buff, pickup, level up**: light and upwards, soft edges, friendly rhythm, something small that circles the character. Short, because it's seen a hundred times.
+- **Weather and mood**: far and wide, tiny and quiet. Particles in a big Box around the camera, slow, different depths, WindAffectsDrag on.
+For anything else, ask the same: what moves first, what moves most, what is solid and what is light, what stays behind?
+
+Props that make particles look expensive: Drag (out fast, then hanging), VelocityInheritance .2 to .5 on something that flies, Squash [[0, 1], [.2, 0], [1, 0]] for stretched sparks that round off, ShapePartial for only a part of a ring, ZOffset to put light in front of smoke, a Lifetime with a wide range so they don't all die at once. For shimmering air or a shock dome: a mesh layer with Material Glass and Transparency near 1 bends what's behind it.
+
 ## The design
 { idea, colors, pictures, shapes, layers, shake, travel }. Places are in studs, y is up, 0,0,0 is where it happens (the ground, for a ground hit). Times are in seconds.
 
@@ -30,7 +47,7 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 - frames: 1, 4, 16 or 64 for a moving picture (only particles can show one). Any number of a brush can change over the frames: size: [[0, 0.1], [0.3, 0.8], [1, 1]].
 - color: "glow" (default: from your main colour to a white core, by how bright it is), "white" (tint it later), or your own list [[0, "#200030"], [0.5, "main"], [1, "#ffffff"]] from thin to bright.
 - tile: "x", "y" or "both" for pictures that run along a beam or a shape. loop: true when the last frame has to lead into the first. seed: another number gives another variant.
-- Brushes are laid over each other. Each can have power (0 to 3, how bright), at: [x, y] and spin (degrees). The picture goes from -1 to 1, y up. Leave the edges empty, or add the fade brush.
+- Brushes are laid over each other, in order. mix: add (default), max, mask (keeps only what both have) or cut. Each can have power (0 to 3, how bright), at: [x, y] and spin (degrees). The picture goes from -1 to 1, y up. Leave the edges empty, or add the fade brush.
 
 | brush | what it paints | settings |
 |---|---|---|
@@ -46,7 +63,17 @@ You are the effects artist. vfx_gen gives you brushes, shapes, layers and time, 
 | flame | licking fire, from the bottom up | width .1-1.2, speed 0-3, tear 0-2, lean -1 to 1, tall .2-1.3, tip, out 0-1 |
 | cracks | broken ground seen from above | count, detail, size, thick .2-4, glow |
 | puffs | smoke, dust, fireballs with real shading | count, spread, size, thick, rough, rise, tall, heat [[0, 1.5], [0.4, 0]] (glowing and then cooling), soft, color, shadow |
+| wisps | thin glowing threads that drift through a flow: magic smoke, plasma, hair of light | count 3-160, length [short, long], flow out, in, up or around, curl 0-4, scale, radius (where they start), thick, glow, taper, grow 0-1 (how much of them is drawn yet) |
+| drops | liquid: blobs that melt together, dark inside, bright rim, wet highlight. With frames they fly apart and fall | count, size [small, big], spread, up (degrees, 90 is up), cone (degrees), fall, tail, melt 0-1, rim, shine |
+| formula | anything else you can think of, as a sum for every dot | value, size |
 | fade | cuts the edges softly | side: left, right, top, bottom, sides, ends, round; from, to |
+
+Three brushes change everything painted before them, so put them after it:
+- warp { amount 0-.5, scale, flow, boil }: pushes it along a flowing noise. A clean ring becomes liquid, fire or torn cloth. This is the quickest way from "computer shape" to "alive".
+- bloom { size .01-.4, power }: bright things light up the air around them. Nearly every energy picture wants one.
+- dissolve { amount [[0.4, 0], [1, 1]], scale, soft, edge 0-2, from top, bottom, middle or edge }: eaten away by a pattern while the rim burns, instead of getting evenly paler. Use it for the end of almost every moving picture.
+
+**The formula brush** works out how bright every dot is, 0 is empty and 1 is full. Names: x and y (-1 to 1, y up), r (how far from the middle), a (the way around, 0 to 1), u and v (0 to 1), t (0 to 1 over the frames), f (which frame), seed, below (what is painted there already), pi, tau. Sums: + - * / % ^ < > and brackets. Functions: sin cos abs sqrt exp pow floor fract min max clamp(x, a, b) mix(a, b, k) step(at, x) smooth(from, to, x) if(x, then, else) length(x, y) angle(x, y) rand(n), noise(x, y, z), cloud(x, y, z), veins(x, y, z) and cells(x, y) for patterns, ring(r, where, wide), glow(r, size). For a pattern that repeats, the last two numbers say after how many steps: cloud(a * 8, r * 3, t, 8, 0) has no seam around the middle. How to think: a shape (distance to something, made soft with smooth or glow) times a pattern (noise, cells, sin) times a change over time (t). Examples of single ideas, not of finished pictures: smooth(.02, 0, abs(y - .3 * sin(x * 6))) is a wavy line; step(.5, fract(a * 12)) is twelve wedges; smooth(.1, 0, cells(x * 4, y * 4)) is a field of dots.
 
 **shapes**: { a name: { make, … } }, real 3D geometry, up to 6000 triangles.
 - spin: an outline turned around the up axis: outline [[how far out, how high], …], sides, around, wave, smooth, repeat. Domes, tubes, cones, ring walls, pillars.

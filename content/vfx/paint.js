@@ -2,7 +2,7 @@
 // paint({ size: [w, h], frames, draw: [{ brush, ... }], color, tile, seed }, shades) gives { width, height, data: RGBA, grid }
 // Places go from -1 to 1, with 0, 0 in the middle and up as plus. Any number can also be [[time, value], ...] and then it changes over the frames.
 // Beams and trails run from the bottom of a picture to its top, so pictures for them stand up and repeat in y
-const { chance, clamp, mix, smooth, noise, fbm, ridge, lightning, cracks, rgb } = require('./lines.js');
+const { chance, clamp, mix, smooth, noise, fbm, ridge, lightning, cracks, rgb } = require('./lines.js'), formula = require('./formula.js');
 const TAU = Math.PI * 2, each = (w, h, f) => { for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) f(x, y, i); };
 const over = (v, t) => { if (!Array.isArray(v) || !Array.isArray(v[0])) return v; let i = 1; while (i < v.length - 1 && v[i][0] < t) i++; const a = v[i - 1], b = v[i] || a, k = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0])) : 1; return Array.isArray(a[1]) ? a[1].map((x, j) => mix(x, b[1][j], k)) : mix(a[1], b[1], k); };
 const pair = (v, d) => v == null ? d : Array.isArray(v) ? v : [v, v];
@@ -56,7 +56,38 @@ const BRUSH = {
   pieces(c, o, t, r0, k) { const r = chance(k.seed + k.f * 71), n = Math.round(o.count ?? 1), s = pair(o.size, [.35, .8]); for (let q = 0; q < n; q++) { const m = 3 + Math.floor(r() * (o.corners ?? 3)), a0 = r() * TAU, cx = (n > 1 ? r.in(-.6, .6) : 0) + 1, cy = (n > 1 ? r.in(-.6, .6) : 0) + 1, P = Array.from({ length: m }, (_, i) => { const a = a0 + (i + r.in(-.28, .28)) / m * TAU, l = r.in(s[0], s[1]); return [(cx + Math.cos(a) * l) * c.w / 2, (cy + Math.sin(a) * l * .8) * c.h / 2]; }), e = c.w / 40; each(c.w, c.h, (x, y, i) => { let d = 1e9; for (let j = 0; j < m; j++) { const [ax, ay] = P[j], [bx, by] = P[(j + 1) % m], l = Math.hypot(bx - ax, by - ay) || 1; d = Math.min(d, ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / l); } if (d > -e * 4) c.d[i] = Math.max(c.d[i], d > 0 ? (o.fill ?? .42) + .75 * Math.exp(-d / e) + .2 * noise(x / e / 4, y / e / 4, m) : .5 * Math.exp(d / e)); }); } },
   flame(c, o, t, r, k) { const z = k.seed % 59, W = o.width ?? .7, sp = o.speed ?? 1, tear = o.tear ?? 1, out = o.out ?? t, lean = o.lean ?? 0, deep = Math.round(3 + (o.detail ?? 1)), tip = o.tip ?? .7; each(c.w, c.h, (x, y, i) => { const h = 1 - y / (c.h - 1), u = x / c.w * 2 - 1 - lean * h * h, w = fbm(u * 1.5, h * 1.6 - t * 2.6 * sp, z, 3) * .55 * (h + .25), v = u + w, wide = W * Math.sqrt(clamp(h * 6 + .1)) * Math.pow(clamp(1.02 - h / (o.tall ?? 1)), tip), n = fbm(v * 3.4, h * 2.7 - t * 4.2 * sp, z + t, deep), cut = smooth(.25, 1, out) * 1.25, body = (1 - Math.abs(v) / (wide + .015)) * 1.25 + n * 1.3 * tear - cut * (.75 + n * 1.2) - h * .22; c.d[i] = clamp(body * .88, 0, 1.25) * smooth(0, .07, h); }); },
   cracks(c, o, t, r, k) { const all = cracks(o.seed ?? k.seed, { detail: o.detail ?? 1, arms: o.count ?? 9 }), s = o.size ?? 1; for (const P of all) for (let i = 1; i < P.length; i++) stroke(c, [P[i - 1], P[i]].map(([x, y]) => [(x * s + 1) * c.w / 2, (1 - y * s) * c.h / 2]), P[i][2] * (o.thick ?? 1) * .62 * c.w / 2, (o.glow ?? .02) * c.w / 2, 1); },
+  formula(c, o, t, r, k) { const go = formula.read(o.value), at = pair(o.at, [0, 0]), C = Math.cos(spin(o)), S = Math.sin(spin(o)), s = o.size ?? 1, m = { t, f: k.f, seed: k.seed % 97 }, high = c.h / c.w; each(c.w, c.h, (x, y, i) => { const X = ((x + .5) / c.w * 2 - 1 - at[0]) / s, Y = ((1 - (y + .5) / c.h * 2) - at[1]) * (o.round ? high : 1) / s; m.x = X * C + Y * S; m.y = Y * C - X * S; m.u = (x + .5) / c.w; m.v = 1 - (y + .5) / c.h; m.r = Math.hypot(m.x, m.y); m.a = (Math.atan2(m.y, m.x) / TAU + 1) % 1; m.below = k.sum[i]; const v = go(m); c.d[i] = v > 0 ? Math.min(v, 8) : 0; }); }, // (NaN is not above 0)
+  wisps(c, o, t, r, k) { // thin threads that drift through a flow, like magic smoke, hair of light or plasma. flow: out, up, around or in
+    const n = Math.round(o.count ?? 40), z = k.seed % 71, steps = 40, len = pair(o.length, [.4, 1]), curl = o.curl ?? 1, sc = o.scale ?? 1.6, R = o.radius ?? .15, way = o.flow || 'out', at = pair(o.at, [0, 0]), a0 = spin(o), go = o.grow == null ? 1 : clamp(o.grow);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i + r()) / n * TAU, l = r.in(len[0], len[1]), p = r.in(.35, 1), w = (o.thick ?? .004) * r.in(.4, 1.4); let x = way === 'up' ? r.in(-R, R) : Math.cos(a) * R * (way === 'in' ? 1 : r.in(.5, 1)), y = way === 'up' ? -.85 + r() * .15 : Math.sin(a) * R * (way === 'in' ? 1 : r.in(.5, 1)); const pts = [], N = Math.max(3, Math.round(steps * go));
+      for (let j = 0; j < N; j++) { pts.push([(x + at[0] + 1) * c.w / 2, (1 - y - at[1]) * c.h / 2]); const d = Math.hypot(x, y) || 1e-3, e = .01, q = (u, v) => fbm(u * sc, v * sc, z + t * (o.boil ?? .6), 2), cx = (q(x, y + e) - q(x, y - e)) / (2 * e), cy = -(q(x + e, y) - q(x - e, y)) / (2 * e), [bx, by] = way === 'up' ? [0, 1] : way === 'around' ? [-y / d + x / d * .15, x / d + y / d * .15] : way === 'in' ? [-x / d, -y / d] : [x / d, y / d], m = Math.hypot(bx + cx * curl * .5, by + cy * curl * .5) || 1; x += (bx + cx * curl * .5) / m * l / steps; y += (by + cy * curl * .5) / m * l / steps; }
+      stroke(c, pts, w * c.w / 2, (o.glow ?? .012) * c.w / 2, p, { taper: o.taper ?? .9 });
+    }
+  },
+  drops(c, o, t, r, k) { // water, slime, blood, lava: blobs that melt together, dark inside with a bright rim and a wet highlight. They fly apart over the frames
+    const n = Math.round(o.count ?? 14), sz = pair(o.size, [.05, .16]), spread = o.spread ?? .7, fall = o.fall ?? .5, melt = o.melt ?? 1, rim = o.rim ?? .8, shine = o.shine ?? 1, go = o.grow == null ? (k.n > 1 ? 1 - Math.pow(1 - t, 2) : 1) : o.grow, up = (o.up ?? 90) * Math.PI / 180, cone = (o.cone ?? 360) * Math.PI / 360, at = pair(o.at, [0, 0]), high = c.h / c.w, B = [];
+    for (let i = 0; i < n; i++) { const a = up + r.in(-1, 1) * cone, l = Math.pow(r(), .5) * spread * go, b = r.in(sz[0], sz[1]) * (k.n > 1 ? 1 - .55 * t : 1), tail = o.tail ?? .6; for (let j = 0; j < 5; j++) { const q = l * (1 - j * .07 * tail); B.push([at[0] + Math.cos(a) * q, at[1] + Math.sin(a) * q - fall * go * go * (k.n > 1 ? t : .15), Math.max(.004, b * (1 - j * .17))]); } }
+    const F = new Float32Array(c.w * c.h); for (const [bx, by, b] of B) { const far = b * 2.2, X0 = Math.max(0, Math.floor((bx - far + 1) * c.w / 2)), X1 = Math.min(c.w - 1, Math.ceil((bx + far + 1) * c.w / 2)), Y0 = Math.max(0, Math.floor((1 - (by + far) / high) * c.h / 2)), Y1 = Math.min(c.h - 1, Math.ceil((1 - (by - far) / high) * c.h / 2)); for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const d = (((x + .5) / c.w * 2 - 1 - bx) ** 2 + ((1 - (y + .5) / c.h * 2) * high - by) ** 2) / (far * far); if (d < 1) { const v = (1 - d) ** 3, i = y * c.w + x; F[i] = melt ? F[i] + v : Math.max(F[i], v); } } }
+    const cut = .5, g = (x, y) => Math.min(1.6, F[clamp(y, 0, c.h - 1) * c.w + clamp(x, 0, c.w - 1)]), px = c.w / 64; each(c.w, c.h, (x, y, i) => { const v = F[i]; if (v < cut * .8) return; const inside = smooth(cut * .84, cut * 1.02, v), gx = (g(x + 1, y) - g(x - 1, y)) * px * 1.1, gy = (g(x, y - 1) - g(x, y + 1)) * px * 1.1, m = 1 / Math.sqrt(gx * gx + gy * gy + 1), lit = Math.pow(Math.max(0, (gx * .45 - gy * .6 + .66) * m), 18); c.d[i] = inside * (.34 + rim * (1 - m) * .9 + shine * lit * 1.3); });
+  },
   fade(c, o) { const a = o.from ?? 0, b = o.to ?? 1, side = o.side || 'round'; each(c.w, c.h, (x, y, i) => { const u = (x + .5) / c.w, v = 1 - (y + .5) / c.h, d = side === 'left' ? u : side === 'right' ? 1 - u : side === 'bottom' ? v : side === 'top' ? 1 - v : side === 'sides' ? Math.min(u, 1 - u) * 2 : side === 'ends' ? Math.min(v, 1 - v) * 2 : 1 - Math.hypot(u * 2 - 1, v * 2 - 1); c.d[i] = smooth(a, b === a ? a + .001 : b, d); }); },
+};
+/* ---- what changes the picture so far instead of adding to it ---- */
+const blur = (d, w, h, R, tile) => { // three quick passes look like a soft lens
+  let a = d, b = new Float32Array(d.length); R = Math.max(1, Math.round(R)); const pass = (from, to, n, m, step, line, round) => { for (let j = 0; j < m; j++) { const at = i => from[j * line + (round ? (i % n + n) % n : clamp(i, 0, n - 1)) * step] * (round || i >= 0 && i < n ? 1 : 0); let s = 0; for (let i = -R; i <= R; i++) s += at(i); for (let i = 0; i < n; i++) { to[j * line + i * step] = s / (2 * R + 1); s += at(i + R + 1) - at(i - R); } } };
+  for (let q = 0; q < 2; q++) { const c = new Float32Array(d.length); pass(a, b, w, h, 1, w, tile.x); pass(b, c, h, w, w, 1, tile.y); a = c; } return a;
+};
+const CHANGE = {
+  warp(sum, body, o, t, k, w, h) { // pushes everything along a flowing noise, so clean shapes get alive: liquid, fire, torn cloth
+    const much = o.amount ?? .1, sc = pair(o.scale, [3, 3]), flow = pair(o.flow, [0, 0]), z = k.seed % 67, deep = Math.round(2 + (o.detail ?? 1)), lp = k.loop, px = k.tile.x ? period(sc[0]) : 0, py = k.tile.y ? period(sc[1]) : 0, sx = px || sc[0], sy = py || sc[1], boil = o.boil ?? .5, old = sum.slice(), ob = body?.slice(), C = lp ? Math.cos(t * TAU) * boil * .35 : 0, S = lp ? Math.sin(t * TAU) * boil * .35 : 0;
+    each(w, h, (x, y, i) => { const u = x / w * sx - (lp && !px ? 0 : flow[0] * t) + (px ? 0 : C), v = y / h * sy + (lp && !py ? 0 : flow[1] * t) + (py ? 0 : S), q = z + (lp ? 0 : t * boil), X = x + fbm(u, v, q, deep, px, py) * much * w, Y = y + fbm(u, v, q + 19.3, deep, px, py) * much * h, x0 = Math.floor(X), y0 = Math.floor(Y), a = X - x0, b = Y - y0, n = (p, m, round) => round ? (p % m + m) % m : p < 0 || p >= m ? -1 : p, xa = n(x0, w, k.tile.x), xb = n(x0 + 1, w, k.tile.x), ya = n(y0, h, k.tile.y), yb = n(y0 + 1, h, k.tile.y), g = (L, size, c) => { const p = (xx, yy) => xx < 0 || yy < 0 ? 0 : L[(yy * w + xx) * size + c]; return (p(xa, ya) * (1 - a) + p(xb, ya) * a) * (1 - b) + (p(xa, yb) * (1 - a) + p(xb, yb) * a) * b; }; sum[i] = g(old, 1, 0); if (ob) { const al = g(ob, 4, 3); body[i * 4 + 3] = al; if (al > .001) { const near = (clamp(Math.round(Y), 0, h - 1) * w + clamp(Math.round(X), 0, w - 1)) * 4; if (ob[near + 3] > .001) for (let c = 0; c < 3; c++) body[i * 4 + c] = ob[near + c]; } } });
+  },
+  bloom(sum, body, o, t, k, w, h) { const soft = blur(sum, w, h, (o.size ?? .06) * w / 2, k.tile), much = (o.power ?? 1) * .8; for (let i = 0; i < sum.length; i++) sum[i] += soft[i] * much; }, // bright things light up the air around them
+  dissolve(sum, body, o, t, k, w, h) { // eaten away by a pattern instead of getting evenly paler. amount 0: all there, 1: gone. edge: the rim burns brighter
+    const gone = clamp(o.amount ?? (k.n > 1 ? t : .4)), sc = pair(o.scale, [4, 4]), px = k.tile.x ? period(sc[0]) : 0, py = k.tile.y ? period(sc[1]) : 0, soft = o.soft ?? .08, edge = o.edge ?? .6, z = k.seed % 53, from = o.from;
+    each(w, h, (x, y, i) => { let n = clamp(.5 + fbm(x / w * (px || sc[0]), y / h * (py || sc[1]), z, 4, px, py) * 1.5); if (from) n = clamp(n * .45 + clamp(from === 'top' ? y / h : from === 'bottom' ? 1 - y / h : from === 'middle' ? Math.hypot(x / w * 2 - 1, y / h * 2 - 1) : 1 - Math.hypot(x / w * 2 - 1, y / h * 2 - 1)) * .55); const cut = gone * (1 + soft * 2) - soft, v = smooth(cut - soft, cut + soft, n); if (edge && gone > .01 && sum[i] > .02) sum[i] += sum[i] * edge * 2 * v * (1 - smooth(cut + soft, cut + soft * 2.5, n)); sum[i] *= v; if (body) body[i * 4 + 3] *= v; });
+  },
 };
 /* ---- smoke, dust and fireballs: many round puffs with light from above. heat: how hot over time. These bring their own shading ---- */
 function puffs(o, k, shades, s) {
@@ -72,15 +103,16 @@ function puffs(o, k, shades, s) {
   return out;
 }
 
-const SIZES = [64, 128, 256, 512, 1024], FRAMES = [1, 4, 16, 64], NAMES = [...Object.keys(BRUSH), 'puffs'];
+const SIZES = [64, 128, 256, 512, 1024], FRAMES = [1, 4, 16, 64], NAMES = [...Object.keys(BRUSH), 'puffs', ...Object.keys(CHANGE)];
 function paint(p, shades) {
   const grid = Math.sqrt(p.frames || 1), [W, H] = p.size, s = W / grid, h = H / grid, n = grid * grid, data = Buffer.alloc(W * H * 4), look = table(p.color || 'glow', shades), seed = p.seed || 1, tile = { x: p.tile === 'x' || p.tile === 'both', y: p.tile === 'y' || p.tile === 'both' };
   const steps = p.draw.map((d, i) => ({ ...d, seed: d.seed ?? seed + i * 13 }));
   for (let f = 0; f < n; f++) {
     const t = n > 1 ? f / (p.loop ? n : n - 1) : 0, sum = new Float32Array(s * h); let body = null;
     for (const d of steps) {
-      const k = { seed: d.seed, f, n, t, tile }, now = {}; for (const [key, v] of Object.entries(d)) now[key] = key === 'points' ? v : over(v, t);
+      const k = { seed: d.seed, f, n, t, tile, sum, loop: p.loop }, now = {}; for (const [key, v] of Object.entries(d)) now[key] = key === 'points' ? v : over(v, t);
       if (d.brush === 'puffs') { body = puffs(d, k, shades, s); continue; }
+      if (CHANGE[d.brush]) { CHANGE[d.brush](sum, body, now, t, k, s, h); continue; }
       const power = now.power ?? 1; if (power <= 0 && d.mix !== 'mask') continue;
       const c = { w: s, h, d: new Float32Array(s * h) }; BRUSH[d.brush](c, now, t, chance(d.seed), k); const how = d.mix || (d.brush === 'fade' ? 'mask' : 'add');
       for (let i = 0; i < sum.length; i++) { const v = c.d[i] * (how === 'mask' ? 1 : power); sum[i] = how === 'mask' ? sum[i] * mix(1, v, Math.min(1, power)) : how === 'max' ? Math.max(sum[i], v) : how === 'cut' ? Math.max(0, sum[i] - v) : sum[i] + v; if (how === 'mask' && body) body[i * 4 + 3] *= mix(1, v, Math.min(1, power)); }
@@ -102,12 +134,17 @@ const LIMITS = {
   signs: { count: [3, 80], radius: [.05, .97], size: [.01, .25], thick: [.001, .03], glow: [0, .1] }, streak: { length: [.1, 2], width: [.005, 1], tail: [0, 1] }, pieces: { count: [1, 12], size: [.05, 1], corners: [1, 6], fill: [0, 1] },
   flame: { width: [.1, 1.2], speed: [0, 3], tear: [0, 2], out: [0, 1], lean: [-1, 1], detail: [0, 2], tip: [.2, 2], tall: [.2, 1.3] }, cracks: { count: [2, 20], detail: [.3, 3], size: [.1, 1.4], thick: [.2, 4], glow: [0, .15] }, fade: { side: null, from: [0, 1], to: [0, 1] },
   puffs: { count: [3, 48], spread: [0, 1], size: [.03, 1], thick: [0, 1.5], rough: [0, 2.5], rise: [-1, 1], tall: [.2, 3], heat: [0, 2], boil: [0, 4], soft: null, shade: [0, 1.5], color: null, shadow: null },
+  formula: { value: null, size: [.05, 5], round: null }, wisps: { count: [3, 160], length: [.05, 2], curl: [0, 4], scale: [.3, 8], radius: [0, 1], flow: null, thick: [.001, .03], glow: [0, .08], taper: [0, 1], boil: [0, 4], grow: [0, 1] },
+  drops: { count: [1, 60], size: [.01, .5], spread: [0, 1.2], fall: [0, 2], up: [-360, 360], cone: [0, 360], melt: [0, 1], rim: [0, 2], shine: [0, 2], tail: [0, 2], grow: [0, 1] },
+  warp: { amount: [0, .5], scale: [.5, 20], flow: [-8, 8], boil: [0, 4], detail: [0, 3] }, bloom: { size: [.01, .4] }, dissolve: { amount: [0, 1], scale: [.5, 30], soft: [.005, .4], edge: [0, 2], from: null },
 }, EVERY = { brush: null, mix: null, seed: null, power: [0, 5], at: [-1.5, 1.5], spin: [-7200, 7200] };
 function wrong(b) { // what doesn't fit in one brush stroke
   const own = LIMITS[b.brush], out = []; for (const [k, v] of Object.entries(b)) {
     const l = k in own ? own[k] : EVERY[k]; if (l === undefined) { out.push(`the ${b.brush} brush has no ${k}. It has ${Object.keys(own).join(', ')}, power, at, spin, mix, seed`); continue; } if (!l) continue;
     const list = Array.isArray(v) && Array.isArray(v[0]) ? v.flatMap(p => p[1]) : [v].flat(); if (!list.length || !list.every(Number.isFinite)) out.push(`${b.brush}.${k} has to be a number${/^(at|from|to|squash|scale|flow|length|size)$/.test(k) ? ' or two' : ''}, or [[time, value], …] over the frames`); else if (list.some(x => x < l[0] || x > l[1])) out.push(`${b.brush}.${k} has to be from ${l[0]} to ${l[1]}, you gave ${list.find(x => x < l[0] || x > l[1])}`);
   }
+  if (b.brush === 'formula') try { formula.read(b.value); } catch (e) { out.push(`formula.value: ${e.message}`); }
+  if (b.brush === 'wisps' && b.flow && !['out', 'in', 'up', 'around'].includes(b.flow)) out.push('wisps.flow has to be out, in, up or around'); if (b.brush === 'dissolve' && b.from && !['top', 'bottom', 'middle', 'edge'].includes(b.from)) out.push('dissolve.from has to be top, bottom, middle or edge');
   if (b.look && !['veins', 'cloud', 'streaks'].includes(b.look)) out.push('noise.look has to be veins, cloud or streaks'); if (b.side && !['left', 'right', 'top', 'bottom', 'sides', 'ends', 'round'].includes(b.side)) out.push('fade.side has to be left, right, top, bottom, sides, ends or round'); return out;
 }
 module.exports = { paint, wrong, BRUSHES: NAMES, LIMITS, SIZES, FRAMES };

@@ -28,10 +28,18 @@ local Vfx = require(script.Parent.Vfx)
 type Args = { [string]: any }
 local Tools = {}
 Tools.plugin = nil :: Plugin?
-local tool: { [string]: (Args, string) -> any } = {}
+local tool: { [string]: (Args, string, () -> ()) -> any } = {}
+Tools.progress = nil :: ((string?) -> ())? -- what the little window says while something big comes in
+local function say(text: string?)
+	if Tools.progress then
+		Tools.progress(text)
+	end
+end
 
 -- These change the place, so each one becomes a single undo step
 local CHANGES = { multi_edit = true, generate_animation = true, generate_mesh = true, generate_material = true, generate_procedural_model = true, generate_avatar = true, insert_asset = true, add_sounds = true, execute_luau = true, edit_instances = true, import_assets = true, import_model = true, import_ui = true, import_rig = true, import_kit = true, import_vfx = true }
+
+local LATE = { import_model = true, import_rig = true, import_vfx = true, add_sounds = true, generate_mesh = true } -- these call begin themselves, right before the place changes
 
 -- Every step is named after the answer it belongs to, like "Roshift mk3f9a 12 edit_instances". So only Roshift's own steps are undone, and never yours by accident
 local stepped = 0
@@ -48,8 +56,27 @@ function Tools.run(name: string, args: Args, call: string, reply: string?): any
 		error(`This plugin has no tool called {name}. Get the newest plugin from your dashboard.`, 0)
 	end
 	stepped += 1
-	local step = if CHANGES[name] and Util.dataModel() == "Edit" then ChangeHistoryService:TryBeginRecording(`Roshift {reply or "-"} {stepped} {name}`, "Roshift: " .. string.gsub(name, "_", " ")) else nil
-	local ok, result = pcall(job, args, call)
+	local number = stepped
+	local step: string? = nil
+	local function begin() -- from here on it changes the place. Big jobs upload first and begin late, so what you do meanwhile never gets mixed into the step
+		if step or not (CHANGES[name] and Util.dataModel() == "Edit") then
+			return
+		end
+		for _ = 1, 50 do -- only one step at a time can be written down, so wait for the other one
+			step = ChangeHistoryService:TryBeginRecording(`Roshift {reply or "-"} {number} {name}`, "Roshift: " .. string.gsub(name, "_", " "))
+			if step then
+				break
+			end
+			task.wait(.1)
+		end
+	end
+	if not LATE[name] then
+		begin()
+	end
+	local ok, result = pcall(job, args, call, begin)
+	if LATE[name] then
+		say(nil)
+	end
 	if step then
 		-- a failed tool puts everything back the way it was
 		ChangeHistoryService:FinishRecording(step, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
@@ -970,24 +997,43 @@ end
 
 ---------------------------------------------------------------- making things
 -- Uploads to the Studio user's own Roblox account. Studio only allows it while its setting is on
-function Tools.publish(object: any, kind: Enum.AssetType, name: string): string
+local function publish(object: any, kind: Enum.AssetType, name: string): (string?, string?) -- the address, or why not
 	local ok, content = pcall(function()
 		return AssetService:CreatePlatformContentAsync(object, kind, { Name = name, Description = "Made with Roshift" })
 	end)
 	if ok and content then
-		return content.Uri :: string
+		return content.Uri :: string, nil
 	end
 	if type(content) == "table" and (content :: any).Reason == "SettingOff" then
-		error("Uploading is off in Studio. Turn on Studio Settings > Allow Local Plugins To Create Assets, then try again.", 0)
+		return nil, "Uploading is off in Studio. Turn on Studio Settings > Allow Local Plugins To Create Assets, then try again."
 	end
 	-- the older way, for Studio versions that don't have the new method yet
 	local good, result, id = pcall(function(): ...any
 		return AssetService:CreateAssetAsync(object, kind, { Name = name, Description = "Made with Roshift" })
 	end)
 	if good and result == Enum.CreateAssetResult.Success then
-		return "rbxassetid://" .. tostring(id)
+		return "rbxassetid://" .. tostring(id), nil
 	end
-	error(`Roblox didn't accept the upload: {Util.why(if type(content) == "table" then content elseif good then tostring(result) else result)}`, 0)
+	return nil, `Roblox didn't accept the upload: {Util.why(if type(content) == "table" then content elseif good then tostring(result) else result)}`
+end
+function Tools.publish(object: any, kind: Enum.AssetType, name: string): string
+	local why = ""
+	for try = 1, 4 do
+		local uri, problem = publish(object, kind, name)
+		if uri then
+			return uri
+		end
+		why = problem or ""
+		local busy = string.lower(why)
+		if not (string.find(busy, "ratelimit") or string.find(busy, "rate limit") or string.find(busy, "too many") or string.find(busy, "429") or string.find(busy, "timed out") or string.find(busy, "timeout") or string.find(busy, "try again later")) then
+			break
+		end
+		if try < 4 then
+			say("Roblox wants a short break")
+			task.wait(try * 4)
+		end
+	end
+	error(why, 0)
 end
 
 local SHAPES = { block = "Part", ball = "Part", cylinder = "Part", wedge = "WedgePart", corner = "CornerWedgePart" }
@@ -1268,13 +1314,14 @@ function tool.generate_procedural_model(args)
 	local ok, notes = pcall(review, model, args.parts ~= nil)
 	return { path = path, parts = count, size = Util.pack(model:GetExtentsSize()), notes = if ok and #notes > 0 then notes else nil }
 end
-function tool.generate_mesh(args)
+function tool.generate_mesh(args, _, begin)
 	local inputs: Args = { TextPrompt = args.prompt, GenerateTextures = args.textures ~= false, MaxTriangles = args.max_triangles }
 	if args.size then
 		inputs.Size = Util.vec(args.size)
 	end
 	local model = GenerationService:GenerateModelAsync(inputs, { PredefinedSchema = "Body1" }) :: any
 	model.Name = args.name or "Mesh"
+	begin()
 	return { path = put(model, args), size = Util.pack(model:GetExtentsSize()) }
 end
 
@@ -1487,7 +1534,7 @@ local function group(name: string): SoundGroup
 	made.Parent = SoundService
 	return made
 end
-function tool.add_sounds(args)
+function tool.add_sounds(args, _, begin)
 	local added, failed, ready = {}, {}, {}
 	local waiting = 0
 	for i, want in args.sounds do -- all at the same time, each one is really loaded first
@@ -1528,6 +1575,7 @@ function tool.add_sounds(args)
 		task.wait(0.1)
 	end
 	local bad = {}
+	begin()
 	for i, want in args.sounds do
 		local got = ready[i]
 		local ok, why = false, failed[i] or "Roblox didn't answer in time. Try this one again."
@@ -1635,6 +1683,7 @@ local function pixels(blob: Args): EditableImage -- comes in strips, so one answ
 		local strip = Link.post("/plugin/blob", { blob = blob.blob, row = row, rows = rows })
 		image:WritePixelsBuffer(Vector2.new(0, row), Vector2.new(blob.width, rows), Util.unbase64(strip.data))
 		row += rows
+		Util.breathe()
 	end
 	return image
 end
@@ -1654,7 +1703,21 @@ local function meshOf(item: Args): any -- the shape that the server holds, as so
 	if not mesh then
 		error("Studio is out of memory for meshes. Restart Studio and try again.", 0)
 	end
+	local whole: any = nil -- a small shape comes in one go. A model has many of them, and Studio may only ask so often in a minute
+	if item.vertices + item.triangles <= 9000 then
+		local all = Link.post("/plugin/blob", { blob = item.blob, list = "all" }).data
+		whole = if type(all) == "table" and all.v then all else nil
+	end
 	local function each(list: string, count: number, visit: ({ number }) -> ())
+		if whole and whole[list] and #whole[list] >= count then
+			for i = 1, count do
+				visit(whole[list][i])
+				if i % 64 == 0 then
+					Util.breathe()
+				end
+			end
+			return
+		end
 		local at = 0
 		while at < count do
 			local rows = Link.post("/plugin/blob", { blob = item.blob, list = list, from = at, count = 8000 }).data
@@ -1664,6 +1727,9 @@ local function meshOf(item: Args): any -- the shape that the server holds, as so
 			for _, row in rows do
 				visit(row)
 				at += 1
+				if at % 64 == 0 then
+					Util.breathe()
+				end
 			end
 		end
 	end
@@ -1730,7 +1796,25 @@ local function meshFrom(item: Args, here: string?): (MeshPart, string?) -- here:
 	end
 	-- big things like houses get exact collisions, so doors and rooms are really open
 	local big = item.size and math.max(item.size[1], item.size[3]) >= 9 and item.size[2] >= 7
-	local part = AssetService:CreateMeshPartAsync(if ok then Content.fromUri(uri) else Content.fromObject(mesh), { CollisionFidelity = if big then Enum.CollisionFidelity.PreciseConvexDecomposition else Enum.CollisionFidelity.Default })
+	local options = { CollisionFidelity = if big then Enum.CollisionFidelity.PreciseConvexDecomposition else Enum.CollisionFidelity.Default }
+	local part: MeshPart
+	if ok then
+		for round = 1, 5 do -- what was uploaded a second ago isn't always there yet
+			local there, made = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromUri(uri), options)
+			if there then
+				part = made
+				break
+			elseif round == 5 then -- it's safe in the account, only slow to show up
+				error(`{item.name} was uploaded, but Roblox doesn't give it back yet: {Util.why(made)} Send the model again in a minute.`, 0)
+			end
+			task.wait(round)
+		end
+		pcall(function() -- Studio only has room for so many of them
+			mesh:Destroy()
+		end)
+	else
+		part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh), options)
+	end
 	return part, if ok then nil else Util.why(uri)
 end
 local GONE = "Only here until Studio closes, because it couldn't be uploaded: "
@@ -1749,6 +1833,9 @@ local function skin(spec: Args, name: string, stuck: string?): ((MeshPart) -> ()
 		end
 		if ok then
 			content[map], uris[map] = Content.fromUri(uri), uri
+			pcall(function()
+				image:Destroy()
+			end)
 		else
 			stuck = stuck or Util.why(uri)
 			content[map] = Content.fromObject(image)
@@ -1780,14 +1867,22 @@ local function skin(spec: Args, name: string, stuck: string?): ((MeshPart) -> ()
 end
 local function skinsFor(args: Args): ({ [string]: (MeshPart) -> () }, { [string]: any }, { string }, string?)
 	local skins, saved, plain, stuck = {}, {}, {}, nil :: string?
-	for name, spec in args.textures or {} do
+	local names, done = {}, 0
+	for name in args.textures or {} do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	Util.pool(names, 2, function(name)
+		local spec = args.textures[name]
 		local ok, put_, uris, why = pcall(skin, spec, `{args.name} {name}`, stuck)
 		if ok then
 			skins[name], saved[name], stuck = put_, uris, stuck or why
 		else -- the model still comes, in its colours
 			table.insert(plain, `The texture {name} couldn't be made, so it has one colour: {Util.why(put_)}`)
 		end
-	end
+		done += 1
+		say(`{args.name}: texture {done} of {#names}`)
+	end)
 	return skins, saved, plain, stuck
 end
 local function clothe(part: MeshPart, item: Args, skins: { [string]: (MeshPart) -> () })
@@ -1807,7 +1902,7 @@ local function turned(at: { number }, turn: { { number } }?): CFrame
 	local a, b, c = turn[1], turn[2], turn[3]
 	return CFrame.new(at[1], at[2], at[3], a[1], a[2], a[3], b[1], b[2], b[3], c[1], c[2], c[3])
 end
-function tool.import_model(args) -- a model from Blender: one mesh for each colour, and a model inside for each piece that moves
+function tool.import_model(args, _, begin) -- a model from Blender: one mesh for each colour, and a model inside for each piece that moves
 	local parent = if args.parent then Util.need(args.parent) else workspace
 	local old = parent:FindFirstChild(args.name)
 	if old and not (old:IsA("Model") and old:GetAttribute("Source") == "Blender") then
@@ -1818,12 +1913,19 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	model:SetAttribute("Source", "Blender")
 	local skins, saved, plain
 	skins, saved, plain, stuck = skinsFor(args)
-	for _, item in args.meshes do
+	local came, done = {} :: { MeshPart }, 0
+	Util.pool(args.meshes, 3, function(item: Args, i)
 		local label = if item.part ~= "" then item.part else args.name
 		local part, why = meshFrom({ name = string.sub(`{label} {item.name}`, 1, 50), blob = item.blob, vertices = item.vertices, triangles = item.triangles, normals = item.normals, spots = item.spots }, stuck)
 		stuck = stuck or why
 		clothe(part, item, skins)
 		part.Anchored = true
+		came[i] = part
+		done += 1
+		say(`{args.name}: {done} of {#args.meshes}`)
+	end)
+	for i, item in args.meshes do -- put together in the order they were made
+		local part = came[i]
 		local home = model
 		if item.part ~= "" then
 			home = pieces[item.part]
@@ -1870,6 +1972,7 @@ function tool.import_model(args) -- a model from Blender: one mesh for each colo
 	model.WorldPivot = CFrame.identity -- the middle of its bottom
 	local at = if args.position then CFrame.new(Util.vec(args.position)) elseif old then (old :: Model):GetPivot() else CFrame.identity
 	model:PivotTo(at)
+	begin()
 	if old then
 		for name, value in old:GetAttributes() do
 			model:SetAttribute(name, value)
@@ -1908,13 +2011,11 @@ local function folder(path: string): Instance -- like ReplicatedStorage.Rigs. Ma
 	return at :: Instance
 end
 -- Solid pieces hang on Motor6Ds, skin has Bones. Both have the name of the bone, and with no animation the model looks as it was made
-function tool.import_rig(args)
-	local parent = if args.parent then Util.need(args.parent) else folder(args.folder or "Workspace")
-	local body = args.body or "prop"
-	local old = parent:FindFirstChild(args.name)
-	if old and not (old:IsA("Model") and old:GetAttribute("Source") == "Blender") then
-		old = nil
+function tool.import_rig(args, _, begin)
+	if args.parent then
+		Util.need(args.parent) -- said before anything is uploaded
 	end
+	local body = args.body or "prop"
 	local skins, saved, plain, stuck = skinsFor(args)
 	local model = Instance.new("Model")
 	model.Name = args.name
@@ -1957,11 +2058,21 @@ function tool.import_rig(args)
 		joint.Parent = part
 	end
 	local solid, soft = {}, {}
+	local done = 0
+	local function one() -- one more is in
+		done += 1
+		say(`{args.name}: {done} of {#args.meshes}`)
+	end
 	for _, item in args.meshes do
 		table.insert(if item.bone ~= "" then solid else soft, item)
 	end
-	for _, item in solid do
-		local part = add(item)
+	local came = {} :: { MeshPart }
+	Util.pool(solid, 3, function(item: Args, i)
+		came[i] = add(item)
+		one()
+	end)
+	for i, item in solid do
+		local part = came[i]
 		local first = holds[item.bone]
 		if first then
 			weld(part, first)
@@ -2027,6 +2138,7 @@ function tool.import_rig(args)
 		end
 		part.Parent = model
 		weld(part, root)
+		one()
 	end
 	for _, item in args.points or {} do
 		local at = turned(item.position, item.turn)
@@ -2051,6 +2163,12 @@ function tool.import_rig(args)
 	end
 	local floor = CFrame.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2)
 	root.PivotOffset = root.CFrame:Inverse() * (if body == "viewmodel" then CFrame.identity else floor)
+	begin()
+	local parent = if args.parent then Util.need(args.parent) else folder(args.folder or "Workspace")
+	local old = parent:FindFirstChild(args.name)
+	if old and not (old:IsA("Model") and old:GetAttribute("Source") == "Blender") then
+		old = nil
+	end
 	local at = if args.position then CFrame.new(Util.vec(args.position)) elseif old then (old :: Model):GetPivot() else CFrame.identity
 	model:PivotTo(at)
 	if old then
@@ -2120,7 +2238,7 @@ function tool.import_kit(args)
 	return { made = if #made > 40 then { table.unpack(made, 1, 40) } else made, count = #made, unchanged = same, kept = if #kept > 0 then kept else nil }
 end
 
-Vfx.add(tool, { folder = folder, kit = tool.import_kit, aim = aim, record = record, dummy = dummy, plugin = function()
+Vfx.add(tool, { say = say, folder = folder, kit = tool.import_kit, aim = aim, record = record, dummy = dummy, plugin = function()
 	return Tools.plugin
 end })
 

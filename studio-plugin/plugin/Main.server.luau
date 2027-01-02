@@ -51,6 +51,7 @@ local function toggle()
 	end
 end
 local panel = Panel.new(plugin, toggle)
+Tools.progress = panel.busy
 
 opener.Click:Connect(function()
 	panel.window.Enabled = not panel.window.Enabled

@@ -61,7 +61,7 @@ function Panel.new(plugin: Plugin, press: () -> ())
 		picture.ImageContent = Content.fromObject(Panel.logo())
 	end)
 	local dot = make("Frame", { Name = "Dot", Size = UDim2.fromOffset(7, 7), BackgroundColor3 = FAINT, BorderSizePixel = 0, LayoutOrder = 1 }, { make("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	local words = make("TextLabel", { Name = "Words", BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = font(Enum.FontWeight.Medium), TextSize = 14, TextColor3 = SOFT, LayoutOrder = 2 })
+	local words = make("TextLabel", { Name = "Words", BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = font(Enum.FontWeight.Medium), TextSize = 14, TextColor3 = SOFT, TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 2 }, { make("UISizeConstraint", { MaxSize = Vector2.new(190, 18) }) })
 	local edge = make("UIStroke", { Color = LINE, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Transparency = 1 })
 	local button = make("TextButton", {
 		Name = "Connect", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 42), LayoutOrder = 4, BackgroundColor3 = INK, BorderSizePixel = 0,
@@ -86,7 +86,7 @@ function Panel.new(plugin: Plugin, press: () -> ())
 	})
 	root.Parent = window
 
-	local state, over, pulse = "off", false, nil :: Tween?
+	local state, over, pulse, doing = "off", false, nil :: Tween?, nil :: string?
 	local function paint(time: number)
 		local solid = state == "off"
 		glide(button, time, {
@@ -98,7 +98,7 @@ function Panel.new(plugin: Plugin, press: () -> ())
 	local function show(new: string)
 		state = new
 		local look = LOOKS[new :: "on"]
-		button.Text, words.Text = look.button, look.words
+		button.Text, words.Text = look.button, doing or look.words
 		if pulse then
 			pulse:Cancel()
 			pulse = nil
@@ -132,8 +132,12 @@ function Panel.new(plugin: Plugin, press: () -> ())
 		glide(button.UIScale, .2, { Scale = 1 })
 	end)
 	button.Activated:Connect(press)
+	local function busy(text: string?) -- what is coming in right now, in place of "Connected"
+		doing = text
+		words.Text = text or LOOKS[state :: "on"].words
+	end
 	show("off")
-	return { window = window, show = show }
+	return { window = window, show = show, busy = busy }
 end
 
 return Panel
