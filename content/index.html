@@ -389,6 +389,7 @@ textarea::placeholder{color:#7b7f86}
 .cost{flex:none;font-size:13px;font-weight:700;letter-spacing:.5px}
 .c1{color:#4ccb7f}.c2{color:#f2cf4a}.c3{color:#ff9d45}.c4{color:#ff625a}
 .mlist .two .i{margin-left:0}
+.mlist .shut .f,.mlist .shut .nm{opacity:.45}.mlist .shut .cost{color:#7d8188;font-size:12.5px;font-weight:600;letter-spacing:0}.mlist .shut small{display:flex;align-items:center;gap:5px;color:#8f939a}.mlist .shut small .i{width:12px;height:12px;visibility:visible;stroke-width:1.9}
 .menu.models{width:372px;padding:0;overflow:hidden}
 .mfind{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;border-bottom:1px solid #2d2e33;color:#81858c;cursor:text}
 .mfind .i{visibility:visible;margin:0;width:15px;height:15px;color:inherit}
@@ -2644,8 +2645,8 @@ function findModel(id) {
   for (const g of models) { const m = g.items.find(m => m.id === id); if (m) return { ...m, logo: g.logo }; }
 }
 const bars = (n, look = '') => `<svg class="bars ${look}" viewBox="0 0 16 16" aria-hidden="true">${[0, 1, 2, 3].map(i => `<rect class="${i < n ? 'on' : ''}" x="${1 + i * 3.8}" y="${10 - i * 2.8}" width="2.6" height="${4 + i * 2.8}" rx="1"/>`).join('')}</svg>`;
-const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : '';
-function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} comes with ${need === 'Max' ? 'Max' : 'Plus and Max'}.`); return false; } model = id; renderModel(); save(); return true; }
+const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && !(leftNow() > 0) && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : ''; // bought usage opens every model on any plan
+function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} is for ${need} users. Any bought usage opens it too.`); return false; } model = id; renderModel(); save(); return true; }
 function fitModel() { if (locked(model)) model = 'shift-pulsar'; renderModel(); } // when your plan doesn't have the picked model
 const effortList = () => efforts.slice(0, Math.min(efforts.indexOf(findModel(model).top || efforts.at(-1)), planLevel() < 1 ? 2 : 3) + 1);
 const effortNow = () => adaptive ? 'Adaptive' : effortList().includes(effort) ? effort : effortList().at(-1); // send this to your backend
@@ -2668,8 +2669,7 @@ function renderModelList() {
   $('only').innerHTML = `<button type="button" data-only="all" aria-pressed="${!prefs.starred}">All</button><button type="button" data-only="star" aria-pressed="${prefs.starred}" aria-label="Starred" title="Starred">${icon('star')}</button>`;
   const ids = groups.flatMap(g => g.items.map(x => x.id));
   if (!ids.includes(cursor)) cursor = ids.includes(model) && !words.length ? model : ids[0] || '';
-  $('mlist').innerHTML = groups.map(g => `<p>${g.group}</p>` + g.items.map(x =>
-    `<div class="mrow3" role="presentation"><button type="button" role="option" tabindex="-1" id="opt-${x.id}" class="two" aria-selected="${x.id === model}" aria-checked="${x.id === model}" data-model="${x.id}">${icon(g.logo, 'f ' + g.logo)}<span class="what"><span class="nm">${x.name}${locked(x.id) ? `<b class="off">${locked(x.id)}</b>` : x.off ? `<b class="off">${x.off}% off usage</b>` : ''}</span><small>${x.about}</small></span>${costTag(x.cost)}${icon('check')}</button><button type="button" class="star" data-star="${x.id}" aria-pressed="${star(x.id)}" aria-label="${star(x.id) ? 'Unstar' : 'Star'} ${x.name}" title="${star(x.id) ? 'Unstar' : 'Star'}">${icon('star')}</button></div>`).join('')).join('')
+  $('mlist').innerHTML = groups.map(g => `<p>${g.group}</p>` + g.items.map(x => { const need = locked(x.id); return `<div class="mrow3" role="presentation"><button type="button" role="option" tabindex="-1" id="opt-${x.id}" class="two${need ? ' shut' : ''}" aria-selected="${x.id === model}" aria-checked="${x.id === model}" data-model="${x.id}">${icon(g.logo, 'f ' + g.logo)}<span class="what"><span class="nm">${x.name}${x.off && !need ? `<b class="off">${x.off}% off usage</b>` : ''}</span><small>${need ? `${icon('lock')}${need} users only` : x.about}</small></span>${need ? '<span class="cost">Plan</span>' : costTag(x.cost)}${icon('check')}</button><button type="button" class="star" data-star="${x.id}" aria-pressed="${star(x.id)}" aria-label="${star(x.id) ? 'Unstar' : 'Star'} ${x.name}" title="${star(x.id) ? 'Unstar' : 'Star'}">${icon('star')}</button></div>`; }).join('')).join('')
     + (ids.length ? '' : `<p class="nohit">${prefs.starred && !words.length ? 'No starred models yet' : 'No models found'}</p>`);
   setCursor(cursor);
 }
@@ -2789,9 +2789,9 @@ function taskCard() {
 const worst = () => every.find(l => l.id === usage?.which) || limits[0];
 const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
 function setUsage(u) {
-  const was = usage?.stage; usage = u; usageWrong = ''; skew = Date.parse(u.now) - (u.at || Date.now());
+  const was = usage?.stage; usage = u; usageWrong = ''; const open = leftNow() > 0; skew = Date.parse(u.now) - (u.at || Date.now());
   for (const l of every) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, held: x?.held || 0, free: x?.free ?? (x ? x.left : 0), most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
-  Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage();
+  Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage(); if (open !== leftNow() > 0) fitModel(); // the last of it was used, or more was bought
   if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit.splice(0, 2, title, text); if (away()) notify('nLimit'); } // with Roshift open, the line above the input box says it
 }
 const early = () => { // the week goes much faster than an even week would, and would run out a day or more before it starts again
