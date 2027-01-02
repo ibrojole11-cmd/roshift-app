@@ -13,7 +13,7 @@ async function use(name, a) {
   const g = game[own]; if (!g) throw Error('Nothing found at ' + a.path); if (name === 'script_read') return { path: a.path, class: g[0], source: g[1].split('\n').map((l, i) => `${i + 1}\t${l}`).join('\n'), total_lines: g[1].split('\n').length }; return { properties: { Enabled: true, RunContext: 'Legacy' } };
 }
 (async () => {
-  const at = { studio: 's', place: 'P', placeId: 1 }, B = require(dir + '/brain.js')({ use, state: () => at }), fit = models.fit('test-model');
+  const at = { studio: 's', place: 'P', placeId: 1 }, B = require(dir + '/brain.js')({ use, state: () => at }), fit = models.fit('shift-pulsar');
   const a = await B.before('c1', 'my shop doesnt work, nothing happens when i press 1', fit, true); ok('gives the game', /<project/.test(a) && /BuyItem \(RemoteEvent\)/.test(a), a); ok('gives the scripts it is about', /<script path="game\.ServerScriptService\.Shop"/.test(a) && /<script path="[^"]*ShopClient"/.test(a), a); ok('finds the wrong name', /BuyItme[^\n]*Did you mean “BuyItem”/.test(a), a); ok('gives knowledge', /<knowledge/.test(a) && /# Shops/.test(a), a);
   const b = await B.before('c1', 'and the shop needs a sword too', fit, false); ok('doesn’t send the same things twice', !/<script|# Shops|Remotes:/.test(b), b); ok('sends it again in another chat', /<script/.test(await B.before('c2', 'and the shop needs a sword too', fit, true)));
   asked = []; ok('a greeting costs nothing', await B.before('c3', 'hi', fit, true) === '' && !asked.length);

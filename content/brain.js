@@ -15,6 +15,7 @@ module.exports = function setup({ use, state }) {
   }
   function memo(chat, fresh) { if (fresh || !chats.has(chat)) { chats.delete(chat); chats.set(chat, { cards: new Set(), map: '', code: new Map(), guides: new Set() }); } while (chats.size > 40) chats.delete(chats.keys().next().value); return chats.get(chat); }
 
+  const sourceOf = path => { const full = String(path || ''), s = game?.scripts.find(s => s.path === full || s.path === 'game.' + full); return s?.source || ''; }; // as it was at the last look
   const again = chat => { memo(chat, true); }; // it can't see its guides any more, so it may read them again
 
   /* ---- with every message: the game as it is now, and what is worth knowing for this ---- */
@@ -26,7 +27,7 @@ module.exports = function setup({ use, state }) {
     const near = new Map(); for (const s of p.scripts) if (base.get(s.path) >= Math.max(4, top * .6)) for (const o of p.scripts) if (o !== s) { const a = P.nameOf(o.path), b = P.nameOf(s.path); if (s.source.includes('require') && new RegExp(`\\b${a.replace(/\W/g, '\\$&')}\\b`).test(s.source) || o.source.includes('require') && new RegExp(`\\b${b.replace(/\W/g, '\\$&')}\\b`).test(o.source)) near.set(o.path, 3); }
     return P.sources(p, s => { const n = (base.get(s.path) || 0) + (near.get(s.path) || 0); return n >= Math.max(3, top * .3) ? n : 0; }, letters);
   }
-  async function before(chat, text, fit, fresh) { // the words that go in front of the message
+  async function before(chat, text, fit, fresh, read = []) { // the words that go in front of the message. read: gets the name of each guide that came along, for the page
     const m = memo(chat, fresh), out = [], known = LIB.search(text); if (!known.length && !BROKEN.test(text)) return '';
     if (state().studio) try {
       const p = await look(true), map = P.map(p, fit.map); let t = '';
@@ -36,9 +37,9 @@ module.exports = function setup({ use, state }) {
       for (const s of [...own, ...bad]) { if (m.code.get(s.path) === s.source) continue; m.code.set(s.path, s.source); t += `\n\n<script path="${s.path}" class="${s.class}">\n${s.source}\n</script>`; }
       if (t) out.push(`<project note="read from Studio a moment ago">\n${t.trim()}\n</project>`);
     } catch (e) { if (!/took too long|isn’t connected|Error/.test(e.message)) console.error('Reading the game:', e.message); }
-    const cards = LIB.match(text, { most: fit.cards, skip: m.cards }); for (const c of cards) m.cards.add(c.id);
+    const cards = LIB.match(text, { most: fit.cards, skip: m.cards }); for (const c of cards) { m.cards.add(c.id); read.push(c.title); }
     if (cards.length) out.push(`<knowledge note="from Roshift's library, checked against Roblox's docs. Use what fits">\n${cards.map(LIB.show).join('\n\n')}\n</knowledge>`);
-    const guide = !ONLY_WORDS.test(text) && (LIB.match(text, { most: 1 })[0]?.guide || !BROKEN.test(text) && SCREEN.test(text) && 'ui'); for (const g of !guide ? [] : guide === 'ui' ? ['ui', 'looks', 'screens'] : [guide]) if (!m.guides.has(g)) { m.guides.add(g); out.push(`<guide name="${g}" note="the same text the skill tool gives, so you don't need to ask for it">\n${SKILLS[g]}\n</guide>`); } // how to design a screen, and what belongs on it
+    const guide = !ONLY_WORDS.test(text) && (LIB.match(text, { most: 1 })[0]?.guide || !BROKEN.test(text) && SCREEN.test(text) && 'ui'); for (const g of !guide ? [] : guide === 'ui' ? ['ui', 'looks', 'screens'] : [guide]) if (!m.guides.has(g)) { m.guides.add(g); read.push(g); out.push(`<guide name="${g}" note="the same text the skill tool gives, so you don't need to ask for it">\n${SKILLS[g]}\n</guide>`); } // how to design a screen, and what belongs on it
     return out.join('\n\n');
   }
 
@@ -75,5 +76,5 @@ module.exports = function setup({ use, state }) {
     },
     look_up: ({ query }) => LIB.lookUp(query),
   };
-  return { before, again, begin, after, finished, readBefore, own };
+  return { before, again, sourceOf, begin, after, finished, readBefore, own };
 };

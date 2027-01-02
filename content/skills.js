@@ -906,6 +906,62 @@ Build the body in Blender (skill blender) with each wheel as an rs.part, or from
 8. Flip it back when it lies on its side for 3 seconds. Take it away when the owner leaves.
 Test it: sit in it, drive 5 seconds, turn both ways, brake, go up a ramp, read the Output.`,
 
+  flight: `# Planes, helicopters and flying games
+
+Flying is fun when it is easy to start, feels heavy in turns, and has a place to go. Build it for a first try on a phone.
+
+## The plane
+Model in Blender (skill blender): fuselage, wings with a slight upward angle, tail, cockpit glass, landing gear. Propeller, ailerons, elevator, rudder, flaps and wheels are their own rs.part, so they can move. Nose along -z. Sizes in studs: small plane 24 long and 32 wide, fighter 40 by 28, airliner 140 by 130, and its cabin has seats people can walk to.
+1. Root: one invisible block in the middle of the body, PrimaryPart, CanCollide on, about as long as the body, its bottom at the height of the wheels' lowest point. Everything else is Massless, CanCollide off, and welded to it. Cabin floors that people walk on keep CanCollide.
+2. A VehicleSeat for the pilot, welded, facing -z. Seat for passengers.
+3. On the Root: an Attachment, a LinearVelocity (Attachment0, RelativeTo World, ForceLimitsEnabled on, MaxForce = mass * 250) and an AlignOrientation (Mode OneAttachment, Attachment0, MaxTorque = mass * 4000, Responsiveness 10). Both Enabled off while nobody flies and it stands on its wheels.
+4. All parts unanchored after the welds are there. A Script on the server watches Occupant: it checks who sits down, calls Root:SetNetworkOwner(player), and when they leave SetNetworkOwnershipAuto() and both movers off.
+
+## Who does what
+The pilot's LocalScript flies the plane, so it answers at once. The server owns fuel, money, damage, passengers and missions, and checks speed and position now and then: faster than 1.5 times the top speed for 2 seconds means cheating.
+
+## The flying itself, in the pilot's LocalScript
+\`\`\`lua
+local S = { TOP = 220, TAKEOFF = 75, STALL = 60, SPOOL = 0.35, PITCH = 55, ROLL = 95, TURN = 38, BANK = 65, CLIMB = 50 } -- in a shared ModuleScript, one table for each plane
+local speed, throttle, pitch, roll, yaw, flying = 0, 0, 0, 0, 0, false
+local function step(dt: number)
+	throttle = math.clamp(throttle + seat.ThrottleFloat * S.SPOOL * dt, 0, 1) -- W and S, or the thumbstick
+	speed += (S.TOP * throttle - speed) * math.min(1, dt * 0.45) -- slow to build up, so it feels heavy
+	speed = math.max(0, speed - math.sin(math.rad(pitch)) * 40 * dt) -- climbing costs speed, diving gives some
+	local lift = math.clamp((speed - S.STALL * 0.6) / (S.STALL * 0.4), 0, 1) -- 0 falls, 1 carries
+	local nose = flying and pitchInput or (speed > S.TAKEOFF and math.max(0, pitchInput) or 0) -- pitchInput -1 to 1: mouse, arrows or two buttons
+	pitch = math.clamp(pitch + nose * S.PITCH * dt, -S.CLIMB, S.CLIMB)
+	if nose == 0 then pitch *= 1 - math.min(1, dt * 0.8) end -- lets go: flies level again
+	if lift < 1 and flying then pitch += (-25 - pitch) * (1 - lift) * math.min(1, dt) end -- stall: the nose drops, speed comes back
+	local bank = flying and -seat.SteerFloat * S.BANK or 0
+	roll += (bank - roll) * math.min(1, dt * 2.2)
+	yaw += (flying and roll / S.BANK * S.TURN or -seat.SteerFloat * 25 * math.min(1, speed / 20)) * dt -- banking turns the plane
+	local face = CFrame.fromEulerAnglesYXZ(math.rad(pitch), math.rad(yaw), math.rad(roll))
+	align.CFrame = face
+	local go = face.LookVector * speed
+	move.VectorVelocity = flying and go - Vector3.yAxis * (1 - lift) * 60 or Vector3.new(go.X, math.max(-2, go.Y), go.Z)
+end
+\`\`\`
+Start yaw from the plane as it stands: select(2, Root.CFrame:ToEulerAnglesYXZ()). Run step in RunService.PreSimulation while you sit in the pilot seat. flying is a ray down from the Root: more than 4 studs of air under the wheels. Turn align and move on with the first throttle.
+Landing: touching the ground with less than 25 studs per second downwards, nose between -5 and 20 and roll under 20 is a landing: flying off, throttle to 0, wheel brakes slow it. Anything harder is a crash: the server makes the explosion, and a new plane waits at the hangar.
+Helicopter: the same movers, but up and down comes from the throttle, and it goes where it leans: velocity = flat direction * lean * 120 + up * climb * 45. It hovers by itself when you let go.
+
+## What makes it feel like flying
+- Camera: behind and a bit above, follows softly (about 6 per second), FieldOfView 70 to 88 with speed, a small shake at top speed and in a stall. A key for the cockpit view.
+- Moving parts: propeller by throttle (a see-through disc above half), ailerons, elevator and rudder by input, wheels fold in above 60 studs.
+- Sound: engine PlaybackSpeed 0.7 to 1.8 by throttle, wind Volume by speed, tyres on touchdown, a stall warning.
+- Trails on the wing tips in hard turns, heat behind jets, dust on the runway, clouds to fly through.
+- HUD: speed, height, throttle and an arrow to the goal with its distance. Big thin numbers, nothing in the middle but a small aim point. In a stall: one clear word and what to do, "Nose down".
+- Phone: thumbstick for throttle and turning, two big buttons on the right for up and down, one to leave. Gamepad: triggers throttle, left stick flies.
+
+## The world
+Runways 120 wide and at least 1500 long, with centre line, numbers and lights, flat ground around them. At 220 studs per second 10000 studs take 45 seconds: put airports 6000 to 12000 apart, and something to look at every 1500. StreamingEnabled on, far mountains as big simple shapes, Atmosphere haze to hide the edge, soft walls that turn you back. Keep everything inside 50000 studs from the middle, physics gets shaky further out.
+
+## A whole flying game
+Loop: take a job, take off, fly, land, get paid, buy a better plane. Build in this order, and playtest each one: 1. one plane that flies and lands, 2. two airports and the world between, 3. hangar screen to choose and spawn, 4. jobs (passengers, cargo, rings to fly through, rescue) checked on the server with the real place of the plane, 5. money, shop and saving, 6. sounds, effects and a first flight that explains itself in 4 short steps, 7. more planes with really different numbers.
+Passengers feel it too: seats with a view, a door, a seat belt sign, turbulence, an announcement.
+Test: take off, full turn both ways, stall and recover, land, crash, leave in the air, a second player as passenger, on a phone.`,
+
   animation: String.raw`# Animations that feel alive, R15 and R6
 
 Work like an animator: connect_blender, then animate_blender. Look at the nine moments, read the notes, change the weakest pose with update, look again. Two or three rounds is normal. Never stop while there is a note about a dead, frozen or stiff body. Then animation_to_studio uploads it, puts it into Studio and plays it there.

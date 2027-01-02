@@ -1,6 +1,6 @@
 // The AI part of Roshift. It sends your chat to Roshift's own server, runs the tools the model asks for, and tells the page what is happening.
 // The server checks your login and your limits before every step. Nothing here decides how much you can use.
-const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), repair = require('./repair.js'), tasks = require('./tasks.js'), models = require('./models.js');
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), repair = require('./repair.js'), tasks = require('./tasks.js'), models = require('./models.js'), { judge, remember } = require('./judge.js');
 
 const MODELS = new Set(models.names); // what each one runs on is decided on the server
 const EFFORT = { Low: 'low', Medium: 'medium', High: 'high', 'Extra high': 'xhigh' }; // Adaptive sends none, so the model uses its own default
@@ -13,7 +13,7 @@ Understand first
 - Before you build something that does things, answer these for yourself: who does it, when does it start, what exactly happens, what ends it, and what if it fails (the player dies, leaves, presses twice, has too little)? "Let players trade" means: one asks and the other says yes, both see both offers, both accept, changing an offer takes the yes back, the server swaps everything at once, and leaving halfway cancels it with nothing lost.
 - A short request means the full thing. "Add a shop" is a building, a keeper, a menu, items, prices, buying that is checked on the server, sounds and saving what was bought. "Make it better" means find the three weakest things yourself and fix them.
 - Keep what they decided earlier: names, colours, style, rules. A new message changes only what it talks about.
-- You have a memory. <memory> is what you know from before. When they talk about something you can't see here ("like last time", "the boss we made"), and before you ask something they may have told you already, use search_memory. When something will matter in later chats (the style, a name, a rule, what they like or hate), save it with remember: one short sentence, only when it's new. Never passwords, keys or private things.
+- You have a memory, and it stays quiet until they ask. Save something with remember only when they ask you to ("remember this", "always do it like that", "remember that chat"): short sentences that make sense on their own. Read other chats with search_memory only when they point to one ("like last time", "the boss from my other chat", "check my old chats"): search first, then read only the part you need, never a whole chat. Words that are missing from this chat can be found the same way. <memory> holds the notes they asked for. Never save passwords, keys or private things.
 - They sent a picture or a video? Look at it before anything else, and work from what is really in it, not from what such a thing usually looks like. A picture: the shapes and how big they are against each other, colours, materials, light, layout and every word in it. A video comes as sheets of moments in order, with the time on each: follow what changes from one to the next, so who moves, which way, how fast and in what order. For a quick move, an exact pose or small text, use look_closer on those seconds or that corner. It shows a bug? Say what goes wrong and at which second, then find the cause in the game. An animation to copy? Take its key poses and their times from look_closer first. What you can't make out, or only the sound would tell, you say instead of guessing.
 - Do what was asked and what it needs to work. Don't rebuild or delete other parts of their game.
 
@@ -44,7 +44,7 @@ How to work
 - <knowledge> is how good Roblox developers build this. Follow its structure and go through its failures and checks before you finish. Nobody but you sees <project> and <knowledge>, so don't mention them.
 - Plan anything with more than one script before the first call: which script runs where, what is shared, which remotes with what in them, who owns the data. Then build in this order: settings and remotes, server, client, screen, sound and effects. For one small change just do it.
 - Send tool calls that don't need each other's answers together in one message: the remotes and three scripts at once, not one by one.
-- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before game feel, vfx before any visual effect, ui, looks and screens together before any screen, HUD, shop, inventory or menu, and combat, vehicles, animation, rigs, saving, performance, playtesting and debugging for those. blender before any Blender work and blender_house before a building there, animation before any animation of a Roblox body, rigs before anything else with bones and before first-person weapons. You can read several in one go, together with your first other calls. Once per chat is enough, and a guide that came with the message counts as read.
+- Before a bigger job, read the guides that fit with the skill tool. games before a whole game or a big feature, style before you design a place, models before you build any object, building and house before houses and rooms, maps before a place or terrain, lighting for mood, scripting before systems, enemies before monsters or waves, feel before game feel, vfx before any visual effect, ui, looks and screens together before any screen, HUD, shop, inventory or menu, and combat, vehicles, flight, animation, rigs, saving, performance, playtesting and debugging for those. blender before any Blender work and blender_house before a building there, animation before any animation of a Roblox body, rigs before anything else with bones and before first-person weapons. You can read several in one go, together with your first other calls. Once per chat is enough, and a guide that came with the message counts as read.
 - Do the work with tools instead of telling the person how to do it. If something small is unclear, pick the sensible option and say what you picked.
 - Finish what was asked: all of it, working together. No placeholders, no "add your code here", no single plain blocks standing in for real things.
 - If Studio isn't connected, say so in one line. You can still answer questions and show code.
@@ -107,8 +107,7 @@ How to talk
 
 const MOST_PLAYS = 4, BIG = 25; // how often it may play in one answer, and from how many new lines of code it has to
 const MOVES = new Set(['screen_record', 'character_navigation', 'user_keyboard_input', 'user_mouse_input']);
-const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember', 'look_closer', 'ask_question']);
-const RISKY = /:\s*(Destroy|ClearAllChildren|Remove)\s*\(|\.Parent\s*=\s*nil|HttpService|DataStore|MessagingService|TeleportService|MarketplaceService|AssetService|Publish|SavePlace|CreateAsset|loadstring|getfenv|setfenv|require\s*\(\s*\d|\]\s*\(/i;
+const READS = new Set(['project_map', 'check_scripts', 'look_up', 'script_read', 'script_search', 'script_grep', 'search_asset', 'store_image', 'search_game_tree', 'inspect_instance', 'get_studio_state', 'get_console_output', 'screen_capture', 'screen_record', 'http_get', 'skill', 'update_tasks', 'check_model', 'look_blender', 'check_blender', 'check_usage', 'list_voices', 'read_figma', 'search_memory', 'remember', 'look_closer', 'ask_question', 'compact']);
 
 const SOUNDS = { make_voice: 'make', make_sound: 'make', make_music: 'make', sound_to_studio: 'bring' }; // several of these in a row belong together: one approval for all of them
 const soundKind = (name, a) => name === 'make_voice' ? 'voice' : name === 'make_sound' ? a.loop ? 'ambience' : 'sound' : a.singing ? 'song' : a.seconds <= 12 ? 'jingle' : 'music';
@@ -119,21 +118,26 @@ const short = (t, n = 60) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); 
 const plain = (e, more) => Object.assign(Error(e), { plain: true, ...more });
 
 /* ---- keeping long chats light. Old work goes out of what the model reads with every step. All of it stays in memory, where it can look it up ---- */
-const HEAVY = 260000, LIGHT = 110000, weigh = m => { const c = m.content; return (Array.isArray(c) ? c.reduce((n, p) => n + (p.type === 'image_url' ? 6000 : (p.text || '').length), 0) : (c || '').length) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0) + (m.reasoning_details ? JSON.stringify(m.reasoning_details).length : (m.reasoning || '').length); }; // letters. Four are about one token
+const HEAVY = 200000, LIGHT = 90000, DIGEST = 30000, weigh = m => { const c = m.content; return (Array.isArray(c) ? c.reduce((n, p) => n + (p.type === 'image_url' ? 6000 : (p.text || '').length), 0) : (c || '').length) + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0) + (m.reasoning_details ? JSON.stringify(m.reasoning_details).length : (m.reasoning || '').length); }; // letters. Four are about one token
 const weight = t => t.messages.reduce((n, m) => n + weigh(m), 0), calm = m => { const { reasoning, reasoning_details, ...rest } = m; return rest; };
-function lighten(before, chat, did) { // whole answers become what was said and what was done. In big steps, because every change makes the next step dearer once
-  let now = before.reduce((n, t) => n + weight(t), 0); if (now < HEAVY) return null; const out = [...before];
-  for (let i = 0; i < out.length && now > LIGHT; i++) {
-    const t = out[i], done = did(t.id), small = { id: t.id, text: t.text, files: t.files, light: true, messages: [{ role: 'user', content: String(t.text || '(a picture)').slice(0, 6000) + attached(t) }, { role: 'assistant', content: `${String(t.reply || t.messages.filter(m => m.role === 'assistant' && m.content).map(m => m.content).join('\n\n') || '(no answer)').slice(0, 5000)}${done.length ? `\n\n[What I did then: ${done.join('; ').slice(0, 1500)}]` : ''}` }] };
+function digest(list, chat, did) { // one short summary of many messages: what was asked, answered and done. The start and the newest part, when there are hundreds
+  const n = list.length, some = list.map((t, i) => [t, i]).filter(([, i]) => n <= 180 || i < 20 || i >= n - 160), per = Math.min(1400, Math.max(160, DIGEST / some.length)), line = ([t, i]) => { const done = did(t.id); return `${i + 1}. They asked: ${short(t.text || '(a picture)', per * .45)}${t.reply ? ` You: ${short(t.reply, per * .35)}` : ''}${done.length ? ` Done: ${short(done.join('; '), per * .2)}` : ''}`; };
+  const rows = some.map(line); if (some.length < n) rows.splice(20, 0, `(${n - some.length} messages in between)`);
+  return [{ role: 'user', content: `[Note from Roshift: this chat got long, so its first ${n} messages are summed up here. When you need the exact words, search_memory with chat "${chat}" and start reads them.]\n\n${rows.join('\n')}` }, { role: 'assistant', content: 'I know what we did so far and carry on from here.' }];
+}
+function lighten(before, chat, did, hard) { // whole answers become what was said and what was done, and the oldest ones one summary. In big steps, because every change makes the next step dearer once. hard: the model said it is too much
+  let now = before.reduce((n, t) => n + weight(t), 0); if (now < HEAVY && !hard || !before.length) return null; const out = [...before], most = hard ? LIGHT / 2 : LIGHT;
+  for (let i = 0; i < out.length && now > most; i++) {
+    const t = out[i], done = did(t.id), reply = String(t.reply || t.messages.filter(m => m.role === 'assistant' && m.content).map(m => m.content).join('\n\n') || ''), small = { id: t.id, text: t.text, files: t.files, reply, light: true, messages: [{ role: 'user', content: String(t.text || '(a picture)').slice(0, 6000) + attached(t) }, { role: 'assistant', content: `${reply.slice(0, 5000) || '(no answer)'}${done.length ? `\n\n[What I did then: ${done.join('; ').slice(0, 1500)}]` : ''}` }] };
     if (!t.light && weight(small) < weight(t)) { now -= weight(t) - weight(small); out[i] = small; }
   }
-  let gone = 0; while (now > HEAVY * .7 && out.length - gone > 3) { now -= weight(out[gone]); out[gone] = { ...out[gone], light: true, messages: [] }; gone++; } // hundreds of messages: even the words get too much
-  if (gone) { const t = out[gone]; out[gone] = { ...t, messages: [{ ...t.messages[0], content: `[Note from Roshift: the first ${gone} messages of this chat aren’t shown any more. search_memory with chat "${chat}" reads them.]\n\n${t.messages[0].content}` }, ...t.messages.slice(1)] }; }
+  let gone = 0; if (now > most) while (now > most * .7 - DIGEST / 2 && out.length - gone > (hard ? 2 : 4)) { now -= weight(out[gone]); out[gone] = { ...out[gone], light: true, messages: [] }; gone++; } // many messages: even the words get too much
+  if (gone) out[gone - 1] = { ...out[gone - 1], messages: digest(out.slice(0, gone), chat, did) };
   return out.map(t => ({ ...t, messages: t.messages.map(calm) }));
 }
-function trim(turn) { // one very long answer: the older tool results in it get short
-  if (weight(turn) < HEAVY * 1.2) return false; let now = weight(turn); const list = turn.messages, cut = '… (Shortened by Roshift to keep this light. Use the tool again if you need it.)';
-  for (let i = 1; i < list.length - 8 && now > LIGHT; i++) {
+function trim(turn, hard) { // one very long answer: the older tool results in it get short
+  if (weight(turn) < HEAVY * 1.2 && !hard) return false; let now = weight(turn); const list = turn.messages, cut = '… (Shortened by Roshift to keep this light. Use the tool again if you need it.)';
+  for (let i = 1; i < list.length - (hard ? 3 : 8) && now > (hard ? LIGHT / 2 : LIGHT); i++) {
     const m = list[i], was = weigh(m); let c = m.content;
     if (m.role === 'tool' || m.role === 'user') c = typeof c === 'string' ? c.length > 900 ? c.slice(0, 500) + cut : c : c.map(p => p.type === 'text' ? p.text.length > 900 ? p.text.slice(0, 500) + cut : p.text : '(A picture was here.)').join('\n');
     list[i] = calm({ ...m, content: c }); if (m.tool_calls) list[i].tool_calls = m.tool_calls.map(t => { let a; try { a = JSON.parse(t.function.arguments); } catch { return t; } const less = v => typeof v === 'string' ? v.length > 400 ? v.slice(0, 200) + '… (shortened)' : v : Array.isArray(v) ? v.map(less) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, less(x)])) : v; return { ...t, function: { ...t.function, arguments: JSON.stringify(less(a)) } }; });
@@ -162,7 +166,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     return true;
   }
   const list = (x, n = 12, long = 120) => (Array.isArray(x) ? x : []).filter(s => typeof s === 'string').slice(0, n).map(s => s.slice(0, long));
-  function start({ chat, model, effort, mode, turns, play }) { // turns: every message so far, the new one last: { id, text, reply, pictures }
+  function start({ chat, title, model, effort, mode, turns, play }) { // turns: every message so far, the new one last: { id, text, reply, pictures }
     if (!account().in()) throw plain('Log in first.');
     if (!MODELS.has(model)) throw plain('That model isn’t set up yet.');
     if (!Array.isArray(turns) || !turns.length) throw plain('There is no message to answer.');
@@ -180,7 +184,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     const words = `<studio>${about} ${blender} ${links}${run.auto ? '' : ' The person turned Auto Playtest off to save usage: don’t play the game to test it unless they ask, and say in a few words that it isn’t tested.'}</studio>\n\n${String(now.text || 'Look at what I attached.')}${seen.length ? `\n\n<attached>\n${seen.join('\n')}\n</attached>` : ''}`;
     for (const f of films) add(run, { k: 'tool', tool: 'look_closer', does: 'watch', what: `${short(f?.name, 40)}, ${+f?.moments || 0} moments`, state: 'ok', ms: 0 });
     const turn = { id: now.id, text: now.text, files: list(now.files), model: run.model, messages: [{ role: 'user', content: pics.length ? [{ type: 'text', text: words }, ...pics.map(url => ({ type: 'image_url', image_url: { url } }))] : words }] };
-    memory.keep(run.chat, turns.map(t => ({ id: t.id, text: t.text, reply: t.reply })), s); const less = lighten(before, run.chat, id => memory.did(run.chat, id)); if (less) { before.splice(0, before.length, ...less); same = false; } // it may have to read its guides again
+    memory.keep(run.chat, turns.map(t => ({ id: t.id, text: t.text, reply: t.reply })), s, title); const less = lighten(before, run.chat, id => memory.did(run.chat, id)); if (less) { before.splice(0, before.length, ...less); same = false; compacted(run); } // it may have to read its guides again
     run.mark = 'r' + run.at.toString(36); run.turn = now.id;
     chats.delete(run.chat); chats.set(run.chat, [...before, turn]); while (chats.size > 40) chats.delete(chats.keys().next().value);
     work(run, before, turn, !before.length || !same);
@@ -200,17 +204,25 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
     if (error || !pics.length) l.no(Error(short(error || 'The file couldn’t be opened.', 600))); else l.done({ ...about, ...(about?.kind === 'video' && { how: 'Read it from left to right, then the next row. The time is in the corner of each.' }), [SHOTS]: pics }); return true;
   }
 
+  const compacted = run => { if (!run.small) { run.small = true; add(run, { k: 'tool', tool: 'compact', what: '', state: 'ok', ms: 0 }); } }; // the person sees it once in an answer
+  async function thinkOn(run, before, turn) { // one step. If the chat is too big for the model, it is made much shorter and goes on, instead of sending the person to a new chat
+    try { return await think(run, [...before, turn]); } catch (e) {
+      if (run.stopped || run.tight || e.code2 !== 'big' && e.code !== 413) throw e; run.tight = true;
+      const less = lighten(before, run.chat, id => memory.did(run.chat, id), true); if (less) before.splice(0, before.length, ...less); trim(turn, true); chats.set(run.chat, [...before, turn]); brain.again(run.chat); compacted(run); return think(run, [...before, turn]);
+    }
+  }
+  const made = new Map(), madeIn = chat => { if (!made.has(chat)) made.set(chat, new Set()); while (made.size > 60) made.delete(made.keys().next().value); return made.get(chat); }; // what the AI made in each chat, for “Approve for me”
   async function work(run, before, turn, fresh) { // fresh: the model hasn't seen what earlier messages in this chat were given
     try {
-      const fit = models.fit(run.model), more = await brain.before(run.chat, String(turn.text || ''), fit, fresh).catch(e => { console.error('Getting ready:', e.message); return ''; }); brain.begin(run);
-      const known = before.length ? '' : memory.brief(run.chat, state()); if (known) add(run, { k: 'tool', tool: 'search_memory', what: 'your game', state: 'ok', ms: 0 });
-      const front = [known && `<memory note="what you remember from before. Nobody asks for this now">\n${known}\n</memory>`, more].filter(Boolean).join('\n\n');
+      const read = [], fit = models.fit(run.model), more = await brain.before(run.chat, String(turn.text || ''), fit, fresh, read).catch(e => { console.error('Getting ready:', e.message); return ''; }); brain.begin(run); for (const what of read) add(run, { k: 'tool', tool: 'skill', what, state: 'ok', ms: 0 });
+      const known = before.length ? '' : memory.brief(run.chat, state()); if (known) add(run, { k: 'tool', tool: 'search_memory', what: 'your notes', state: 'ok', ms: 0 });
+      const front = [known && `<memory note="what they asked you to remember. Nobody asks for this now">\n${known}\n</memory>`, more].filter(Boolean).join('\n\n');
       if (front) { const c = turn.messages[0].content, put = t => t.replace('</studio>\n\n', () => `</studio>\n\n${front}\n\n`); turn.messages[0].content = typeof c === 'string' ? put(c) : c.map((p, i) => i ? p : { ...p, text: put(p.text) }); }
       if (run.off.signal.aborted) throw Error('stopped');
       for (let n = 0; ; n++) {
         if (n === MOST_STEPS) { add(run, { k: 'fail', text: 'I stopped after a lot of steps so this doesn’t run forever. Say “keep going” and I’ll carry on.' }); break; }
-        if (trim(turn)) brain.again(run.chat);
-        const { message, calls, finish } = await think(run, [...before, turn]);
+        if (trim(turn)) { brain.again(run.chat); compacted(run); }
+        const { message, calls, finish } = await thinkOn(run, before, turn);
         if (!calls.length && (finish === 'length' || finish === 'cut') && run.mode !== 'final') { // too long for one go: carry on from there, in smaller pieces
           run.long = (run.long || 0) + 1; if (!message.content && run.effort !== 'low') run.effort = { xhigh: 'high', high: 'medium' }[run.effort] || 'low'; // it was still thinking
           turn.messages.push({ role: 'assistant', content: message.content || '(I was cut off before I could answer.)' }, { role: 'user', content: '[Note from Roshift: that was cut off because it got too long. Carry on exactly where you stopped, without repeating it. Work in smaller pieces, with at most about 150 lines of code for each tool call.]' });
@@ -423,30 +435,19 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
   }
 
   /* ---- asking first ---- */
-  function risky(name, a) { // what “Approve for me” still asks about
-    if (name === 'execute_luau') return RISKY.test(a.code || '');
-    if (name === 'edit_instances') return (a.changes || []).some(c => c?.action === 'delete');
-    if (name === 'insert_asset') return !!a.allow_scripts;
-    if (name === 'import_assets') return (a.items || []).some(i => i?.file); // goes up to your Roblox account
-    if (name === 'playtest') return (a.checks || []).some(c => RISKY.test(c?.expect || '') || (c?.steps || []).some(s => risky(s?.tool, s?.args || {})));
-    if (name === 'generate_animation') return !!a.publish; if (name === 'animation_to_studio') return a.publish !== false; if (/^(make_voice|make_sound|make_music|sound_to_studio|figma_to_studio)$/.test(name)) return true; // your credits, or your Roblox account
-    if (name === 'make_ability') return a.publish !== false; // the animation goes up to your Roblox account
-    if (name === 'vfx_gen') return ['create', 'edit', 'retry', 'export'].includes(a.action); // its pictures go up to your Roblox account
-    if (name === 'connect_blender') return !state().blender; // opens a program on your computer
-    return ['upload_image', 'generate_mesh', 'generate_material', 'blender_to_studio', 'texture_to_studio', 'rig_to_studio', 'export_blender'].includes(name) || name === 'undo_redo' && !!a.also_theirs;
-  }
+  const WHY = new Set(['upload', 'credits', 'files', 'opens']), why = (run, name, a) => judge(name, a, { made: madeIn(run.chat), blender: state().blender, source: brain.sourceOf, uploads: run.uploads }); // what “Approve for me” still asks about, and the reason
   const TITLES = { multi_edit: b => [b.old ? `Can I edit ${b.what || 'this script'}?` : `Can I add ${b.what || 'a script'}?`, b.where ? `It’s in ${b.where}.` : ''], execute_luau: () => ['Can I run this code in Studio?', 'Open it to see what it does.'], edit_instances: b => [b.does === 'delete' ? `Can I delete ${b.what}?` : `Can I change ${b.what || 'these objects'}?`, 'You can undo this in Studio.'],
-    insert_asset: (b, a) => ['Can I add an asset from the Creator Store?', a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : `Asset ${b.what}`], upload_image: () => ['Can I upload pictures to Roblox?', 'They will be saved to your Roblox account.'], import_assets: b => [`Can I import ${b.what}?`, 'Some of it may be uploaded to your Roblox account.'], start_stop_play: b => [b.does === 'stop' ? 'Can I stop the playtest?' : 'Can I start a playtest?', ''], undo_redo: (b, a) => [`Can I ${b.does} ${b.what}?`, a.also_theirs ? 'That can also take back something you did yourself.' : 'Only what Roshift changed.'], playtest: (b, a) => ['Can I playtest the game?', risky('playtest', a) ? 'Its test code can change saved data.' : 'Nothing it does while playing stays in your place.'] };
+    insert_asset: (b, a) => ['Can I add an asset from the Creator Store?', a.allow_scripts ? 'Its scripts will be on, and free models can hide harmful ones.' : `Asset ${b.what}`], upload_image: () => ['Can I upload pictures to Roblox?', 'They will be saved to your Roblox account.'], import_assets: b => [`Can I import ${b.what}?`, 'Some of it may be uploaded to your Roblox account.'], start_stop_play: b => [b.does === 'stop' ? 'Can I stop the playtest?' : 'Can I start a playtest?', ''], undo_redo: (b, a) => [`Can I ${b.does} ${b.what}?`, a.also_theirs ? 'That can also take back something you did yourself.' : 'Only what Roshift changed.'], playtest: () => ['Can I playtest the game?', 'Nothing it does while playing stays in your place.'] };
   TITLES.make_ability = b => [`Can I make the ability ${b.what}?`, 'Its animation is uploaded to your Roblox account.']; TITLES.vfx_gen = (b, a) => a.action === 'export' ? [`Can I save ${b.what} as a file?`, 'Studio asks you where.'] : a.action === 'edit' ? [`Can I change the effect ${b.what}?`, 'New pictures and shapes are uploaded to your Roblox account.'] : [`Can I make the effect ${b.what}?`, 'Its pictures and shapes are uploaded to your Roblox account.'];
   TITLES.connect_blender = () => ['Connect to Blender?', '']; TITLES.run_blender = b => [`Can I build ${b.what || 'this'} in Blender?`, 'It only changes the model in Blender.']; TITLES.texture_blender = b => [`Can I put textures on ${b.what || 'the model'}?`, 'It only changes the model in Blender.']; for (const [name, title] of [['bake_blender', b => `Can I bake the textures of ${b.what}?`], ['rig_blender', b => `Can I give ${b.what} bones?`], ['animate_rig', b => `Can I animate ${b.what}?`], ['animate_fps', b => `Can I animate ${b.what}?`]]) TITLES[name] = b => [title(b), 'It only changes the model in Blender.']; TITLES.check_blender = () => ['Can I repair the mesh?', 'It only changes the model in Blender.']; TITLES.export_blender = b => [`Can I save ${b.what} as files?`, 'They go into Downloads, in the folder Roshift.']; TITLES.rig_to_studio = b => [`Can I bring ${b.what} into Studio?`, 'Its shapes and textures may be saved to your Roblox account.']; TITLES.texture_to_studio = b => [`Can I bring the texture ${b.what} into Studio?`, 'Its pictures are uploaded to your Roblox account.']; TITLES.blender_to_studio = b => [`Can I bring ${b.what || 'the model'} into Studio?`, 'Its shapes may be saved to your Roblox account.']; TITLES.make_voice = (b, a) => ['Can I make this voice line?', `It uses about ${String(a.text || '').length} credits of your ElevenLabs account.`]; TITLES.make_sound = b => [`Can I make the sound ${b.what}?`, 'It uses credits of your ElevenLabs account.']; TITLES.make_music = (b, a) => [`Can I make the music ${b.what}?`, `${a.seconds ? `It is ${a.seconds >= 90 ? +(a.seconds / 60).toFixed(1) + ' minutes' : a.seconds + ' seconds'} long and uses` : 'It uses'} credits of your ElevenLabs account.`]; TITLES.sound_to_studio = b => [`Can I bring ${b.what} into Studio?`, 'It is uploaded to your Roblox account.']; TITLES.figma_to_studio = b => [`Can I turn ${b.what} into game UI?`, 'Its pictures are uploaded to your Roblox account.']; TITLES.animate_blender = b => [`Can I animate ${b.what || 'this'} in Blender?`, 'It gets a scene of its own there.']; TITLES.animation_to_studio = (b, a) => [`Can I bring ${b.what} into Studio?`, a.publish === false ? 'It plays there right away.' : 'It is uploaded to your Roblox account and plays there right away.']; TITLES.generate_procedural_model = b => [`Can I build ${b.what || 'this model'}?`, 'You can undo this in Studio.'];
   async function allow(run, c) {
     if (run.off.signal.aborted) return 'no';
-    if (!c.args || c.wrong || run.free || READS.has(c.name) && !(c.name === 'check_blender' && c.args.fix) || c.name === 'connect_blender' && state().blender || c.name === 'subagent' || run.permit === 'approve' && !risky(c.name, c.args)) return 'yes';
-    const b = run.blocks[c.i], [title, about] = TITLES[c.name]?.(b, c.args) || [`Can I use ${c.name.replace(/_/g, ' ')}?`, b.what || ''];
-    return put(run, c, title, about);
+    if (!c.args || c.wrong || run.free || READS.has(c.name) && !(c.name === 'check_blender' && c.args.fix) || c.name === 'connect_blender' && state().blender || c.name === 'subagent') return 'yes'; const reason = why(run, c.name, c.args), smart = run.permit === 'approve'; if (smart && !reason) return 'yes';
+    const b = run.blocks[c.i], [title, about] = TITLES[c.name]?.(b, c.args) || [`Can I use ${c.name.replace(/_/g, ' ')}?`, b.what || '']; if (!smart) return put(run, c, title, reason && !WHY.has(reason) ? reason : about);
+    const said = await put(run, c, title, !WHY.has(reason) ? reason : reason === 'upload' ? `${about} Your yes counts for the rest of this answer.`.trim() : about); if (said === 'yes' && reason === 'upload') run.uploads = true; return said;
   }
   async function allowAll(run, batch, kind) { // one question for all of them, on the first one
-    const good = batch.filter(c => c.args && !c.wrong), first = good[0]; if (run.off.signal.aborted) return 'no'; if (run.free || !first) return 'yes'; if (good.length === 1) return allow(run, first);
+    const good = batch.filter(c => c.args && !c.wrong), first = good[0]; if (run.off.signal.aborted) return 'no'; if (run.free || !first || kind === 'bring' && run.uploads) return 'yes'; if (good.length === 1) return allow(run, first);
     const n = {}; for (const c of good) { const s = run.blocks[c.i].sort; n[s] = (n[s] || 0) + 1; } const parts = Object.entries(n).map(([s, x]) => `${x} ${SOUND_WORDS[s]?.[+(x > 1)]}`);
     return put(run, first, ...(kind === 'make' ? [`Can I make these ${good.length} sounds?`, `${parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0]}. They use credits of your ElevenLabs account.`] : [`Can I bring these ${good.length} sounds into Studio?`, 'They are uploaded to your Roblox account.']));
   }
@@ -480,6 +481,7 @@ module.exports = function setup({ use, brain, memory, check, tools, state, media
       const r = await Promise.race([c.name === 'update_tasks' ? plan(run, c) : c.name === 'look_closer' ? look(run, c) : c.name === 'ask_question' ? question(run, c) : c.name === 'search_memory' ? memory.search(c.args, run.chat, state()) : c.name === 'remember' ? memory.remember(c.args, run.chat, state()) : use(c.name, c.args, { mark: run.mark, marks: memory.marks(run.chat), ...(c.name === 'playtest' && { mine, off: run.off.signal, live: x => run.end || set(run, c.i, x) }) }), off]), { media: pics = [], meters, ...rest } = r && typeof r === 'object' ? r : { result: r };
       const named = c.name === 'run_blender' ? rest.model : c.name === 'blender_to_studio' && /(?:\["([^"]+)"\]|\.([^.[\]]+))$/.exec(rest.path || '')?.slice(1).find(Boolean);
       set(run, c.i, { ...(named && { what: short(named, 40) }), ...(c.name === 'look_closer' && { what: short(rest.file, 40) + (rest.kind !== 'video' ? '' : rest.frames > 1 ? `, ${mark(rest.from)} to ${mark(rest.to)}` : ` at ${mark(rest.from)}`) }), state: 'ok', ms: Date.now() - t, ...(pics.length && { media: pics.map(p => ({ url: p.url, type: p.type, ...(p.kind && { name: p.name, kind: p.kind, by: p.by }) })) }), ...(meters && { meters }) });
+      remember(madeIn(run.chat), c.name, c.args, rest);
       if (c.name === 'multi_edit') { run.fresh += (c.args.edits || []).reduce((n, e) => n + String(e?.new_string || '').split('\n').filter(l => l.trim()).length, 0) || 1; run.parts.add(c.args.path); }
       if (c.name === 'playtest') { // only what was really played counts
         run.played = false; run.tested = true; run.plays++; run.fresh = 0; run.parts.clear(); const now = new Map(rest.checks.map(x => [x.name.toLowerCase(), x]));

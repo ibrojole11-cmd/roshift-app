@@ -14,7 +14,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   try {
     let ok = false; for (let i = 0; i < 100 && !ok; i++) { await wait(100); ok = (await get('/api/state').catch(() => ({}))).studio; } if (!ok) throw Error('Studio did not connect');
     fs.writeFileSync(path.join(dir, 'before.json'), await (await fetch(`http://localhost:${CONTROL}/dump`)).text());
-    const t0 = Date.now(), r = await (await fetch(B + '/api/ai/start', { method: 'POST', headers: H, body: JSON.stringify({ chat: 'eval-' + id, model: 'test-model', effort: 'Adaptive', mode: 'full', turns: [{ id: 'a', text: T.prompt }] }) })).json(); if (!r.run) throw Error(JSON.stringify(r));
+    const t0 = Date.now(), r = await (await fetch(B + '/api/ai/start', { method: 'POST', headers: H, body: JSON.stringify({ chat: 'eval-' + id, model: 'shift-pulsar', effort: 'Adaptive', mode: 'full', turns: [{ id: 'a', text: T.prompt }] }) })).json(); if (!r.run) throw Error(JSON.stringify(r));
     const text = await (await fetch(B + '/api/ai/run/' + r.run)).text(); // stays open until it's done
     const last = await (await fetch(B + '/api/ai/run/' + r.run)).text(); fs.writeFileSync(path.join(dir, 'reply.json'), JSON.stringify({ id, version: ver, prompt: T.prompt, seconds: (Date.now() - t0) / 1000, ...JSON.parse(last.trim().split('\n')[0].slice(6)) }, null, 1));
     fs.writeFileSync(path.join(dir, 'after.json'), await (await fetch(`http://localhost:${CONTROL}/dump`)).text());

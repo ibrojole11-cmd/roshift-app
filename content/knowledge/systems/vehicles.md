@@ -1,7 +1,7 @@
 ---
 title: Vehicles
-about: Cars, boats, planes, karts: seat, driving, who owns the physics, spawning
-tags: car vehicle drive kart boat plane truck bike motorcycle race racing vehicleseat wheel steering
+about: Cars, boats, karts: seat, driving, who owns the physics, spawning
+tags: car vehicle drive kart boat truck bike motorcycle race racing vehicleseat wheel steering
 needs: network-physics
 guide: vehicles
 sources: reference/engine/classes/VehicleSeat.yaml, physics/constraints/hinge.md, physics/network-ownership.md
