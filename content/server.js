@@ -205,7 +205,7 @@ const own = {
     const made = await ask('Edit', 'import_rig', { ...r, name: RIGS.safe(r.name), body, parent, folder: held ? 'ReplicatedStorage.Rigs' : undefined, position, textures, meshes: meshes.map(({ v, f, n, fn, uv, fuv, w, ...m }) => ({ ...m, blob: blob({ v, f, n, fn, uv, fuv, w }), vertices: v.length, triangles: f.length, normals: n.length, spots: uv?.length || 0, ...(w && { uses: [...new Set(w.flatMap(x => x.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b) }) })) }, 600);
     for (const [name, maps] of Object.entries(made.textures || {})) for (const [map, uri] of Object.entries(maps)) remember(textures[name]?.maps[map], uri);
     const kit = await ask('Edit', 'import_kit', { items: [RIGS.player(), ...(body === 'character' ? [RIGS.mover()] : []), ...RIGS.clips(r.name, moves)] }, 120);
-    return { ...made, textures: skins.length ? skins : undefined, triangles: r.triangles, animations: moves.map(c => c.name), scripts: 'ReplicatedStorage.Rigs', next: NEXT[body], notes: [...notes, ...(made.notes || []), ...(kit.kept || []), ...(moves.length ? [] : ['It has no animations yet. Make them with animate_rig or animate_fps and send it again.'])] };
+    return { ...made, textures: skins.length ? skins : undefined, triangles: r.triangles, animations: moves.map(c => c.name), ...(r.kind === 'mechanical' && { turns_around: Object.fromEntries(r.bones.filter(b => b.axis).map(b => [b.name, b.axis])) }), scripts: 'ReplicatedStorage.Rigs', next: NEXT[body], notes: [...notes, ...(made.notes || []), ...(kit.kept || []), ...(moves.length ? [] : ['It has no animations yet. Make them with animate_rig or animate_fps and send it again.'])] };
   },
   async undo_redo({ replies, ...args }) {
     const from = answering.getStore(); if (replies) { if (!from?.marks) throw Error('replies only works in a chat. Use steps.'); if (connected() && !newPlugin(peer('Edit'), 4)) throw Error(REOPEN); }
@@ -262,7 +262,7 @@ const PLAY = require('./playtest.js')({ use, ask, peer, repair, tool: n => byNam
 const REOPEN = 'Roshift’s plugin in Studio was updated, but Studio still has the old one open. Ask the person to close Roblox Studio and open it again once. After that this works.';
 const VFX = require('./vfx.js')({ ask, peer, connected, current: () => newPlugin(peer('Edit'), 7), keep: (...a) => keep(...a), blob: m => blob(m), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN });
 own.make_ability = require('./ability.js')({ ask, connected, current: () => newPlugin(peer('Edit'), 8), blender: async name => { try { return await BLENDER.use('bake', { name }, 90); } catch (e) { throw /^KeyError: 'bake'/.test(e.message) ? Error(OLD_BLENDER) : e; } }, keep: (...a) => keep(...a), movie: f => pictures.movie(f), frames: FRAMES, home: process.env.ROSHIFT_HOME || path.join(require('os').homedir(), '.roshift'), reopen: REOPEN, vfx: VFX });
-const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120, search_asset: 60 };
+const SLOW = { generate_mesh: 400, generate_avatar: 90, generate_animation: 120, insert_asset: 120 };
 
 const span = (a, b) => b == null ? `at least ${a}` : a == null ? `at most ${b}` : a === b ? a : `${a} to ${b}`;
 function tidy(schema, args) { // something optional that is sent empty counts as not sent

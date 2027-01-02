@@ -3,3 +3,4 @@ dist/
 out/
 content/version.json
 .DS_Store
+__pycache__/

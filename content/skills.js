@@ -70,7 +70,7 @@ Everything the player does gets an answer within a tenth of a second, in at leas
 - Doors, chests and buttons: a small move back first, then fast, then settle. Back or Quad, .15 to .4 seconds. Never a jump from one place to another.
 - Camera: FieldOfView up to 80 while running, 70 normal, a gentle tween. Shake is small and rare.
 - Music quiet (.2 to .35) under effects (.5). Every sound a bit different in pitch. Background sound for each area.
-Effects run on the client. The server only sends what happened, with UnreliableRemoteEvent for the small ones. Find sounds with search_asset type audio and use the ids it gives: never make up an id.
+Effects run on the client. The server only sends what happened, with UnreliableRemoteEvent for the small ones. Make the sounds with make_sound (skill sounds), and never make up an id.
 Too much is also bad: if everything shakes, nothing matters.
 
 A module to start from. Make it once as game.ReplicatedStorage.Juice and use it everywhere:
@@ -444,39 +444,22 @@ Tricks that make the difference
 - A gable roof: two slabs with mirror z, tilted. For a run r (half the depth plus the overhang) and a rise h, the slab is sqrt(r*r + h*h) deep and turned atan(h / r) degrees around x, minus for the front half (-z).
 - Things that move later (doors, wheels, lids, turrets) get a group of their own.
 
-Example: a market stall, 4.3 studs deep, 8.6 wide. This is the level of detail to aim for, more is better.
+How parts are written. Only the writing: plan your own thing with its own sizes and colours.
 ` + '```json' + String.raw`
-{"name": "Market Stall", "parts": [
- {"name": "Base", "size": [8.6, 0.4, 4.6], "position": [0, 0.2, 0], "color": "#6b4a30", "material": "WoodPlanks"},
- {"name": "Counter Front", "size": [7.6, 2.6, 0.3], "position": [0, 1.7, -1.7], "color": "#a87345", "material": "Wood"},
- {"name": "Front Plank", "size": [0.9, 2.3, 0.14], "position": [-3.15, 1.72, -1.9], "color": "#8d5d37", "material": "Wood", "can_collide": false, "repeat": {"count": 7, "step": [1.05, 0, 0]}},
- {"name": "Counter Side", "size": [0.3, 2.6, 1.9], "position": [3.65, 1.7, -0.9], "color": "#a87345", "material": "Wood", "mirror": "x"},
- {"name": "Counter Top", "size": [8.2, 0.3, 2.5], "position": [0, 3.1, -1], "color": "#d9b382", "material": "Wood"},
- {"name": "Post", "size": [0.4, 7.4, 0.4], "position": [3.95, 4, 1.95], "color": "#5a3c26", "material": "Wood", "mirror": "xz"},
- {"name": "Beam", "size": [8.6, 0.35, 0.35], "position": [0, 7.6, 1.95], "color": "#5a3c26", "material": "Wood", "mirror": "z"},
- {"name": "Roof Red", "size": [1.1, 0.2, 3.1], "position": [-4.4, 8.2, -1.35], "rotation": [-22, 0, 0], "color": "#c4452f", "material": "Fabric", "mirror": "z", "repeat": {"count": 5, "step": [2.2, 0, 0]}},
- {"name": "Roof White", "size": [1.1, 0.2, 3.1], "position": [-3.3, 8.2, -1.35], "rotation": [-22, 0, 0], "color": "#ece7dc", "material": "Fabric", "mirror": "z", "repeat": {"count": 4, "step": [2.2, 0, 0]}},
- {"name": "Ridge", "size": [10.1, 0.3, 0.45], "position": [0, 8.82, 0], "color": "#5a3c26", "material": "Wood"},
- {"name": "Flap Red", "size": [1.1, 0.7, 0.12], "position": [-4.4, 7.35, -2.8], "color": "#c4452f", "material": "Fabric", "can_collide": false, "mirror": "z", "repeat": {"count": 5, "step": [2.2, 0, 0]}},
- {"name": "Flap White", "size": [1.1, 0.5, 0.12], "position": [-3.3, 7.45, -2.8], "color": "#ece7dc", "material": "Fabric", "can_collide": false, "mirror": "z", "repeat": {"count": 4, "step": [2.2, 0, 0]}},
- {"name": "Crate", "size": [1.9, 0.6, 1.5], "position": [-2.5, 3.5, -1], "rotation": [0, 4, 0], "color": "#8d5d37", "material": "WoodPlanks", "repeat": {"count": 3, "step": [2.5, 0, 0]}},
- {"name": "Apple", "shape": "ball", "size": [0.5, 0.5, 0.5], "position": [-3.1, 3.95, -1.35], "color": "#b8322a", "material": "SmoothPlastic", "can_collide": false, "repeat": {"count": 3, "step": [0.55, 0.02, 0.05]}},
- {"name": "Orange", "shape": "ball", "size": [0.55, 0.55, 0.55], "position": [-0.55, 3.95, -1.2], "color": "#e08a2c", "material": "SmoothPlastic", "can_collide": false, "repeat": {"count": 3, "step": [0.55, 0.02, 0.1]}},
- {"name": "Melon", "shape": "ball", "size": [0.9, 0.9, 0.9], "position": [2.1, 4.1, -1.05], "color": "#4f8a3c", "material": "SmoothPlastic", "can_collide": false, "repeat": {"count": 2, "step": [0.85, 0, 0.1]}},
- {"name": "Lantern Hook", "size": [0.08, 0.7, 0.08], "position": [3, 7.15, -1.95], "color": "#2b2e33", "material": "Metal", "can_collide": false, "mirror": "x"},
- {"name": "Lantern Glow", "size": [0.4, 0.55, 0.4], "position": [3, 6.6, -1.95], "color": "#ffcf7a", "material": "Neon", "can_collide": false, "mirror": "x", "light": {"color": "#ffcf7a", "brightness": 1.2, "range": 14}},
- {"name": "Lantern Cap", "size": [0.56, 0.12, 0.56], "position": [3, 6.92, -1.95], "color": "#2b2e33", "material": "Metal", "can_collide": false, "mirror": "x"},
- {"name": "Barrel", "shape": "cylinder", "size": [2.6, 2, 2], "position": [5.6, 1.3, -0.6], "rotation": [0, 0, 90], "color": "#8d5d37", "material": "Wood"},
- {"name": "Barrel Ring", "shape": "cylinder", "size": [0.2, 2.12, 2.12], "position": [5.6, 0.6, -0.6], "rotation": [0, 0, 90], "color": "#3a3d42", "material": "Metal", "repeat": {"count": 2, "step": [0, 1.4, 0]}}
-]}
+[{"name": "Plank", "size": [0.9, 2.3, 0.14], "position": [-3.15, 1.7, -1.9], "color": "#8d5d37", "material": "Wood", "can_collide": false, "repeat": {"count": 7, "step": [1.05, 0, 0]}},
+ {"name": "Slope", "size": [1.1, 0.2, 3.1], "position": [0, 8.2, -1.35], "rotation": [-22, 0, 0], "color": "#c4452f", "material": "Fabric", "mirror": "z"},
+ {"name": "Ring", "shape": "cylinder", "size": [0.2, 2.1, 2.1], "position": [5.6, 0.6, -0.6], "rotation": [0, 0, 90], "color": "#3a3d42", "material": "Metal", "repeat": {"count": 2, "step": [0, 1.4, 0]}},
+ {"name": "Glow", "size": [0.4, 0.55, 0.4], "position": [3, 6.6, -1.95], "color": "#ffcf7a", "material": "Neon", "can_collide": false, "mirror": "x", "light": {"color": "#ffcf7a", "brightness": 1.2, "range": 14}}]
 ` + '```' + String.raw`
+Before you write them, list the thing from big to small: what carries it, what closes it, what it is used for, what holds it together (beams, rings, hinges), what lies on it, what lights it. 15 to 40 entries is normal for a prop people look at.
 
 After building: read the notes, screen_capture with target from corner and front, fix what looks wrong, look again. Ask yourself: could this be on a Roblox game's thumbnail? If not, what is missing: shape, detail, colour or light?
 For rounded shapes (cars, creatures, guns, fancy furniture) use Blender instead: read the skill blender.`,
 
-  blender_house: String.raw`# A textured house in Blender, start to finish
+  blender_house: String.raw`# A building in Blender, from your own plan
 
-Two calls that build an inn with a fireplace, stairs and a table: 13 pieces in Roblox, about 21000 triangles, 5 textures, 5 lights. Copy how it is built, not the same house again: change the outline, the sizes, the colours and what is inside.
+You design every building yourself: its outline, rooms, style and colours come from the game and what the person asked. Never the same one twice.
+First write the plan for yourself: the footprint with sizes, what each room is for, how a player walks through it, where doors, stairs and windows are, what breaks the outline, 3 main colours. Then build in this order, in three or four calls: walls and floors, roof and frame, openings, inside and lights, textures.
 
 Sizes that fit a player: a floor 11 to 12 high, a door 4.6 wide and 8 to 9 high, a window 3 to 4 wide with its sill 3.5 above the floor, a table 2.9 and a bench 1.5 above it, stairs 1.2 deep and 1 high with 9 free above them.
 What makes it look good
@@ -487,87 +470,22 @@ What makes it look good
 Other styles, same way: modern (flat boxes that slide over each other, big glass, concrete, wood, dark metal), suburban (painted boards, shingles, porch, garage), haunted (crooked, wear .7, holes, boards over windows), castle (stone, battlements, towers), desert (plaster, flat roof, wooden poles), cartoon (fat round edges with bevel .4, two or three bright colours, quality='basic').
 Check it: look_blender from hero and back, then inside each room with from at eye height, like from [-9, -7, 6.5] to [9, 1, 3.5]. Look for pieces that stick through a wall or the roof, gaps at the corners, dark rooms and doors that are blocked. A building may have up to about 60000 triangles.
 Then blender_to_studio. blender_zero in its answer is where Blender's 0, 0, 0 ended up in the game. Blender's x, y, z is -x, z, y in Roblox from there. Put a script on the door, and check_model at the end.
+Ways of working that hold for any building:
 ` + '```python' + String.raw`
-rs.start('Inn')
-stone = rs.mat('Stone', '#8f887c', rough=.9, roblox='Cobblestone'); plaster = rs.mat('Plaster', '#f0e0bc', rough=.95, roblox='Concrete'); timber = rs.mat('Timber', '#55382a', rough=.8, roblox='Wood')
-roofing = rs.mat('Roof', '#96482f', rough=.85, roblox='Slate'); planks = rs.mat('Floor', '#93683f', rough=.75, roblox='WoodPlanks'); glass = rs.mat('Glass', '#ffd58a', rough=.15, glow=.8, alpha=.75, roblox='Glass')
-iron = rs.mat('Iron', '#26282c', rough=.5, metal=.8, roblox='Metal'); paint = rs.mat('Shutter', '#2f5d50', rough=.7, roblox='Wood'); lamp = rs.mat('Lamp', '#ffb454', glow=3, roblox='Neon')
 def beam(a, b, w=.7, d=.5, mat=timber):   # a timber from a to b: w high, d deep. Works along x and along y
     a, b = Vector(a), Vector(b); m, v = (a + b) / 2, b - a; n = v.length
     if abs(v.y) < .01: return rs.box('Beam', (n, d, w), m, mat, .07, (0, -math.degrees(math.atan2(v.z, v.x)), 0))
     return rs.box('Beam', (d, n, w), m, mat, .07, (math.degrees(math.atan2(v.z, v.y)), 0, 0))
-# ground floor 28 x 20 in stone, walls 1.2 thick and 11 high. Upper floor in plaster, 1.4 further out on every side
-rs.box('Plinth', (29.4, 21.4, 1), (0, 0, .5), stone, .2); rs.box('Boards', (26, 18, .2), (0, 0, 1.05), planks, 0)
-low = {s: rs.box('Ground Wall', (28, 1.2, 11), (0, s * 9.4, 6.5), stone, .12) for s in (-1, 1)}; end = {s: rs.box('Ground End', (1.2, 17.6, 11), (s * 13.4, 0, 6.5), stone, 0) for s in (-1, 1)}
-deck = rs.box('Upper Boards', (30, 22, .9), (0, 0, 12.4), planks, .05); rs.cut(deck, rs.box('stairwell', (12.4, 3.6, 3), (4.6, 7, 12.4)))
-top = {s: rs.box('Upper Wall', (30.8, .8, 10), (0, s * 11, 17.8), plaster, 0) for s in (-1, 1)}; side = {s: rs.box('Upper End', (.8, 21.2, 10), (s * 15, 0, 17.8), plaster, 0) for s in (-1, 1)}
-# steep roof: gables, then overlapping rows of slabs from the eave up, so the edge shows real layers
-SL, RZ, HALF = 1.1, 34.9, 13.4; ANG = math.degrees(math.atan(SL))
-for s in (-1, 1): rs.plate('Gable', [(-11.3, 22.7), (11.3, 22.7), (0, RZ - .7)], .8, (s * 15, 0, 0), plaster, 0, (90, 0, 90))
-for i in range(8):
-    d = HALF - HALF / 8 * (i + .5)
-    for s in (-1, 1): rs.box('Roof Row', (34 + random.uniform(-.3, .3), HALF / 8 / math.cos(math.radians(ANG)) * 1.22, .6), (0, s * d, RZ - d * SL + .1), roofing, .1, (-s * (ANG - 3.5), 0, 0))
-rs.cyl('Ridge', .55, 34.6, (0, 0, RZ + .2), roofing, rot=(0, 90, 0), sides=10)
-for s in (-1, 1):   # timber frame: sill and top beam, posts, short braces, and the gable edges
-    for z in (12.8, 20.9): beam((-15.6, s * 11.45, z), (15.6, s * 11.45, z), .95, .6); beam((s * 15.45, -11.6, z), (s * 15.45, 11.6, z), .95, .6)
-    for x in (-15.1, -5, 5, 15.1): beam((x, s * 11.45, 13), (x, s * 11.45, 21), .8, .5)
-    for x in (-14.8, 4.7): beam((x, s * 11.43, 13.4), (x + 2.2, s * 11.43, 15.6), .5, .36); beam((-x, s * 11.43, 13.4), (-x - 2.2, s * 11.43, 15.6), .5, .36)
-    for y in (-11.1, 0, 11.1): beam((s * 15.45, y, 13), (s * 15.45, y, 21), .8, .5)
-    for y in (-1, 1): beam((s * 15.5, y * 11.4, 22.2), (s * 15.5, 0, RZ - .9), .9, .5); beam((s * 15.48, y * 5.2, 21), (s * 15.48, y * 5.2, 28.6), .6, .4)
-    for x in range(-12, 13, 3): rs.box('Joist', (.8, 2.6, .9), (x, s * 10.9, 11.5), timber, .1)
-# second call: windows, door, chimney, inside, textures
-def at(f, pl, u, o, z): return {'front': (u, -pl - o, z), 'back': (-u, pl + o, z), 'right': (pl + o, u, z), 'left': (-pl - o, -u, z)}[f]
-def window(wall, f, pl, u, z, w=3.2, h=4.2, thick=.8, box=False):   # pl: how far out the wall's face is. Everything sits on that face
-    B = lambda n, s, o, du, dz, m, b=.05: rs.box(n, (s[0], s[1], s[2]) if f in ('front', 'back') else (s[1], s[0], s[2]), at(f, pl, u + du, o, z + dz), m, b); mid = -thick / 2 if wall else .1
-    if wall: rs.cut(wall, B('hole', (w, thick * 4, h), mid, 0, 0, None, 0))
-    for s in (-1, 1): B('Window Side', (.38, thick + .5, h + .4), mid, s * w / 2, 0, timber); B('Shutter', (w / 2, .26, h), .2, s * (w * .75 + .25), 0, paint); [B('Shutter Bar', (w / 2 - .1, .16, .3), .4, s * (w * .75 + .25), k * h * .3, paint) for k in (-1, 1)]
-    B('Window Head', (w + 1.1, thick + .7, .5), mid, 0, h / 2, timber); B('Window Sill', (w + 1.3, thick + 1.1, .4), mid + .1, 0, -h / 2, timber); B('Pane', (w, .12, h), mid, 0, 0, glass, 0)
-    B('Bar', (.16, .24, h), mid, 0, 0, iron, .03); [B('Bar', (w, .24, .14), mid, 0, -h / 2 + h * i / 3, iron, .03) for i in (1, 2)]
-    if box: B('Flower Box', (w + .5, 1, .8), .75, 0, -h / 2 - .45, timber); [rs.rough(rs.ball('Leaf', .9, at(f, pl, u - w / 2 + w * (i + .5) / 5, .8, z - h / 2 + .2), leaf, detail=1), .25, .5, i, 0) for i in range(5)]; [rs.ball('Flower', .32, at(f, pl, u - w / 2 + w * (i + .5) / 9, .8 + .25 * (-1) ** i, z - h / 2 + .65), petal, detail=1) for i in range(9)]
-leaf = rs.mat('Leaves', '#4f7a35', rough=.9, roblox='Grass'); petal = rs.mat('Flowers', '#d9485f', rough=.8, roblox='SmoothPlastic')
-for u in (-9, 8): window(low[-1], 'front', 10, u, 6.6, thick=1.2, box=True)
-window(low[1], 'back', 10, 8.5, 6.6, thick=1.2); window(end[-1], 'left', 14, 0, 6.6, thick=1.2)
-for u in (-10, 0, 10): window(top[-1], 'front', 11.4, u, 17.8, box=u == 0); window(top[1], 'back', 11.4, u, 17.8)
-for s, f in ((-1, 'left'), (1, 'right')): window(side[s], f, 15.4, -5.5, 17.8); window(side[s], f, 15.4, 5.5, 17.8)
-window(None, 'left', 15.4, 0, 27, 2.2, 3, .2)   # no wall: only stuck on, for a place nobody looks out of
-# door with a round top, stones around it, and a lantern on both sides. The door is an rs.part, so a script can turn it
-rs.cut(low[-1], rs.box('way', (4.6, 5, 6), (0, -9.4, 4)), rs.cyl('round', 2.3, 5, (0, -9.4, 7), rot=(90, 0, 0), sides=32, bevel=0))
-for i in range(11): a = math.pi * i / 10; rs.box('Arch Stone', (.95, 1.8, .8), (math.cos(a) * 2.75, -9.4, 7 + math.sin(a) * 2.75), stone, .1, (0, -math.degrees(a), 0))
-for s in (-1, 1): [rs.box('Arch Stone', (.95 + .25 * (i % 2), 1.8, .8), (s * 2.75, -9.4, 1.5 + i * .84), stone, .1) for i in range(7)]
-door = [rs.plate('Leaf', [(-2.2, 1.15), (2.2, 1.15)] + [(math.cos(math.pi * i / 14) * 2.2, 7 + math.sin(math.pi * i / 14) * 2.2) for i in range(15)], .4, (0, -9.4, 0), planks, .05, (90, 0, 0)), rs.box('Lock', (.5, .55, .9), (1.6, -9.4, 5), iron)] + [rs.box('Strap', (3.5, .56, .4), (-.3, -9.4, z), iron) for z in (2.9, 7)]
-rs.part('Front Door', *door); rs.box('Step', (6.6, 3.6, .55), (0, -12, .28), stone, .12)
-for x in (-4.3, 4.3):
-    rs.tube('Arm', [(x, -10, 9), (x, -10.8, 9.1), (x, -11.2, 8.6)], .08, iron, 8); rs.box('Lantern Cap', (.95, .95, .35), (x, -11.2, 8.4), iron, .05, taper=.3); rs.box('Lantern Light', (.5, .5, 1), (x, -11.2, 7.7), lamp, .06); rs.box('Lantern Base', (.8, .8, .16), (x, -11.2, 7.1), iron, .03); [rs.box('Lantern Bar', (.09, .09, 1.2), (x + a * .33, -11.2 + b * .33, 7.7), iron, .02) for a in (-1, 1) for b in (-1, 1)]; rs.light('Lantern', (x, -11.9, 7.7), range=18, brightness=1.4)
-# chimney outside on the right with a fireplace through the wall
-ch = rs.box('Chimney Foot', (4.6, 6.6, 21), (16.3, 0, 10.5), stone, .2); rs.box('Shoulder', (4.4, 6.2, 3), (16.3, 0, 22.2), stone, .2, taper=.72); rs.box('Chimney', (3.2, 4.6, 16), (16.3, 0, 31), stone, .15); rs.box('Chimney Cap', (4.2, 5.6, .9), (16.3, 0, 39), stone, .15)
-rs.cut(end[1], rs.box('fire', (4, 4.4, 4.2), (13.4, 0, 3.3))); rs.cut(ch, rs.box('fire', (4.4, 4.4, 4.2), (14.6, 0, 3.3))); rs.box('Mantel', (1.5, 6.6, .7), (12.3, 0, 6), timber, .1); rs.box('Hearth', (2.8, 6, .3), (11.8, 0, 1.25), stone, .08)
-for i in range(3): rs.cyl('Log', .3, 2.8, (14.8, i - 1, 1.5), timber, rot=(0, 90, 20 * (i - 1)), sides=10); rs.ball('Ember', (.5, .5, 1), (14.8, i * .8 - .8, 2), lamp, detail=1)
-rs.light('Fire', (13.2, 0, 3), '#ff8a3a', 24, 2.2, True)
-# inside: stairs up the back wall, beams under the ceiling, a table. Add what this house is for
-for i in range(11): rs.box('Stair', (1.5, 3.2, .3), (-2.6 + i * 1.22, 7.1, 2 + i), planks); rs.box('Riser', (.2, 3.2, 1), (-3.25 + i * 1.22, 7.1, 1.6 + i), timber, 0)
-for x in (-9, -4.5, 9): rs.box('Ceiling Beam', (.8, 17.6 if x < 0 else 13.5, .8), (x, 0 if x < 0 else -2.1, 11.6), timber, .08)
-beam((-3.4, 5.5, 1.2), (9.8, 5.5, 12), .8, .25); beam((-2.6, 5.5, 4.9), (8.8, 5.5, 14.2), .3, .3)
-beam((-1.8, 4.9, 15.8), (11, 4.9, 15.8), .35, .4); [rs.box('Rail Post', (.3, .3, 3), (x, 4.9, 14.3), timber) for x in (-1.6, 2.5, 6.6, 10.8)]
-rs.box('Table', (7, 3.4, .35), (3, -3, 3.9), timber, .08); [rs.box('Leg', (.6, 2.6, 2.7), (3 + x, -3, 2.5), timber, .08) for x in (-2.8, 2.8)]; [rs.box('Bench', (6.4, 1.3, .3), (3, y, 2.5), timber, .08) for y in (-5.8, -.2)]; [rs.box('Bench Leg', (.4, 1.1, 1.3), (3 + x, y, 1.8), timber) for x in (-2.5, 2.5) for y in (-5.8, -.2)]
-rs.light('Room', (-3, -2, 9.5), '#ffc27a', 26, 1.5); rs.light('Upstairs', (-5, 0, 20), '#ffc27a', 26, 1.4)
-# textures last, drawn for this house: strong on stone, roof and timber, quiet on plaster and boards
-def stone_(d, a, b):
-    near, edge, who, r = d.spots(6, 8, .75, d.bend(.03, 9, 4)); big, mid, fine = d.grain(1.7, 2), d.grain(1.1, 9), d.grain(.35, 70); face = d.planes(14); inside = d.step(0, .22, edge - .05 - (mid - .5) * .07)
-    col = d.ramp(d.even(r * .5 + mid * .3 + face * .25 + fine * .15), '#4b4640', '#6f6a62', a, '#a39a89', '#8d7f6c'); wall = d.lay((.12 + fine * .12, d.shade(b, .75 + fine * .5), .97, 0), (inside * (.55 + r * .18 + (face - .5) * .3 + (mid - .5) * .16 + (fine - .5) * .07), col, .78 + (fine - .5) * .2, 0), d.step(.02, .1, inside), .5)
-    moss = (d.grain(.6, 40), d.ramp(d.even(fine * .6 + d.grain(.8, 40) * .7), '#2b3517', '#4f5e24', '#7c8c3a'), .95, 0); return d.lay(wall, moss, d.step(.62, .98, big * .7 + (1 - inside) * .4) * d.step(.25, .6, d.grain(1, 14) + .15), .4)
-def wood_(d, a, b):
-    lines, knots = d.rings(9, 1, 2); fine = d.grain(.5, 8, None, 24); mid = d.grain(1.2, 5); split = d.step(.8, .93, d.grain(.9, 8, None, 30)) * d.step(.45, .8, d.noise(4, 2))
-    return .62 - lines * .16 + fine * .1 - split * .4, d.shade(d.ramp(d.even(lines * .5 + fine * .4 + (mid - .5) * .6), d.tone(a, .9, 1.35), a, b), 1 - split * .6), .76 + fine * .16, 0
-def boards_(d, a, b):
-    inside, r, fx, fy, row = d.blocks(8, 1, .006, 'any'); lines, knots = d.rings(30, 1, 4); lines = d.at(lines, 0, r * .9); fine = d.grain(.5, 8, None, 24); edge = d.step(0, .004, inside)
-    return edge * (.6 + (r - .5) * .16 - lines * .1 + fine * .08), d.shade(d.ramp(d.even(lines * .45 + fine * .35 + (r - .5) * .8), d.tone(a, .9, 1.25), a, b), .25 + edge * .75), .7 + fine * .18, 0
-def plaster_(d, a, b):
-    big, mid, fine = d.grain(1.8, 2), d.grain(1.3, 7), d.grain(.4, 60); return .5 + (mid - .5) * .4 + (fine - .5) * .12, d.shade(d.ramp(d.even(big * .7 + mid * .4), b, a, d.tone(a, .8, 1.04)), .94 + fine * .08), .9 + (mid - .5) * .12, 0
-def roof_(d, a, b):
-    inside, r, fx, fy, row = d.blocks(9, 9, .006, .5, d.bend(.006, 12)); big, mid, fine = d.grain(1.7, 2), d.grain(1.1, 10), d.grain(.35, 70); edge = d.step(0, .005, inside); lip = d.step(.0, .12, fy)
-    return edge * (.85 - fy * .5 + (r - .5) * .1 + (mid - .5) * .08) * (.4 + lip * .6), d.shade(d.ramp(d.even(r * .8 + mid * .35 + big * .3), b, d.tone(a, 1, .8), a, d.tone(a, .8, 1.25)), (.35 + edge * .65) * (.6 + lip * .4) * (.9 + fine * .15)), .84 + (fine - .5) * .16, 0
-rs.paint('Stone', stone_, '#8f887c', '#57503f', tile=8, deep=.14, hollow=1); rs.paint('Plaster', plaster_, '#f0dfb9', '#cdb78d', tile=12, deep=.05, hollow=.3); rs.paint('Timber', wood_, '#5f4029', '#2c1b12', tile=4, deep=.04, grain=True)
-rs.paint('Roof', roof_, '#9a4a30', '#54261b', tile=7, deep=.14, hollow=1); rs.paint('Floor', boards_, '#96693f', '#4a3120', tile=7, deep=.05, grain=True)
+def opening(wall, at, w, h, thick, along='x'):   # a hole that really goes through, with a frame, a sill and a pane on the wall's face
+    S = lambda across, deep, high: (across, deep, high) if along == 'x' else (deep, across, high); move = lambda u, z: (at[0] + u, at[1], at[2] + z) if along == 'x' else (at[0], at[1] + u, at[2] + z)
+    rs.cut(wall, rs.box('hole', S(w, thick * 4, h), at, None, 0))
+    for s in (-1, 1): rs.box('Frame', S(.38, thick + .5, h + .4), move(s * w / 2, 0), timber)
+    rs.box('Head', S(w + 1.1, thick + .7, .5), move(0, h / 2), timber); rs.box('Sill', S(w + 1.3, thick + 1.1, .4), move(0, -h / 2), timber); rs.box('Pane', S(w, .12, h), at, glass, 0)
+def slope(top, out, rise, rows, length):   # a roof side as rows that lie over each other, from the eave up. The edge shows real layers
+    lean = math.degrees(math.atan(rise / out))
+    for i in range(rows):
+        d = out - out / rows * (i + .5); rs.box('Roof Row', (length + random.uniform(-.3, .3), out / rows / math.cos(math.radians(lean)) * 1.22, .6), (0, -d, top - d * rise / out), roofing, .1, (lean - 3.5, 0, 0))
+# gables: rs.plate with the outline of the end wall. stairs: rs.row of steps, and rs.cut a hole in the floor above. a door: an rs.part with its frame round the hole
 ` + '```',
 
   blender: String.raw`# Building in Blender with run_blender
@@ -596,8 +514,8 @@ rs.sweep(name, [(x, y, z), ...], [(out, up), ...], mat, closed=False)  pushes an
 rs.fuse(name, piece, ..., detail=.06)  melts pieces that overlap into one skin without seams: bodies, creatures, hands, statues, melted or soft things. rs.retopo(o, faces=1500) makes it lighter and even
 rs.warp(o, bend=0, twist=0, taper=0, axis='Z', to='X')  bends, twists or tapers a finished piece: horns, claws, banners, bent planks, twisted columns
 rs.scatter(o, count, over, size=(.8, 1.25), tilt=8, flat=.5, seed=1, sink=0)  copies at random on a surface: rocks, grass, leaves, rubble, rivets
-rs.bolt(name, r, at, mat, rot)  a screw head    rs.rail(name, start, length, width, mat, way='-Y')  a mounting rail with teeth
-rs.point(name, at, rot, on)  a named spot for scripts: Muzzle, Seat, Exhaust. rs.pivot(part, at, axis)  where a part turns. rs.arms()  first-person arms. See the skill rigs
+rs.along(name, a, b, [(t, width, height), ...], mat, round=1)  a skin around the line from a to b: limbs, fingers, necks, handles. t 0 is a and 1 is b
+rs.point(name, at, rot, on)  a named spot for scripts: Muzzle, Seat, Exhaust. rs.pivot(part, at, axis)  where a part turns. rs.joints()  where the joints of first-person arms are, so you can build your own around them. See the skill rigs
 All of them take and give back pieces, and mirror, row, ring, copy, move and rough also take lists. bpy, bmesh, Vector, Matrix, math and random work too. Your names are still there in the next call.
 
 How to get a good one
@@ -621,56 +539,23 @@ Textures
 Recipes
 - Car: chassis, lower body, hood, cabin with taper .8, rs.cut wheel arches (cylinders along x), glass box just inside the cabin with cut windows, bumpers, grille with a row of bars, lights, mirrors, door lines and handles, exhaust. Wheels: tire, rim, 5 spokes with rs.ring around X, each wheel an rs.part.
 - Sword: rs.plate blade with a pointed outline and bevel, a thinner dark groove, guard, grip with rs.tube rings around it, pommel ball. Standing up, 5 to 6 high.
-- Gun: 3 to 4 studs, front to -y. Receiver with rs.loft (round .3), lower part with rs.plate from a real side outline, rs.cut for the port and slots, handguard with rs.loft, barrel and muzzle brake with rs.lathe, rs.rail on top, sight with a glass lens, grip as a loft that leans back, trigger guard with rs.tube, stock as a loft, rs.bolt for pins. Magazine, Bolt and Trigger each an rs.part with rs.pivot. Draw a fine matt metal for the receiver, a darker smoother one for the barrel, a pebbled plastic for the grip. Then bake_blender. For first person read the skill rigs.
+- Gun: 3 to 4 studs, front to -y. Receiver with rs.loft (round .3), lower part with rs.plate from a real side outline, rs.cut for the port and slots, handguard with rs.loft, barrel and muzzle brake with rs.lathe, a mounting rail on top from a strip and a row of teeth, sight with a glass lens, grip as a loft that leans back, trigger guard with rs.tube, stock as a loft, small round pins with a slot. Magazine, Bolt and Trigger each an rs.part with rs.pivot. Draw a fine matt metal for the receiver, a darker smoother one for the barrel, a pebbled plastic for the grip. Then bake_blender. For first person read the skill rigs.
 - Tree: trunk rs.tube with r2, 3 to 5 branches, crowns of rs.ball detail 2 with rs.rough .35, two greens.
 - Rock: rs.ball detail 2, flat egg shape, rs.rough .4, a smaller second one next to it. Sink it a little.
-- Creature: balls and tubes that overlap, melted with rs.fuse into one skin, belly in a lighter colour, eyes, horns and claws as hard pieces. Then bones and a walk: the skill rigs has a whole one.
+- Creature: balls and tubes that overlap, melted with rs.fuse into one skin, belly in a lighter colour, eyes, horns and claws as hard pieces. Then bones and your own walk: the skill rigs.
 - A whole house or building: read the skill blender_house.
 - Furniture: frame, legs with taper, cushions with bevel .25, buttons, feet.
 
-Example: a small pickup truck
+Ways of working, in code. Pieces of the craft, to use in your own design:
 ` + '```python' + String.raw`
-rs.start('Pickup')
-red = rs.mat('Paint', '#b8322a', rough=.35, roblox='SmoothPlastic')
-dark = rs.mat('Trim', '#23262b', rough=.7, roblox='SmoothPlastic')
-chrome = rs.mat('Chrome', '#c9cdd2', metal=1, rough=.2, roblox='Metal')
-rubber = rs.mat('Rubber', '#17181a', rough=.95, roblox='Rubber')
-glass = rs.mat('Glass', '#9fc6dd', rough=.05, alpha=.45, roblox='Glass')
-lamp = rs.mat('Lamp', '#fff1c9', glow=3, roblox='Neon')
-rear = rs.mat('Rear Lamp', '#d8262c', glow=2, roblox='Neon')
-arch = lambda y: rs.cyl('arch', 1.75, 9, (0, y, 1.4), rot=(0, 90, 0), sides=28, bevel=0)
-rs.box('Frame', (4.6, 14.6, .5), (0, 0, 1.75), mat=dark, bevel=.08)
-low = rs.box('Body', (6.2, 14.4, 1.5), (0, .1, 2.45), mat=red, bevel=.3)
-rs.cut(low, arch(-4.7), arch(4.7), rs.box('bed', (5.2, 5.6, 1.4), (0, 4.2, 3)))
-rs.box('Hood', (5.7, 4.5, .8), (0, -4.8, 3.4), mat=red, bevel=.3, taper=.93)
-cab = rs.box('Cab', (5.9, 4.7, 3), (0, -.6, 4.5), mat=red, bevel=.35, taper=.82)
-rs.cut(cab, rs.box('front', (4.4, 1.4, 1.35), (0, -2.75, 4.85)), rs.box('back', (3.9, 1.4, 1.1), (0, 1.6, 4.95)), rs.box('sides', (8, 2.9, 1.3), (0, -.55, 4.85)))
-rs.box('Windows', (5.05, 3.8, 1.5), (0, -.6, 4.85), mat=glass, taper=.9, bevel=.05)
-for y in (1.9, 6.95): rs.box('Bed Wall', (5.6, .3, 1.1), (0, y, 3.4), mat=red, bevel=.08)
-rs.mirror(rs.box('Bed Side', (.35, 5.3, 1.1), (2.85, 4.4, 3.4), mat=red, bevel=.1))
-rs.mirror(rs.box('Rail', (.42, 5.3, .16), (2.85, 4.4, 4), mat=dark, bevel=.05))
-rs.box('Bed Floor', (5.3, 5.2, .15), (0, 4.4, 2.42), mat=dark)
-rs.row(rs.box('Bed Rib', (.16, 5.1, .1), (-2.2, 4.4, 2.53), mat=dark, bevel=.03), 9, (.55, 0, 0))
-for y in (-7.35, 7.5): rs.box('Bumper', (6.5, .5, .7), (0, y, 1.95), mat=chrome, bevel=.2)
-rs.box('Grille', (3.5, .3, .95), (0, -7.05, 2.75), mat=dark, bevel=.05)
-rs.row(rs.box('Bar', (.12, .14, .85), (-1.5, -7.24, 2.75), mat=chrome, bevel=.03), 9, (.375, 0, 0))
-rs.mirror([rs.cyl('Lamp Ring', .52, .2, (2.4, -7.1, 2.8), mat=chrome, rot=(90, 0, 0)), rs.cyl('Lamp', .4, .3, (2.4, -7.12, 2.8), mat=lamp, rot=(90, 0, 0))])
-rs.mirror(rs.box('Rear Lamp', (.45, .2, .9), (2.75, 7.28, 2.8), mat=rear, bevel=.06))
-rs.mirror([rs.box('Door Line', (.06, .07, 1.9), (3.1, y, 2.95), mat=dark, bevel=0) for y in (-2.7, 1.3)])
-rs.mirror(rs.box('Handle', (.14, .7, .16), (3.14, .7, 3.05), mat=chrome, bevel=.04))
-rs.mirror([rs.tube('Mirror Arm', [(2.8, -2.5, 3.9), (3.3, -2.6, 4.1)], .06, dark, sides=8), rs.box('Mirror', (.55, .2, .65), (3.45, -2.6, 4.25), mat=dark, bevel=.08)])
-rs.tube('Exhaust', [(1.9, 5, 1.5), (1.9, 7, 1.45), (1.9, 7.9, 1.35)], .16, chrome, sides=12)
-for name, x, y in (('Front Left', 2.75, -4.7), ('Front Right', -2.75, -4.7), ('Back Left', 2.75, 4.7), ('Back Right', -2.75, 4.7)):
-    out = 1 if x > 0 else -1
-    tire = rs.cyl('Tire', 1.4, 1.1, (x, y, 1.4), mat=rubber, rot=(0, 90, 0), bevel=.2, sides=28)
-    rim = rs.cyl('Rim', .85, 1.16, (x, y, 1.4), mat=dark, rot=(0, 90, 0), bevel=.05, sides=20)
-    spokes = rs.ring(rs.box('Spoke', (.14, .24, .8), (x + out * .58, y, 1.8), mat=chrome, bevel=.04), 5, 'X', (x, y, 1.4))
-    hub = rs.cyl('Hub', .24, .2, (x + out * .62, y, 1.4), mat=chrome, rot=(0, 90, 0), sides=12)
-    rs.part(name, tire, rim, spokes, hub)
-` + '```' + String.raw`
-
-In Studio: everything arrives anchored, one MeshPart for each material, and each rs.part as a model of its own. The front looks to -z and the right side is on the other side of x. Its pivot is the middle of its bottom. Then screen_capture it with target to see it in the game's light, and add lights, sounds, prompts and scripts there.
-If the person changed something in Blender by hand, look first and keep it.`,
+body = rs.box('Body', (6, 14, 1.5), (0, 0, 2.4), paint, bevel=.3)                       # a soft block, then cut into it
+rs.cut(body, *[rs.cyl('arch', 1.75, 9, (0, y, 1.4), rot=(0, 90, 0), sides=28, bevel=0) for y in (-4.7, 4.7)])
+shell = rs.loft('Shell', [((0, -3, 1), (2, .6), .4), ((0, 0, 1.2), (3, 1.4), .6), ((0, 3, 1), (1.6, .7), .5)], paint, bevel=.03)   # a shape that swells and thins
+rs.mirror([rs.cyl('Ring', .5, .2, (2.4, -7.1, 2.8), metal, rot=(90, 0, 0)), rs.cyl('Glass', .4, .3, (2.4, -7.12, 2.8), lamp, rot=(90, 0, 0))])   # both sides at once
+rs.row(rs.box('Bar', (.12, .14, .85), (-1.5, -7.2, 2.75), metal, bevel=.03), 9, (.375, 0, 0))   # a row of the same
+def screw(at, r=.05):      # small things you need often: your own function, once for this model
+    head = rs.cyl('Screw', r, .03, at, metal, sides=16, bevel=.006); rs.cut(head, rs.box('slot', (r * 2.4, r * .3, .03), (at[0], at[1], at[2] + .015), None, 0)); return head
+` + '```' + String.raw``,
 
   textures: String.raw`# Drawing textures: how to make any surface yourself
 
@@ -1095,45 +980,19 @@ Idle 3 to 5 s. Light attack 0.45 to 0.7, heavy 0.8 to 1.2. Dodge or roll 0.6 to 
 Time in the air fits the height: 0.5 studs 0.45 s, 1 stud 0.64 s, 2 studs 0.9 s.
 For a walk or run the tool gives ground_speed. Play it with track:AdjustSpeed(humanoid.WalkSpeed / ground_speed), and the feet don't slide.
 
-## Recipes to start from. Change poses, timing and mood to fit the character
-Walk:
-{"name":"Walk","looped":true,"mirror":true,"keyframes":[
-{"time":0,"poses":{"LowerTorso":[-4,7,0,0,-0.2,0],"UpperTorso":[2,-15,2],"Head":[3,7,0],"LeftUpperArm":[26,0,-7],"LeftLowerArm":[38,0,0],"RightUpperArm":[-26,0,8],"RightLowerArm":[16,0,0]},"reach":{"RightFoot":[0.4,0,-0.8,18,0,0],"LeftFoot":[-0.4,0,0.7,-28,0,0]}},
-{"time":0.12,"poses":{"LowerTorso":[-5,5,-3,0.04,-0.26,0]},"reach":{"RightFoot":[0.4,0,-0.42],"LeftFoot":[-0.4,0.3,0.75,-48,0,0]}},
-{"time":0.25,"poses":{"LowerTorso":[-4,0,-4,0.06,-0.08,0],"UpperTorso":[1,0,4]},"reach":{"RightFoot":[0.4,0,0],"LeftFoot":[-0.36,0.28,0.05,-20,0,0]}},
-{"time":0.38,"poses":{"LowerTorso":[-4,-4,-2,0.04,-0.06,0]},"reach":{"RightFoot":[0.4,0,0.38,-8,0,0],"LeftFoot":[-0.38,0.18,-0.6,12,0,0]}},
-{"time":0.5}]}
-Run:
-{"name":"Run","looped":true,"mirror":true,"follow_through":0.6,"keyframes":[
-{"time":0,"poses":{"LowerTorso":[-8,6,-2,0,-0.12,0],"UpperTorso":[-8,-17,2],"Head":[13,11,0],"LeftUpperArm":[34,-10,-10],"LeftLowerArm":[112,0,0],"RightUpperArm":[-52,0,12],"RightLowerArm":[82,0,0]},"reach":{"RightFoot":[0.3,0,-0.6,8,0,0],"LeftFoot":[-0.3,0.42,1.15,-80,0,0]}},
-{"time":0.08,"poses":{"LowerTorso":[-7,2,-3,0.04,-0.3,0],"UpperTorso":[-14,-7,3],"LeftLowerArm":[104,0,0],"RightLowerArm":[92,0,0]},"reach":{"RightFoot":[0.28,0,0.05],"LeftFoot":[-0.3,0.5,0.8,-85,0,0]}},
-{"time":0.17,"poses":{"LowerTorso":[-9,-5,-2,0.03,-0.1,0],"UpperTorso":[-11,9,-1]},"reach":{"RightFoot":[0.28,0,0.85,-42,0,0],"LeftFoot":[-0.28,0.42,0,-45,0,0]}},
-{"time":0.24,"poses":{"LowerTorso":[-9,-7,1,0,0.12,0]},"reach":{"RightFoot":[0.3,0.25,1.15,-68,0,0],"LeftFoot":[-0.28,0.28,-0.65,0,0,0]}},
-{"time":0.31}]}
-Backflip. Reach in the last keyframe on the ground and in the first one after the flight, angles in the air:
-{"name":"Backflip","follow_through":0.35,"keyframes":[
-{"time":0,"poses":{"LowerTorso":[0,0,0,0,-0.06,0],"LeftUpperArm":[6,0,-8],"LeftLowerArm":[18,0,0],"RightUpperArm":[2,0,9],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":0.24,"poses":{"LowerTorso":[-24,0,0,0,-0.35,0.12],"UpperTorso":[-18,0,0],"Head":[24,0,0],"LeftUpperArm":[-46,0,-16],"LeftLowerArm":[22,0,0],"RightUpperArm":[-54,0,13],"RightLowerArm":[16,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":0.4,"ease":"speed_up","poses":{"LowerTorso":[-14,0,0,0,-0.72,0.14],"UpperTorso":[-18,0,0],"Head":[28,0,0],"LeftUpperArm":[14,0,-10],"LeftLowerArm":[48,0,0],"RightUpperArm":[4,0,9],"RightLowerArm":[42,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":0.54,"poses":{"LowerTorso":[16,0,0,0,0.12,0.08],"UpperTorso":[10,0,0],"Head":[4,0,0],"LeftUpperArm":[152,0,-12],"LeftLowerArm":[24,0,0],"RightUpperArm":[164,0,9],"RightLowerArm":[16,0,0]},"reach":{"LeftFoot":[-0.5,0,0,-42,8,0],"RightFoot":[0.5,0,0.05,-42,-8,0]}},
-{"time":0.74,"poses":{"LowerTorso":[92,0,0,0,1.9,0.1],"UpperTorso":[-22,0,0],"Head":[12,0,0],"LeftUpperArm":[72,0,-14],"LeftLowerArm":[62,0,0],"RightUpperArm":[64,0,18],"RightLowerArm":[70,0,0],"LeftUpperLeg":[112,0,-6],"LeftLowerLeg":[-120,0,0],"LeftFoot":[-22,0,0],"RightUpperLeg":[118,0,6],"RightLowerLeg":[-126,0,0],"RightFoot":[-22,0,0]}},
-{"time":0.92,"poses":{"LowerTorso":[205,0,0,0,2.2,0.1],"Head":[26,0,0],"LeftUpperLeg":[120,0,-6],"RightUpperLeg":[124,0,6]}},
-{"time":1.08,"poses":{"LowerTorso":[298,0,0,0,1,0.15],"UpperTorso":[-14,0,0],"Head":[14,0,0],"LeftUpperArm":[38,0,-34],"LeftLowerArm":[34,0,0],"RightUpperArm":[30,0,40],"RightLowerArm":[28,0,0],"LeftUpperLeg":[62,0,-6],"LeftLowerLeg":[-48,0,0],"LeftFoot":[-18,0,0],"RightUpperLeg":[66,0,6],"RightLowerLeg":[-52,0,0],"RightFoot":[-18,0,0]}},
-{"time":1.18,"ease":"slow_down","poses":{"LowerTorso":[334,0,0,0,-0.1,0.18]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":1.32,"poses":{"LowerTorso":[326,0,0,0,-0.78,0.2],"UpperTorso":[-22,0,0],"Head":[32,0,0],"LeftUpperArm":[44,0,-26],"LeftLowerArm":[42,0,0],"RightUpperArm":[34,0,32],"RightLowerArm":[34,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":1.58,"poses":{"LowerTorso":[350,0,0,0,-0.22,0.06],"UpperTorso":[-8,0,0],"Head":[12,0,0],"LeftUpperArm":[10,0,-14],"RightUpperArm":[4,0,16]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}},
-{"time":1.9,"poses":{"LowerTorso":[360,0,0,0,-0.06,0],"UpperTorso":[0,0,0],"Head":[0,0,0],"LeftUpperArm":[6,0,-8],"LeftLowerArm":[18,0,0],"RightUpperArm":[2,0,9],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.5,0,0,0,8,0],"RightFoot":[0.5,0,0.05,0,-8,0]}}]}
-Front flip: LowerTorso x goes to -360, tuck the chin, arms throw down. Side flip: turn with z.
-Punch, and the pattern for every strike:
-{"name":"Punch","follow_through":0.3,"markers":[{"time":0.3,"name":"Hit"}],"keyframes":[
-{"time":0,"poses":{"LowerTorso":[-4,-28,0,0,-0.22,0],"UpperTorso":[-6,-10,0],"Head":[4,36,0],"RightUpperArm":[34,0,14],"RightLowerArm":[126,0,0],"LeftUpperArm":[52,0,-6],"LeftLowerArm":[112,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}},
-{"time":0.18,"ease":"speed_up","poses":{"LowerTorso":[-1,-46,0,0,-0.34,0.18],"UpperTorso":[-3,-22,-3],"Head":[2,64,0],"RightUpperArm":[8,0,24],"RightLowerArm":[136,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}},
-{"time":0.3,"ease":"slow_down","poses":{"LowerTorso":[-12,24,0,0,-0.42,-0.38],"UpperTorso":[-10,24,4],"Head":[10,-44,0],"RightUpperArm":[106,0,46],"RightLowerArm":[6,0,0],"LeftUpperArm":[58,0,-14],"LeftLowerArm":[134,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.45,0,0.5,-40,10,0]}},
-{"time":0.4,"poses":{"LowerTorso":[-13,29,0,0,-0.45,-0.42],"UpperTorso":[-12,28,4],"RightUpperArm":[100,0,50],"RightLowerArm":[14,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.45,0,0.5,-40,10,0]}},
-{"time":0.8,"poses":{"LowerTorso":[-4,-28,0,0,-0.22,0],"UpperTorso":[-6,-10,0],"Head":[4,36,0],"RightUpperArm":[34,0,14],"RightLowerArm":[126,0,0],"LeftUpperArm":[52,0,-6],"LeftLowerArm":[112,0,0]},"reach":{"LeftFoot":[-0.4,0,-0.6,0,-8,0],"RightFoot":[0.5,0,0.55,-10,-35,0]}}]}
-Sword slash: holding sword, marker Hit at 0.38. Ready 0 (body 0.15 low, feet at [-0.6,0,-0.5] and [0.6,0,0.45]); wind up 0.24 slow_down (LowerTorso [4,-20,0,0,-0.3,0.25], UpperTorso [6,-34,-4], Head [-6,44,0], RightUpperArm [150,0,20], RightLowerArm [80,0,0]); 0.3 speed_up (the front foot lifts 0.25 and goes forward); hit 0.38 slow_down (LowerTorso [-10,14,0,0,-0.55,-0.45], UpperTorso [-16,24,4], Head [14,-30,0], RightUpperArm [70,0,-20], RightLowerArm [12,0,0], RightHand [-30,0,0], LeftUpperArm [-35,0,-25], front foot at [-0.6,0,-1.5], back heel up -30); past it 0.5 (a bit further in the same direction); back 0.7 with the front foot lifted 0.2; ready 0.85.
-Idle: looped, priority Idle, 4 s, keyframes 0, 1.7 and an empty one at 4. The weight goes from one leg to the other: LowerTorso [-2,5,2,0.06,-0.08,0], then [-2,2,-2,-0.05,-0.12,0]. Feet with the same reach in both, one a bit forward, turned out 8 to 12 degrees. One arm 4 degrees further out. Breathing and drifting come by themselves.
-Jump: crouch 0.22 s (LowerTorso y -0.6, arms back -45), take-off on the toes with the arms up at 120 to 160, in the air one knee higher than the other, legs reach down before the ground, land 0.6 low, up in 0.4 s.
+## How you write one
+First the story in a line for each moment: time, what the body does, where the weight is, what the hands do. Then the keyframes. This is only the writing, half a step of somebody tired:
+` + '```json' + String.raw`
+[{"time": 0, "poses": {"LowerTorso": [-4, 7, 0, 0, -0.2, 0], "UpperTorso": [-6, -12, 2], "Head": [-4, 5, 0], "LeftUpperArm": [18, 0, -7], "LeftLowerArm": [22, 0, 0], "RightUpperArm": [-16, 0, 8]}, "reach": {"RightFoot": [0.4, 0, -0.7, 18, 0, 0], "LeftFoot": [-0.4, 0, 0.6, -28, 0, 0]}},
+ {"time": 0.3, "ease": "slow_down", "poses": {"LowerTorso": [-5, 0, -4, 0.06, -0.1, 0]}, "reach": {"RightFoot": [0.4, 0, 0], "LeftFoot": [-0.36, 0.2, 0.05, -20, 0, 0]}}]
+` + '```' + String.raw`
+What the moments are, for you to fill with your own poses:
+- Walk, run: foot lands, body sinks on it, the other foot passes under the body, push off. With mirror you write one step. The foot on the ground travels straight back at one speed.
+- A strike: guard, wind-up (hips and chest turn away, weight on the back foot), hit (hips first, then chest, then the arm, weight on the front foot, a step forward), past it, back to guard. Hips and chest together turn 60 to 90 degrees between wind-up and hit.
+- A jump or flip: arms back and crouch, push with the arms up, curl in the air, open before the ground, land deep, stand up. LowerTorso x goes 0 to 360 for a backflip and to -360 forwards, its y follows the height. Use reach in the last keyframe on the ground and the first after the flight, angles in the air.
+- Idle: the weight goes from one leg to the other, both feet stay with the same reach, one arm a little further out. Breathing comes by itself.
+- Cast, throw, wave, sit: what starts it, the one picture everybody must read, how it settles.
+Then push it: the same move for an old wizard and for a young thief has other times, other spines, other hands.
 
 ## In the game
 - Priority: Idle, then Movement, then Action for attacks and emotes. A higher one covers a lower one. body upper for attacks and reloads that also work while running.
@@ -1152,8 +1011,9 @@ track:Play(0.1)
 
   rigs: String.raw`# Bones: characters, animals, machines and first-person weapons
 
-You make everything yourself: the model, its bones, its movements and the scripts. The order is always the same:
-1. Model it in Blender (skill blender). 2. check_blender with fix. 3. bake_blender when it is seen close, before the bones. 4. rig_blender, and look at the bent picture. 5. animate_rig or animate_fps, and look. 6. rig_to_studio. 7. The scripts that play it.
+You make everything yourself: the model, its bones, every movement and the scripts. Nothing finished comes with Roshift: no arms, no walk, no reload. The tools only do the hard sums: weights, feet that stay down, hands that really hold.
+The order is always the same:
+1. Model it in Blender (skill blender). 2. check_blender with fix. 3. Textures, and bake_blender when it is seen close, before the bones. 4. rig_blender, and look at the bent picture. 5. animate_rig or animate_fps, and look. 6. rig_to_studio. 7. The scripts that play it.
 For a normal Roblox player or NPC with its own body you need none of this: animate_blender and animation_to_studio.
 
 ## Model it so it can bend
@@ -1163,22 +1023,71 @@ For a normal Roblox player or NPC with its own body you need none of this: anima
 - Joints need stuff to bend: make legs and arms a little thicker at knee and elbow, and never a single long tube with nothing in between.
 
 ## rig_blender
-- kind auto is nearly always right. humanoid: people and two-legged monsters. r15 or r6: a Roblox body with its own shape, so Roblox animations fit. creature: four legs, wings, tail, snake, fish. arms: rs.arms. mechanical: everything made with rs.part. custom: your own bones.
+- kind auto is nearly always right. humanoid: people and two-legged monsters. r15 or r6: a Roblox body with its own shape, so Roblox animations fit. creature: four legs, wings, tail, snake, fish. arms: first-person arms you built around rs.joints(). mechanical: everything made with rs.part. custom: your own bones.
 - Look at the bent picture first: does the skin tear, does a belly get pulled by a leg, does a hard piece bend? A joint in the wrong place: call it again with joints and only the wrong ones, like {"LeftKnee": [1.1, .2, 2.4]}. Names and places are in the answer.
 - A shape it can't know (a crane, a spider with ten legs, a plant, a mouth, a cloth): kind custom with bones. Each has name, parent, at, tip. Chains for everything that should swing: 4 to 6 bones for a tail, 3 for an ear or strap. rigid true for what must not bend.
 - Machines: every moving piece is an rs.part, and rs.pivot(part, at, axis) says where and around which line it turns. parents hangs one on another: a barrel on a turret, the turret on the body.
 
-## animate_rig
-- Creatures: move idle, walk, trot, run, attack, swim, slither, fly. Make at least idle, walk, run and attack. speed and strength fit it to the weight: a giant .6 and 1, a rat 1.5 and .8.
-- Your own: keys with bones in degrees, and reach for feet and hands. Wind up 0.15 to 0.3 s the other way, hit fast in 0.08 to 0.15, go past it a little, settle in 0.3. The body leads, the head and the limbs follow, tails come last by themselves (loose).
-- markers say when something happens: Hit, Step, Open, Fire. Scripts wait for them, never for a guessed number.
-- Doors, lids, levers: a small move back first, then open with a bit of overshoot. Heavy things start slowly.
+## Machines: doors, cranes, turrets, cars, planes
+Plan them before you build. Write down each thing that moves, what it hangs on, and the line it turns around.
+- Each moving piece is an rs.part of its own, built where it stands at rest. rs.pivot(name, at, axis): at is a point on the hinge line, axis is "X", "Y", "Z" or a direction like (1, .2, 0). A flap on a swept wing turns around the wing's slanted back edge, not around X: give the real direction.
+- parents hangs them in chains: wheel on strut, strut on leg, leg on body. Moving the leg then takes all of it along.
+- In keys, one number turns a piece around its own line: {"LeftFlap": 30}. Six numbers also slide it: [0, 0, 0, right, up, back].
+- Live control in the game (steering, flaps that follow the stick, a turret that aims) needs no clip: rig.Extra[bone] = CFrame.fromAxisAngle(axis, angle) every frame. rig_to_studio gives the axis of each piece. Clips are for what always runs the same: gear up, canopy open, loading.
+- Wheels and propellers: a loop from 0 to 360 runs evenly all the way around.
 
-## animate_fps: arms and a weapon
-- Arms: rs.arms(gloves="full", "fingerless" or "none", sleeves=True) in its own model. Give it glove, sleeve and skin materials that fit the game. A style of your own: model it yourself, with the same joints and kind arms.
-- Weapon, 3 to 4 studs long for a rifle, barrel to -y. Points: rs.point("RightGrip", at) in the middle of the grip, LeftGrip under the handguard, Sight behind and in line with the sight, Muzzle at the end, Eject at the port. Parts: Magazine, Bolt or Slide, Trigger, Hammer, each with rs.pivot. Points on parts: rs.point("MagGrip", at, on="Magazine"), BoltGrip on the bolt.
-- Rig both, then animate_fps with the weapon. It gives back how far each hand is off. More than .05: move the point, not the animation. hold moves the whole thing in the picture: the weapon fills the right lower third, the middle of the screen stays free.
-- A sword or axe: RightGrip on the handle, clips idle, walk, equip, swing, swing_back. Pistols: hands right grip, left under.
+## animate_rig: your own movement
+A movement is made of up to three things, together in one call:
+- keys: poses in time. bones in degrees, reach for the end of a leg or arm in studs from where it stands. Only write what changes.
+- steps: a walk. You decide the numbers, the tool keeps the feet on the ground and bends the legs. seconds is one round. legs says for each foot when in the round (0 to 1) it touches down. down is the part it stays there, stride how far the body goes in that time, lift how high the foot comes, roll how far heel and toe tip.
+- waves: a wave that runs through a row of bones. bones, turn or move at its strongest, times for each round, lag for each next bone (.08 to .2), grow (1.1 gets wider to the end), start. For tails, fins, wings, snakes, breathing, and the up and down of a walk (times 2, move [0, .1, 0] on the root).
+How to find the numbers
+- Look at how the real thing moves, or what this character is like: heavy, sneaky, tired, proud. Say it in one sentence, then choose.
+- Two legs: starts 0 and .5. Walk down .6, run down .35. Four legs walking: one foot after another, hind left 0, front left .25, hind right .5, front right .75, down .6 to .65. Trot: the two across together, 0 and .5, down .45. Gallop: both hind close together, then both front, 0, .1, .5, .6, down .3. Six or eight legs: two groups, 0 and .5, with .04 between neighbours.
+- stride about .8 times the leg's length for a walk, 1.1 for a run. lift .15 to .3 of the leg. Round: a cat-sized one .5 s, a person 1 s, a giant 1.6 s and more.
+- The body is half of a walk. Root down when feet land and up in between (wave, times 2), hips turn with the legs and the chest against them (times 1), the head holds still against the body, tail and ears follow late.
+- An attack is keys: what strikes goes back first for .2 to .3 s while the body sinks, out in .06 to .12 s, a bit too far, held .08 s, home in .3 s. The feet push: reach one forward at the hit. marker Hit at the strongest pose.
+- Flying: wings as a wave with lag to the tip, the body goes up when the wings go down. Swimming: a wave from chest to tail with grow 1.15.
+- markers: Hit, Open, Fire. Steps are there already. Scripts wait for them, never for a guessed number.
+` + '```json' + String.raw`
+{"model": "Lizard", "name": "walk", "seconds": 0.9, "steps": {"legs": {"RearLeftFoot": 0, "FrontLeftFoot": 0.25, "RearRightFoot": 0.5, "FrontRightFoot": 0.75}, "down": 0.62, "stride": 1.1, "lift": 0.25},
+ "waves": [{"bones": ["Hips"], "turn": [0, 5, 2]}, {"bones": ["Hips"], "move": [0, 0.05, 0], "times": 2, "start": 0.1}, {"bones": ["Chest"], "turn": [0, -7, 0]}, {"bones": ["Tail1", "Tail2", "Tail3", "Tail4"], "turn": [0, 9, 0], "lag": 0.12, "grow": 1.15}]}
+` + '```' + String.raw`
+Names differ for each rig: rig_blender tells them. Then look at the picture: does a foot slide, does the back stay stiff, does the weight move? Change one thing at a time.
+
+## First-person arms, built by you
+rs.start('Arms'), then j = rs.joints() gives the places of every joint of the right arm: j['RightHand'] is (from, to, radius). The names are UpperArm, LowerArm, Hand, and Index, Middle, Ring, Little, Thumb with 1 to 3, all with Right in front. Build your own arms around those lines, then rs.mirror every piece. long and thick make other hands: a robot, a child, a monster.
+- First decide who it is: soldier with worn gloves, knight in plate, robot, bare skin with a watch, mage with wrapped hands. That gives the layers: skin or glove, cuff, sleeve, straps, plates, a watch.
+- A hand is one skin: palm from slices that get wide at the knuckles and thin at the wrist, a ball for the root of the thumb, every finger from 3 pieces that reach into each other, a ball on each knuckle, all melted with rs.fuse at detail .014 to .018. Smoothing takes some away: make fingers 2.4 to 2.7 times the radius wide, gloves thicker.
+- Sleeves: a tube with folds (slices that swell and shrink, closer together at the elbow and the cuff), open and thicker at its end. Forearm widest just below the elbow.
+- Hard things (knuckle guards, plates, buckles, a watch) stay pieces of their own: each then follows one bone.
+` + '```python' + String.raw`
+a, b, r = j['RightLowerArm']
+sleeve = rs.along('Sleeve', a, b, [(-.05, .36, .38), (.2, .38, .4), (.3, .34, .35), (.45, .37, .37), (.62, .3, .31), (.8, .27, .28)], cloth, sides=28)
+fingers = []
+for f in ('Index', 'Middle', 'Ring', 'Little', 'Thumb'):
+    for i in (1, 2, 3):
+        p, q, r = j[f'Right{f}{i}']; d = r * 2.5
+        fingers.append(rs.along(f + str(i), p, q, [(-.12, d), (.5, d * .93), (.95, d * (.98 if i < 3 else .7)), (1.1, d * (.8 if i < 3 else .3))], glove))
+` + '```' + String.raw`
+Then textures of your own, rig_blender {"model": "Arms"}, and look at both bent hands: fingers closed without holes, wrist without a fold.
+
+## The weapon or tool in the hands
+3 to 4 studs long for a rifle, barrel to -y. Points: rs.point("RightGrip", at) in the middle of the handle, LeftGrip where the other hand goes, Sight behind and in line with the sight, Muzzle at the end, Eject at the port. What moves is an rs.part with its rs.pivot: Magazine, Bolt or Slide, Trigger, a pump, a lid, a lever. Each place a hand must grab gets a point on that part: rs.point("MagGrip", at, on="Magazine"). It doesn't have to be a gun: a sword, a torch, a fishing rod, a drill, a spell book.
+
+## animate_fps: your own clips, hands that really hold
+The tool closes the hands around the weapon and lets them travel. What happens, and when, is yours. Each clip:
+- weapon: keys with move [right, up, back] in studs and turn [x, y, z] in degrees, seen from the eyes. x above 0 lifts the muzzle, y turns it left, z tips its top to the left. All zero is how it is held.
+- parts: keys for Magazine, Bolt and the rest: move, and turn as one number around its own line.
+- left, right: where a hand goes. {"from": .1, "to": .35, "hold": "MagGrip"} travels in that time to that point and stays on it, also when the part moves. hold "hold" is back to its normal grip, "away" is out of the picture, at [right, up, back] is free in front of the eyes, with turn. fingers 0 to 1, or for each finger, closes a free hand.
+- markers, looped, seconds. snap 0 to 1 is how hard it follows: .3 heavy, .5 normal, .8 light. Without a weapon the same works for bare hands: punch, climb, cast, wave.
+Think it through like a person who does it:
+- What does each hand do, second by second? A hand needs .2 to .35 s to get somewhere, and the part moves only while the hand is on it. Write this list first, then the clip.
+- Weight: the weapon dips when a hand lets go, jumps a little when something clicks in (.03 to .06 studs up within .05 s, back in .15 s), and tips so the player sees what the hand does (z -15 to -30, x 8 to 15).
+- Recoil is back and up in .03 to .05 s and home in .15 to .25. Idle moves less than .015 studs. A walk is a small eight: sideways once, down twice. Running pulls it across the chest.
+- No two weapons the same: a pistol is quick and close, a machine gun slow and low, a bow pulls, a potion gets shaken.
+- Seen for a second time it may not bore: give it one small thing of its own, like a tap on the magazine or a look at the side.
+It measures how far each hand is off. More than .05: move the point, not the animation. hold moves the whole thing in the picture: it fills the right lower third and the middle stays free.
 
 ## In Studio
 rig_to_studio puts the model where it belongs and the animations in ReplicatedStorage.Rigs, next to RigPlayer, which moves the bones. Animations need no upload.
@@ -1235,30 +1144,12 @@ end)
 - rig.OnMarker of the weapon tells when the magazine is out and in: count the ammo up there.
 - On death and unequip: rig:Destroy() for both, destroy the models, and RunService:UnbindFromRenderStep.
 
-## Example: a small beast, from shape to walking
-` + '```python' + String.raw`
-rs.start('Beast')
-def hair(d, a, b):   # strands that lie in tufts: noise pulled along a direction that wanders
-    way = .5 + (d.noise(3, 2) - .5) * .25; far, near = (d.comb(d.grain(.2, k), way, .09) for k in (60, 110)); tuft = d.grain(1.3, 6); t = d.even(near * .6 + far * .4 + (tuft - .5) * .22)
-    return t, d.ramp(t, d.tone(b, 1, .8), b, a, d.tone(a, .8, 1.35)), .72 + far * .24, 0
-fur = rs.mat('Fur', '#5b4a63', rough=.9); rs.paint(fur, hair, '#6b5675', '#3a2e44', tile=1.6, deep=.006, hollow=.3)
-pale = rs.mat('Belly', '#b9a5a0', rough=.9)
-horn = rs.mat('Horn', '#d9cba6', rough=.5); eye = rs.mat('Eye', '#ffc53a', glow=2, roblox='Neon')
-b = [rs.ball('chest', (2, 2.7, 2.2), (0, -1, 2.95), fur), rs.ball('waist', (1.5, 2.6, 1.55), (0, .3, 2.95), fur), rs.ball('hips', (1.75, 2, 1.8), (0, 1.35, 2.85), fur), rs.ball('belly', (1.25, 3, 1.2), (0, -.2, 2.35), pale),
-     rs.tube('neck', [(0, -1.4, 3.3), (0, -2.1, 3.75), (0, -2.8, 4.05)], .72, fur, r2=.56), rs.ball('skull', (1.3, 1.45, 1.15), (0, -3.05, 4.15), fur), rs.ball('snout', (.78, 1.3, .55), (0, -3.85, 3.95), fur, (8, 0, 0)), rs.ball('jaw', (.62, 1.1, .32), (0, -3.65, 3.62), pale, (-8, 0, 0)), rs.ball('nose', (.4, .3, .3), (0, -4.42, 4.0), horn)]
-for x in (-1, 1):
-    b += [rs.ball('brow', (.5, .55, .28), (x * .36, -3.5, 4.48), fur, (20, x * 18, 0)), rs.ball('cheek', (.5, .8, .6), (x * .42, -3.05, 3.85), fur), rs.warp(rs.cyl('ear', .24, .95, (x * .6, -2.75, 4.85), fur, r2=.05, bevel=0), bend=35, to='X' if x > 0 else '-X'),
-          rs.ball('shoulder', (.85, 1.35, 1.7), (x * .78, -1.15, 2.6), fur), rs.tube('front leg', [(x * .86, -1.1, 2.1), (x * .88, -.95, 1.35), (x * .88, -1.15, .35)], .36, fur, r2=.22), rs.ball('elbow', (.5, .6, .55), (x * .88, -.92, 1.4), fur), rs.ball('paw', (.66, .95, .44), (x * .88, -1.35, .23), fur),
-          rs.ball('thigh', (.95, 1.55, 1.75), (x * .72, 1.35, 2.35), fur, (-15, 0, 0)), rs.tube('back leg', [(x * .82, 1.15, 1.75), (x * .84, 1.45, 1.3), (x * .84, 1.9, .95)], .36, fur, r2=.2, curve=False), rs.tube('hock', [(x * .84, 1.9, .98), (x * .84, 1.62, .3)], .21, fur), rs.ball('paw', (.62, .95, .42), (x * .84, 1.4, .22), fur)]
-b.append(rs.tube('tail', [(0, 2, 3.3), (0, 2.9, 3.35), (0, 3.9, 2.95), (0, 4.9, 3.1)], .34, fur, r2=.1))
-skin = rs.fuse('Skin', *b, detail=.07, triangles=9000)
-rs.mirror(rs.warp(rs.cyl('Horn', .17, 1.3, (.34, -2.95, 5.15), horn, sides=12, bevel=0), bend=80, taper=.92, to='Y'))
-rs.mirror(rs.ball('Eye', (.2, .16, .2), (.4, -3.66, 4.24), eye, detail=2))
-for x in (-1, 1):
-    for y in (-1.8, .95):
-        for k in (-1, 0, 1): rs.cyl('Claw', .075, .34, (x * .86 + k * .17, y, .14), horn, r2=.01, rot=(105, 0, 0), sides=8, bevel=0)
-` + '```' + String.raw`
-Then check_blender, rig_blender {"kind": "creature"}, animate_rig with idle, walk, run and attack, and rig_to_studio {"body": "character"}.`,
+## A creature, from shape to walking
+Draw it in your head first: what it eats and how it moves gives its shape. A hunter has a deep chest, a thin waist and long hind legs. A grazer a round belly and straight legs. A digger short thick front legs.
+- Balls and tubes that overlap: chest, waist, hips, belly, neck, skull, snout, jaw, then shoulders, thighs, elbows, knees and paws on both sides. All into one rs.fuse with detail .06 to .08. Hind legs bend the other way at the hock.
+- Ears, horns, claws, teeth and eyes are hard pieces afterwards: rs.warp(rs.cyl(...), bend=70, taper=.9) for a horn, rs.mirror for the other side.
+- Two or three of your own textures: fur or scales, a paler belly, horn.
+Then check_blender, rig_blender {"kind": "creature"}, your own idle, walk, run and attack with animate_rig, and rig_to_studio {"body": "character"}. Name them like that: its script finds idle, walk, run and the rest by name.`,
 
   sounds: String.raw`# Sounds and voices
 
@@ -1292,7 +1183,7 @@ A game without sound feels unfinished. Every click, coin, hit, step, door and wi
 - distance (RollOffMaxDistance): small things 40, fights 100, explosions 300. RollOffMode InverseTapered.
 - Play effects on the client that caused them at once, and on the others through the server. For many of the same, clone the Sound, Play it, and Destroy it on Ended.
 - Turn the music down to a third while someone speaks, with a tween of 0.3 seconds.
-- Without ElevenLabs: search_asset with type audio. Never make up an id.`,
+- Without ElevenLabs there are no sounds to make: say once that it can be connected in Settings, Connectors, and put empty Sound objects with clear names in place. Never make up an id.`,
 
   ui: `# Screens that look like a top Roblox game
 
@@ -1359,7 +1250,7 @@ The biggest difference between cheap and expensive. Never emoji, never a letter 
 - A ViewportFrame has no shadows and dull light, so give it Ambient (172, 172, 184), LightColor (140, 138, 130), LightDirection (.5, -1, .9), FieldOfView 25, and look a little from the side and from above. The thing fills 80 to 90% of its frame.
 - **Glow behind it** (toy, fantasy and anime only): a Frame in the rarity colour with a UIGradient of Type Radial, Transparency from .1 in the middle to 1 at the edge. It is cut off straight at the frame, so keep it square and let it end before the corners.
 - A long thing in a square slot (rifle, sword, rod) is turned 30 to 45 degrees so it fills the square. Dark things on a dark slot need brighter light and a light edge from behind.
-- A photo or drawn icon can come from search_asset, all in one style. People: Players:GetUserThumbnailAsync.
+- People: Players:GetUserThumbnailAsync. Everything else you make yourself.
 - Up to about 30 at once. In long lists only make the ones you can see. Take scripts and sounds out of the clone.
 
 How to fit any model exactly, also turned parts (view is the ViewportFrame, model the clone in it):

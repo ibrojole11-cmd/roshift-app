@@ -367,20 +367,6 @@ def retopo(o, faces=1500):
     if _quads(o, faces): o.data.materials.clear(); [o.data.materials.append(x) for x in mats]; _skin_back(o, old)
     elif before > faces: m = o.modifiers.new("Fewer", "DECIMATE"); m.ratio = faces / before; _flat(o)
     return _smooth(o, o.get("roshift_smooth", 60))
-def bolt(name, r, at=(0, 0, 0), mat=None, rot=(0, 0, 0)):
-    """A screw head with a hole for the key. It sits on the surface and looks up. rot turns it: (0, 90, 0) looks to +x, (90, 0, 0) to -y."""
-    return lathe(name, [(0, r * .12), (r * .48, r * .12), (r * .5, r * .5), (r * .86, r * .5), (r, r * .34), (r, -r * .2)], at, mat, 12, rot, smooth=30)
-def rail(name, start, length, width=.2, mat=None, way="-Y"):
-    """A mounting rail with teeth, as on top of a rifle. It starts at start and goes along way: X, -X, Y or -Y. Things with a clamp look right on it."""
-    w, h, step = width, width * .42, width * .48; n = max(1, int(length / step)); long = step * n
-    def fill(bm):
-        def slab(a, b, low, high, wl, wh):
-            v = [bm.verts.new(p) for z, k in ((low, wl), (high, wh)) for p in ((-k / 2, -a, z), (k / 2, -a, z), (k / 2, -b, z), (-k / 2, -b, z))]
-            for f in ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)): bm.faces.new([v[i] for i in f])
-        slab(0, long, 0, h * .45, w * .72, w * .72)
-        for i in range(n): a = i * step + step * .1; slab(a, a + step * .62, h * .4, h * .72, w * .72, w); slab(a, a + step * .62, h * .72, h, w, w * .78)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return _put(name, _bm(name, fill), start, (0, 0, {"-Y": 0, "X": 90, "Y": 180, "-X": -90}[way.upper()]), mat, 0, 1, 20)
 def point(name, at, rot=(0, 0, 0), on=None):
     """A named spot that comes along to Roblox as an Attachment: Muzzle, Eject, RightGrip, LeftGrip, Sight, Seat. It looks to -y, turned by rot. on: the rs.part it moves with."""
     o = bpy.data.objects.new(name, None); o.empty_display_type, o.empty_display_size = "ARROWS", .2; _home().objects.link(o); o.location, o.rotation_euler = at, _deg(rot); o["roshift_point"] = name; o["roshift_part"] = on or ""; return o
@@ -389,51 +375,22 @@ def pivot(part, at, axis="X"):
     for o in [o for o in _home().objects if o.get("roshift_pivot") == part]: bpy.data.objects.remove(o, do_unlink=True)
     a = Vector({"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[axis.upper()] if isinstance(axis, str) else axis).normalized(); o = bpy.data.objects.new(f"{part} pivot", None); o.empty_display_type, o.empty_display_size = "SINGLE_ARROW", .4; _home().objects.link(o); o.location = at; o.rotation_euler = a.to_track_quat("Z", "Y").to_euler(); o["roshift_pivot"] = part; o["roshift_axis"] = json.dumps(list(a)); return o
 FINGERS = {"Index": (.105, .33, (.15, .088, .072), 10, .033), "Middle": (.037, .345, (.165, .1, .078), 3, .034), "Ring": (-.036, .33, (.152, .095, .076), -5, .032), "Little": (-.104, .3, (.12, .068, .064), -14, .028)}  # at the height, this far from the wrist, its three bones, how far it points aside, how thick
-def _arm_bones(side, k=1.0, glove=0.0):  # the joints of one first-person arm. Forward is -y, the thumb is up and the palm looks inward
+def _arm_bones(side, k=1.0, glove=0.0, long=1.0, thick=1.0):  # the joints of one first-person arm. Forward is -y, the thumb is up and the palm looks inward
     x = -side * .62; out = []; at = lambda f, n, u: Vector((x + side * n * k, WRIST - f * k, -.62 + u * k)); n = "Right" if side > 0 else "Left"; sh, el, wr = Vector((x, .55, -.6)), Vector((x - side * .02, -.52, -.66)), Vector((x, WRIST, -.62))
     out += [(n + "UpperArm", "", sh, el, .2), (n + "LowerArm", n + "UpperArm", el, wr, .17), (n + "Hand", n + "LowerArm", wr, at(.3, 0, 0), .11 * k)]
     for f, (u, far, parts_, aside, r) in FINGERS.items():
         p, up, a = at(far, .004, u), n + "Hand", math.radians(aside); bend = 0
-        for i, l in enumerate(parts_): bend += math.radians((9, 15, 11)[i]); d = Vector((side * math.sin(bend), -math.cos(bend) * math.cos(a), math.sin(a) * math.cos(bend))); q = p + d * l * k; out.append((f"{n}{f}{i + 1}", up, p, q, (r + glove) * k * (1 - i * .07))); p, up = q, f"{n}{f}{i + 1}"
+        for i, l in enumerate(parts_): bend += math.radians((9, 15, 11)[i]); d = Vector((side * math.sin(bend), -math.cos(bend) * math.cos(a), math.sin(a) * math.cos(bend))); q = p + d * l * k * long; out.append((f"{n}{f}{i + 1}", up, p, q, (r * thick + glove) * k * (1 - i * .07))); p, up = q, f"{n}{f}{i + 1}"
     p, up = at(.07, .045, .07), n + "Hand"
-    for i, (l, d) in enumerate(((.15, (.3, .74, .6)), (.115, (.24, .88, .4)), (.085, (.34, .9, .24)))): d = Vector((side * d[0], -d[1], d[2])).normalized(); q = p + d * l * k; out.append((f"{n}Thumb{i + 1}", up, p, q, ((.046, .038, .035)[i] + glove) * k)); p, up = q, f"{n}Thumb{i + 1}"
+    for i, (l, d) in enumerate(((.15, (.3, .74, .6)), (.115, (.24, .88, .4)), (.085, (.34, .9, .24)))): d = Vector((side * d[0], -d[1], d[2])).normalized(); q = p + d * l * k * long; out.append((f"{n}Thumb{i + 1}", up, p, q, ((.046, .038, .035)[i] * thick + glove) * k)); p, up = q, f"{n}Thumb{i + 1}"
     return out
 WRIST = -1.45
-def arms(name="Arms", gloves="full", sleeves=True, glove=None, palm=None, sleeve=None, skin=None, pad=None, size=1.0, start=True):
-    """Two first-person arms with real hands: palm, thumb and four fingers with three joints each, ready for rig_blender and animate_fps. gloves: full, fingerless or none. Give materials from rs.mat to change the looks. It makes its own model."""
-    if gloves not in ("full", "fingerless", "none", None, False): raise ValueError("gloves is full, fingerless or none.")
-    if start: globals()["start"](name)
-    def made(m, n, c, look, **o):
-        if m: return m
-        m = mat(n, c, .8); texture(m, look, **o); return m
-    gl = made(glove, "Glove", "#2e3236", "canvas", tile=.5, color="#34383c", color2="#25282b") if gloves in ("full", "fingerless") else None; pa = made(palm, "Glove Palm", "#4a4238", "leather", tile=.6, color="#4b4338", color2="#352f27") if gl else None; sl = made(sleeve, "Sleeve", "#56604a", "canvas", tile=.7, color="#5a6450", color2="#454d3c") if sleeves else None; pd = made(pad, "Knuckles", "#1e2022", "rubber", tile=.5) if gl else None
-    sk = made(skin, "Skin", "#c98f6e", "skin", tile=.8) if gloves != "full" or not sleeves else None; fat = .004 if gl else 0; lines = []; k = float(size)
-    for side, n in ((-1, "Left"), (1, "Right")):
-        b = {x[0]: x for x in _arm_bones(side, k, fat)}; lines += b.values()
-        if n == "Left": continue  # the left arm is the mirror of the right one
-        wr = b[n + "Hand"][2]; x = wr.x; main = gl or sk; fore = sl or sk; at = lambda f, m, u: (x + side * m * k, WRIST - f * k, wr.z + u * k); P = []
-        el, sh = b[n + "LowerArm"][2], b[n + "UpperArm"][2]; lerp = lambda a, c, t: tuple(a.lerp(c, t)); wave = lambda i: 1 + (.045 * math.sin(i * 2.4) if sl else 0)
-        P.append(loft(n + " upper", [(lerp(sh, el, t), (w * wave(i), w * 1.06 * wave(i + 1)), 1) for i, (t, w) in enumerate(((-.05, .43), (.12, .46), (.3, .45), (.5, .43), (.7, .41), (.85, .42), (1.04, .4)))], fore)); end = .8 if sl else 1.0
-        P.append(loft(n + " fore", [(lerp(el, wr, t), (w * (1 if t > .7 else wave(i * 1.3)), w * 1.07), 1) for i, (t, w) in enumerate(((-.05, .41), (.1, .42), (.24, .42), (.38, .395), (.52, .36), (.64, .33), (.74, .3), (end, .28 if sl else .2)))], fore))
-        if sl: P.append(loft(n + " cuff", [(lerp(el, wr, t), (w, w * 1.07), 1) for t, w in ((.73, .29), (.745, .335), (.79, .34), (.81, .325), (.812, .25))], fore))
-        P.append(loft(n + " wrist", [(lerp(el, wr, .68), (.2, .22), 1), (lerp(el, wr, .86), (.185 * k + fat * 2, .215 * k + fat * 2), 1), (at(0, 0, 0), (.165 * k + fat * 2, .215 * k + fat * 2), .95), (at(.06, 0, 0), (.165 * k, .23 * k), .9)], main))
-        P.append(loft(n + " palm", [(at(-.03, 0, 0), (.15 * k, .2 * k), .95), (at(.07, .004, .004), (.158 * k, .25 * k), .85), (at(.17, .004, .006), (.15 * k, .29 * k), .8), (at(.27, 0, .006), (.135 * k, .298 * k), .75), (at(.335, .004, .004), (.105 * k, .275 * k), .8), (at(.362, .008, .002), (.07 * k, .24 * k), .9)], main))
-        P.append(ball(n + " heel", (.13 * k, .24 * k, .15 * k), at(.13, .05, .07), pa or main, detail=3)); P.append(ball(n + " heel 2", (.1 * k, .25 * k, .13 * k), at(.12, .045, -.075), pa or main, detail=3))
-        for f in (*FINGERS, "Thumb"):
-            for i in range(3): _, _, a, c, r_ = b[f"{n}{f}{i + 1}"]; bare = gloves == "fingerless" and i > 0; last = i == 2; d = c - a; P.append(loft(f"{n} {f} {i}", [(tuple(a - d * .12), (r_ * 1.9,) * 2, 1), (tuple(a + d * .12), (r_ * 2.06,) * 2, 1), (tuple(a + d * .5), (r_ * 1.94,) * 2, 1), (tuple(a + d * (.82 if last else .95)), (r_ * (1.84 if last else 1.96),) * 2, 1), *([(tuple(a + d * .95), (r_ * 1.35,) * 2, 1), (tuple(c), (r_ * .6,) * 2, 1)] if last else [])], sk if bare else main, sides=16))
-            if gloves == "fingerless": _, _, a, c, r_ = b[f"{n}{f}2"]; d = (c - a).normalized(); P.append(loft(f"{n} {f} hem", [(tuple(a - d * .03 * k), (r_ * 2.0,) * 2, 1), (tuple(a - d * .02 * k), (r_ * 2.3,) * 2, 1), (tuple(a + d * .012 * k), (r_ * 2.3,) * 2, 1), (tuple(a + d * .018 * k), (r_ * 1.9,) * 2, 1)], main, sides=16))
-            if gloves != "full": _, _, a, c, r_ = b[f"{n}{f}3"]; d = (c - a).normalized(); out = Vector((-side, 0, 0)) if f != "Thumb" else Vector((-side * .55, .1, .8)); out = (out - d * out.dot(d)).normalized(); nail = ball(f"{n} {f} nail", (.034 * k, .05 * k, .014 * k), (0, 0, 0), made(None, "Nail", "#e8c3ae", "plastic", tile=1, color="#e8c3ae", color2="#dcae97") if not bpy.data.materials.get("Nail") else bpy.data.materials["Nail"], detail=2); q = Matrix((d.cross(out), d, out)).transposed(); nail.matrix_world = Matrix.Translation(a + d * (c - a).length * .68 + out * r_ * .86) @ q.to_4x4()
-        body = fuse(n + " Arm", *P, detail=.0115 * k, smooth=2, triangles=7600)
-        if gl:  # the whole inside of the glove is leather
-            me = body.data; i = list(me.materials).index(pa); j = list(me.materials).index(gl); lo = wr.y - .03 * k
-            for f in me.polygons: f.material_index = i if f.material_index in (i, j) and f.center.y < lo and f.normal.x * side > .3 else j if f.material_index == i else f.material_index
-        if gl:  # hard pieces on top: knuckles, finger guards and the strap on the wrist
-            k_ = [at(FINGERS[f][1] - .012, -.064, FINGERS[f][0]) for f in FINGERS]
-            for i, (f, p) in enumerate(zip(FINGERS, k_)): g = ball(f"{n} knuckle {f}", (.045 * k, .085 * k, .062 * k), p, pd, detail=2)
-            loft(n + " strap", [(at(f, 0, 0), (w * k, h * k), .95) for f, w, h in ((-.1, .19, .225), (-.095, .205, .245), (-.035, .2, .245), (-.03, .185, .225))], pd, sides=28); plate(n + " strap tab", [(-.035, -.05), (.035, -.05), (.035, .05), (-.035, .05)], .018, at(-.065, -.104, .01), pa, .005, (0, 90, 0))
-    for o in [o for o in _home().objects if o.type == "MESH"]:
-        _flat(o); o.data.transform(o.matrix_world); o.matrix_world = Matrix.Identity(4); o["roshift_arm"] = "Right"; c = o.copy(); c.data = o.data.copy(); c.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); c.data.flip_normals(); c.name = o.name.replace("Right", "Left"); c["roshift_arm"] = "Left"; _home().objects.link(c)
-    _home()["roshift_arm_bones"] = json.dumps([{"name": a, "parent": b, "at": list(c), "tip": list(d), "r": e} for a, b, c, d, e in lines]); return _home()
+def joints(size=1.0, long=1.0, thick=1.0):
+    """Where the joints of two first-person arms are, as they stand in front of the eyes. Only places, no model: build your own arms around them. Gives {"RightHand": (from, to, radius), ...} for the right arm: UpperArm, LowerArm, Hand, and Index, Middle, Ring, Little, Thumb, each with 1 to 3. Mirror your pieces with rs.mirror for the left one. long: fingers of other lengths. thick: fatter or thinner ones. Call it after rs.start."""
+    both = [_arm_bones(side, float(size), 0.0, float(long), float(thick)) for side in (-1, 1)]; _home()["roshift_arm_bones"] = json.dumps([{"name": a, "parent": b, "at": list(c), "tip": list(d), "r": e} for x in both for a, b, c, d, e in x]); return {a: (c, d, e) for a, b, c, d, e in both[1]}
+def along(name, a, b, slices, mat=None, round=1.0, sides=16, turn=0):
+    """A skin around the line from a to b, for arms, legs, fingers, necks and necks of tools. slices: [(t, width, height), ...], t is 0 at a and 1 at b and may go past both, so the pieces reach into each other before rs.fuse."""
+    a, b = Vector(a), Vector(b); return loft(name, [(tuple(a.lerp(b, s[0])), (s[1], s[2] if len(s) > 2 else s[1]), round, turn) for s in slices], mat, sides=sides)
 def light(name, at, color="#ffb866", range=16, brightness=1.5, shadows=False):
     """A real light that comes along to Roblox: at a lantern, a candle, a fire, a screen. range is in studs, up to 60."""
     o = bpy.data.objects.new(name, None); o.empty_display_type, o.empty_display_size = "SPHERE", .4; _home().objects.link(o); o.location = at
@@ -818,7 +775,7 @@ def _sheet_of(px):  # rows from the bottom up -> a PNG as text
     h, w = px.shape[:2]; im = bpy.data.images.new("Roshift Sheet", w, h); f = np.ones((h, w, 4), np.float32); f[..., :3] = px; im.pixels.foreach_set(f.ravel()); out = _png(im, 4096); bpy.data.images.remove(im); return out
 
 
-HELP = [start, mat, paint, plain, sweep, warp, scatter, box, cyl, lathe, ball, tube, plate, loft, fuse, retopo, arms, bolt, rail, cut, copy, mirror, row, ring, rough, part, pivot, point, move, light]
+HELP = [start, mat, paint, plain, sweep, warp, scatter, box, cyl, lathe, ball, tube, plate, loft, fuse, retopo, along, joints, cut, copy, mirror, row, ring, rough, part, pivot, point, move, light]
 rs = types.SimpleNamespace(**{f.__name__: f for f in HELP}, smooth=_smooth, texture=texture, info=lambda: info())
 
 
@@ -1790,8 +1747,10 @@ def rig(args):  # the tool rig_blender
     V = [np.array([x.co for x in o.data.vertices], np.float64).reshape(-1, 3) @ F3.T for o in found]; T = [np.array([t.vertices for t in o.data.loop_triangles], np.int64).reshape(-1, 3) for o in found]; off = np.cumsum([0, *map(len, V)]); v = np.vstack(V); f = np.vstack([t + a for t, a in zip(T, off)]); parts = [o.get("roshift_part", "") for o in found]; home_points = [o for o in home.all_objects if "roshift_pivot" in o]; what = ""
     pivots = {o["roshift_pivot"]: (F3 @ np.array(o.matrix_world.translation), F3 @ np.array(json.loads(o["roshift_axis"]))) for o in home_points}
     own = json.loads(home["roshift_arm_bones"]) if home.get("roshift_arm_bones") and kind_ in ("auto", "arms") and not given else None
-    if kind_ == "arms" and not own: raise ValueError("Make the arms with rs.arms() first, or give bones with the joints of these arms.")
+    if kind_ == "arms" and not own: raise ValueError("Call rs.joints() after rs.start and build the arms around those places, or give bones with the joints of these arms.")
     if own: given = [{"name": "Root", "at": [0, 0, 0], "tip": [0, -.3, 0]}, *({**b, "parent": b["parent"] or "Root"} for b in own)]; kind_ = "custom"
+    hands_ = {s + b for s in ("Left", "Right") for b in ("UpperArm", "LowerArm", "Hand", *(f"{f}{i}" for f in (*FINGERS, "Thumb") for i in (1, 2, 3)))}
+    if given and not own and hands_ <= {b["name"] for b in given}: own = given; [b.setdefault("r", .034) for b in given]  # arms with joints of their own
     blocks = _blocks(V) if kind_ in ("auto", "r6") and not given and not any(parts) and not args.get("joints") else None
     table = None
     if kind_ in ("auto", "mechanical") and any(parts) and not args.get("parents"):  # parts with the names of a Roblox body already say how they hang together
@@ -1892,7 +1851,7 @@ def _rig_picture(sk, found, W, off, v, f):  # the bones inside it, and how it be
         def show(pose):
             q = v if pose is None else sk.bend(v, W, *sk.solve(pose)); out = []
             for o, a, b in zip(found, off, off[1:]):
-                me = o.data.copy(); me.vertices.foreach_set("co", (q[a:b] @ F3.T).astype(np.float32).ravel()); me.update(); x = bpy.data.objects.new("Roshift Look", me); scene.collection.objects.link(x); out.append(x)
+                me = o.data.copy(); me.vertices.foreach_set("co", (q[a:b] @ F3.T).astype(np.float32).ravel()); me.transform(Matrix.Identity(4)); me.update(); x = bpy.data.objects.new("Roshift Look", me); scene.collection.objects.link(x); out.append(x)
             return q, out
         def sticks():
             bm = bmesh.new()
@@ -2527,6 +2486,7 @@ def _thin(rows, looped):  # as few keys as possible for every bone on its own. r
     while todo:
         a, b = todo.pop()
         if b - a < 2: continue
+        if np.abs(rows[b, :3] - rows[a, :3]).max() > 1.3: m = (a + b) // 2; keep.add(m); todo += [(a, m), (m, b)]; continue  # between two keys it takes the short way around
         t = np.arange(1, b - a)[:, None] / (b - a); off = (np.abs(rows[a] + (rows[b] - rows[a]) * t - rows[a + 1:b]) / tight).max(1); k = int(off.argmax())
         if off[k] > 1: keep.add(a + 1 + k); todo += [(a, a + 1 + k), (a + 1 + k, b)]
     return sorted(keep)
@@ -2562,7 +2522,7 @@ def rig_send(args):  # a model with its bones, for Roblox. Solid pieces hang on 
     if not out: raise ValueError("That model has no surface.")
     if len(out) > 80: raise ValueError(f"That would be {len(out)} meshes. Use fewer materials, or bake_blender first.")
     low, high = np.min([np.subtract(x["position"], np.array(x["size"]) / 2) for x in out], 0), np.max([np.add(x["position"], np.array(x["size"]) / 2) for x in out], 0); _, P = sk.solve({}); rest = sk.rest(); R, at = sk.solve(rest)
-    bones = [{"name": b["name"], "parent": b.get("parent") or "", "at": np.round(b["at"] * k, 5).tolist(), "turn": np.round(b["turn"], 6).tolist()} for b in sk.bones]
+    bones = [{"name": b["name"], "parent": b.get("parent") or "", "at": np.round(b["at"] * k, 5).tolist(), "turn": np.round(b["turn"], 6).tolist(), **({"axis": np.round(_unit(b["axis"]), 5).tolist()} if b.get("axis") else {})} for b in sk.bones]
     points = [{"name": p["name"], "bone": p.get("bone") or sk.names[0], "position": np.round(np.array(p["at"], float) * k, 4).tolist(), "turn": np.round(np.array(p["turn"], float), 5).tolist() if p.get("turn") is not None else None} for p in sk.points]
     return {"name": home.name, "kind": sk.kind, "scale": k, "meshes": out, "bones": bones, "points": points, "low": np.round(low, 4).tolist(), "high": np.round(high, 4).tolist(), "triangles": sum(len(x["f"]) for x in out), "notes": notes, "clips": [json.loads(a["roshift_clip"])["name"] for a in bpy.data.actions if a.get("roshift_clip") and json.loads(a["roshift_clip"])["rig"] == ob.name]}
 
@@ -2665,42 +2625,63 @@ def _hold_on(hand, tree, style, at, turn, long):  # how a hand stands when it ho
         f = {k: [(0, s * d(x), 0) for x in (48, 58, 30)] for k in FINGERS} | {"Thumb": [(0, s * d(30), s * d(25)), (0, s * d(20), 0), (0, s * d(25), 0)]}; P = at + turn @ np.array([s * .02, 0, -.06]) - hand.spots("Index", R, np.zeros(3), f["Index"])[2][1][0]
     else: f = _close(hand, tree, R, P)
     return {"R": R, "P": P, "fingers": f}
-FPS_CLIPS = ("idle", "walk", "sprint", "equip", "unequip", "fire", "reload", "reload_empty", "inspect", "melee", "land")
 def animate_fps(args):  # the tool animate_fps: arms and weapon together, seen through the eyes
     from mathutils.bvhtree import BVHTree
-    began = time.time(); none = ValueError("There are no arms yet, only the weapon. Make them in run_blender with rs.start('Arms') and rs.arms(), then rig_blender {model: 'Arms'}.")
-    gun_name = _named(args["weapon"]); gun_ = _rigged(gun_name)
+    began = time.time(); none = ValueError("There are no arms yet. Make them in run_blender: rs.start('Arms'), j = rs.joints(), your own shapes around those places, then rig_blender {model: 'Arms'}.")
+    mine = args.get("clips") or []; bare = not args.get("weapon")
     if not args.get("arms") and "Arms" not in bpy.data.collections: raise none
-    arms_name = _named(args.get("arms")) or "Arms"; arm_ = _rigged(arms_name); gun, sk = Skel.load(gun_), Skel.load(arm_); notes = []
+    arms_name = _named(args.get("arms")) or "Arms"; arm_ = _rigged(arms_name); sk = Skel.load(arm_); notes = []; gun_name = arms_name if bare else _named(args["weapon"]); gun_ = None if bare else _rigged(gun_name)
     if gun_ is arm_: raise none
-    if sk.kind != "first-person arms": raise ValueError("Those arms have no hands this tool knows. Make them with rs.arms() and rig_blender.")
-    meshes = [o for o in bpy.data.collections[gun_name].all_objects if o.type == "MESH" and "roshift_source" not in o.users_collection[0]]; V, T, off = [], [], 0
+    if not mine or not all(isinstance(x, dict) for x in mine): raise ValueError("Describe every clip yourself: clips is a list like {name: 'reload', seconds: 2.2, weapon: [{time, move, turn}], left: [{from, to, hold: 'MagGrip'}], parts: {Magazine: [{time, move}]}, markers}. No finished moves come with Roshift.")
+    if sk.kind != "first-person arms": raise ValueError("Those arms have no hands this tool knows. Build them around the places rs.joints() gives, and use rig_blender again.")
+    gun = Skel([{"name": "Root", "parent": "", "at": [0, 0, 0], "tip": [0, .3, 0]}]) if bare else Skel.load(gun_); meshes = [] if bare else [o for o in bpy.data.collections[gun_name].all_objects if o.type == "MESH" and "roshift_source" not in o.users_collection[0]]; V, T, off = [], [], 0
     for o in meshes:
         o.data.calc_loop_triangles(); V.append(np.array([o.matrix_world @ x.co for x in o.data.vertices]) @ F3.T); T += [tuple(i + off for i in t.vertices) for t in o.data.loop_triangles]; off += len(V[-1])
+    if bare: V, T = [np.array([(0, 900, 0), (0, 901, 0), (1, 900, 0)], float)], [(0, 1, 2)]  # empty hands: nothing to hold on to
     V = np.vstack(V); tree = BVHTree.FromPolygons(V.tolist(), T); pts = {p["name"]: p for p in gun.points}; low, high = V.min(0), V.max(0); root = gun.names[gun.up.index(-1)]
     has = lambda *n: next((x for x in gun.names for y in n if x.lower() == y.lower()), None); mag, bolt, trig = has("Magazine", "Mag", "Clip"), has("Bolt", "Slide", "ChargingHandle", "Charging Handle", "Charge", "Pump", "Lever"), has("Trigger"); gunlike = bool(mag or bolt or trig or "Muzzle" in pts)
     spot = lambda n: np.array(pts[n]["at"], float); turned = lambda n: np.array(pts[n]["turn"], float) if n in pts else np.eye(3); right, left = _Hand(sk, 1), _Hand(sk, -1); styles = args.get("hands") or {}; mid = (low + high) / 2; span = high - low; k = int(span.argmax()); long = np.eye(3)[k] * (1 if gunlike or k != 2 else -1)
-    if "RightGrip" not in pts: raise ValueError(f"{gun_name} has no point RightGrip. Add rs.point(\"RightGrip\", at) in the middle of the handle and rig it again, so the hand knows where to hold it.")
-    if not gunlike: long = _unit(mid - spot("RightGrip")); long = np.eye(3)[int(np.abs(long).argmax())] * np.sign(long[int(np.abs(long).argmax())])
-    G = spot("RightGrip"); hold_r = _hold_on(right, tree, styles.get("right") or ("grip" if gunlike else "fist"), G, turned("RightGrip"), long)
+    if "RightGrip" not in pts and not bare: raise ValueError(f"{gun_name} has no point RightGrip. Add rs.point(\"RightGrip\", at) in the middle of the handle and rig it again, so the hand knows where to hold it.")
+    if not gunlike and not bare: long = _unit(mid - spot("RightGrip")); long = np.eye(3)[int(np.abs(long).argmax())] * np.sign(long[int(np.abs(long).argmax())])
+    G = np.zeros(3) if bare else spot("RightGrip"); hold_r = None if bare else _hold_on(right, tree, styles.get("right") or ("grip" if gunlike else "fist"), G, turned("RightGrip"), long)
     if trig: b = gun.bones[gun.i[trig]]; tp = V[[i for i, r in enumerate(np.linalg.norm(V - (b["at"] + b["tip"]) / 2, axis=1)) if r < .12]]; c = (b["at"] + b["tip"]) / 2 if np.linalg.norm(b["tip"] - b["at"]) < .25 else b["at"] + (0, -.05, 0); hold_r["fingers"]["Index"] = _touch(right, tree, "Index", hold_r["R"], hold_r["P"], c + np.array([0, -.01, -.045]))
     two = "LeftGrip" in pts; hold_l = _hold_on(left, tree, styles.get("left") or ("under" if gunlike else "fist"), spot("LeftGrip"), turned("LeftGrip"), long) if two else None
     if not two and gunlike and styles.get("left") != "none":  # a pistol: the left hand closes around the right one
         R = _spin((math.radians(-14), math.radians(-22), math.radians(8))); P = hold_r["P"] + R @ np.array([-.2, -.045, -.02]) * left.size; hold_l = {"R": R, "P": P, "fingers": {f: [(0, -math.radians(x), 0) for x in (62, 62, 30)] for f in FINGERS} | {"Thumb": [(0, -math.radians(4), -math.radians(-30)), (0, -math.radians(8), 0), (0, -math.radians(8), 0)]}}
-    hold_m = _hold_on(left, tree, styles.get("magazine") or "side", spot("MagGrip") if "MagGrip" in pts else gun.bones[gun.i[mag]]["tip"], turned("MagGrip"), long) if mag else None
-    bolt_side = 1 if bolt and "BoltGrip" in pts and spot("BoltGrip")[0] > .03 else -1; hold_b = _hold_on(right if bolt_side > 0 else left, tree, "hook", spot("BoltGrip") if "BoltGrip" in pts else gun.bones[gun.i[bolt]]["at"], turned("BoltGrip"), long) if bolt else None
     # where the weapon stands in front of the eyes
     sight = spot("Sight") if "Sight" in pts else np.array([0, high[1] + .03, G[2]]); rise = max(.15, sight[1] - G[1]); d = float(np.clip(rise / .62, 1.25, 1.9)) if gunlike else 1.75; h = args.get("hold") or {}; hold = np.array([float(h.get("right", .2 * d)) - sight[0], float(h.get("up", -.16 * (d + max(0, G[2] - sight[2])))) - sight[1] if gunlike else -.85 - G[1], -float(h.get("forward", d)) - G[2]]); lean = np.array([0, 1.6, -2.0]) if gunlike else np.array([-8, 6, -10]); pivot = G
-    base = gun.bones[gun.i[root]]["at"]; axis = lambda n, way: (lambda a: a * (1 if a @ way >= 0 else -1))(_unit(gun.bones[gun.i[n]].get("axis") or way)); mag_way = axis(mag, np.array([0, -1.0, 0])) if mag else None
-    if mag and abs(mag_way[1]) < .5: mag_way = np.array([0, -1.0, 0])
-    bolt_way = axis(bolt, np.array([0, 0, 1.0])) if bolt else None; slide = float(args.get("bolt_travel") or min(.3, span[2] * .08)) if bolt else 0; speed = float(args.get("speed") or 1)
-    wanted = args.get("clips") or [c for c in FPS_CLIPS if (c != "fire" or gunlike) and (c != "melee" or gunlike) and (c not in ("reload", "reload_empty") or mag) and (c != "reload_empty" or bolt)] + ([] if gunlike else ["swing", "swing_back"]); ok = (*FPS_CLIPS, "swing", "swing_back"); bad = [c for c in wanted if c not in ok]
-    if bad: raise ValueError(f"These clips aren't known: {', '.join(bad)}. There are: {', '.join(ok)}. Anything else can be made with animate_rig.")
-    fps = 30; made, done, arm_acts, gun_acts = [], {}, {}, {}; worst = {"reach": 0.0, "clip": 0.0, "wrist": 0.0}; where_ = {}
+    base = gun.bones[gun.i[root]]["at"]
+    if bare: hold, lean = np.zeros(3), np.zeros(3)
+    relaxed = {1: [.5, -.78, -1.45], -1: [-.5, -.78, -1.45]}; grips = {}  # empty hands, where you can see them
+    def curled(how, s, had=None):  # fingers: 0 is open and 1 is a fist, for the whole hand or for each finger, or three angles of your own
+        def one(f, k):
+            if isinstance(k, (list, tuple)): a = [float(x) for x in (*k, 0, 0, 0)[:3]]
+            else: k = float(k); a = [4 + 74 * k, 6 + 82 * k, 4 + 46 * k] if f != "Thumb" else [-4 + 79 * k, 6 + 24 * k, 4 + 56 * k]
+            lean_, side_ = (-60 * k, 14 - 59 * k) if f == "Thumb" and not isinstance(k, (list, tuple)) else (0, 0); return [(math.radians(lean_) * (i == 0), s * math.radians(x), s * math.radians(side_) * (i == 0)) for i, x in enumerate(a)]
+        if isinstance(how, dict):
+            bad = [f for f in how if f not in (*FINGERS, "Thumb")]
+            if bad: raise ValueError(f"There is no finger called {', '.join(bad)}. They are {', '.join((*FINGERS, 'Thumb'))}.")
+            return {f: one(f, how[f]) if f in how else (had or {}).get(f) or one(f, .2) for f in (*FINGERS, "Thumb")}
+        return {f: one(f, .2 if how is None else how) for f in (*FINGERS, "Thumb")}
+    def grip(hand, to):  # where a hand can be: at a named point of the weapon, or anywhere in front of the eyes
+        if isinstance(to, str): to = {"hold": to}
+        where, style = to.get("hold", to.get("at")), to.get("style"); s = hand.side; d_ = math.radians
+        if where in ("grip", "weapon", "hold", None): return "hold"
+        if where == "away": return "away"
+        key = json.dumps([s, where, style, to.get("turn"), to.get("fingers")])
+        if key in grips: return key
+        if isinstance(where, str):
+            if where not in pts: raise ValueError(f"The weapon has no point called {where}. There are: {', '.join(pts) or 'none'}. Add rs.point(name, at, on='Part') and rig it again.")
+            grips[key] = (_hold_on(hand, tree, style or ("hook" if bolt and pts[where].get("bone") == bolt else "side" if gunlike else "fist"), spot(where), turned(where), long), pts[where].get("bone") or root)
+        else:
+            turn = [math.radians(float(x)) for x in to.get("turn") or (14, 0, 0)]; grips[key] = ({"R": _spin(turn), "P": np.array([float(x) for x in where])}, None)
+        if to.get("fingers") is not None or not isinstance(where, str): grips[key][0]["fingers"] = curled(to.get("fingers"), s, grips[key][0].get("fingers"))
+        return key
+    speed = float(args.get("speed") or 1); fps = 30; made, done, arm_acts, gun_acts = [], {}, {}, {}; worst = {"reach": 0.0, "clip": 0.0, "wrist": 0.0}; where_ = {}
     def weapon(pos, rot): R = _spin([math.radians(x) for x in lean + rot]); return R, hold + pos + pivot - R @ pivot  # model -> in front of the eyes
     R0, t0 = weapon(np.zeros(3), np.zeros(3)); shoulders = {}
     for hand, hd in ((right, hold_r), (left, hold_l)):
-        W = R0 @ hd["P"] + t0 if hd else np.array([-.6, -1.4, -1.2]); S = np.array([hand.side * .62, -1.15, -.15]); L = (hand.limb.L1 + hand.limb.L2) * .9
+        W = R0 @ hd["P"] + t0 if hd else np.array(relaxed[hand.side]) if bare else np.array([-.6, -1.4, -1.2]); S = np.array([hand.side * .62, -1.15, -.15]); L = (hand.limb.L1 + hand.limb.L2) * .9
         for _ in range(30):
             dirn = S - W; far = np.linalg.norm(dirn); now = W + dirn / far * min(far, L)
             if now[2] > -.05 or now[1] < -.72 * -now[2] - .36: break
@@ -2719,8 +2700,13 @@ def animate_fps(args):  # the tool animate_fps: arms and weapon together, seen t
             frames_g.append(w); pose = {}
             for hand, hd, moves in ((right, hold_r, rights), (left, hold_l, lefts)):
                 def stands(key):
+                    if key in grips:
+                        g, on = grips[key]
+                        if on is None: return g["R"], g["P"], g["fingers"]
+                        Rf, tf = frame[on]; return Rf @ g["R"], Rf @ g["P"] + tf, g["fingers"]
+                    if bare and key == "hold": return _spin((math.radians(14), 0, 0)), np.array(relaxed[hand.side]) + p[f], {f_: [tuple(np.array(a) * (1, hand.side, hand.side)) for a in v] for f_, v in REST.items()}
                     if key == "away" or hd is None and key == "hold": return _spin((math.radians(25), 0, 0)), np.array([hand.side * .55, -1.95, -1.1]), {f: [tuple(np.array(a) * (1, hand.side, hand.side)) for a in v] for f, v in REST.items()}
-                    g, on = {"hold": (hd, root), "mag": (hold_m, mag), "bolt": (hold_b, bolt)}[key]; Rf, tf = frame[on]; return Rf @ g["R"], Rf @ g["P"] + tf, g["fingers"]
+                    g, on = hd, root; Rf, tf = frame[on]; return Rf @ g["R"], Rf @ g["P"] + tf, g["fingers"]
                 key = "hold"; now = None
                 for a, b, to in moves or ():
                     if t[f] >= b: key = to; continue
@@ -2741,51 +2727,44 @@ def animate_fps(args):  # the tool animate_fps: arms and weapon together, seen t
                             dd = -_deep_in(tree, Rf.T @ (p_ - tf)) 
                             if dd > worst["clip"] and dd < .3: worst["clip"] = dd; where_["clip"] = f"{hand.n.lower()} hand in {name} at {t[f] / speed:.2f} s"
             frames_a.append(pose)
-        conf = {"fps": fps, "looped": loop, "priority": priority, "markers": [{"name": m, "time": round(x / speed, 3)} for m, x in markers], "speed_": speed}; arm_acts[name] = _keep_clip(f"{gun_name} {name}", sk, arm_, frames_a, conf); gun_acts[name] = _keep_clip(f"{gun_name} {name}", gun, gun_, frames_g, conf); done[name] = (n, frames_a, frames_g); made.append({"name": f"{gun_name} {name}", "seconds": round(n / fps, 2), "looped": loop, **({"markers": [f"{m['name']} {m['time']}" for m in conf["markers"]]} if markers else {})})
+        conf = {"fps": fps, "looped": loop, "priority": priority, "markers": [{"name": m, "time": round(x / speed, 3)} for m, x in markers], "speed_": speed}; arm_acts[name] = _keep_clip(f"{gun_name} {name}", sk, arm_, frames_a, conf); gun_acts[name] = None if bare else _keep_clip(f"{gun_name} {name}", gun, gun_, frames_g, conf); done[name] = (n, frames_a, frames_g); made.append({"name": f"{gun_name} {name}", "seconds": round(n / fps, 2), "looped": loop, **({"markers": [f"{m['name']} {m['time']}" for m in conf["markers"]]} if markers else {})})
     sin, cos, pi = np.sin, np.cos, np.pi; rows = lambda *c: np.stack([np.broadcast_to(x, c[0].shape) if np.ndim(x) == 0 else x for x in c], 1); z3 = [(0, 0, 0, 0)]; still = lambda t: np.zeros((len(t), 3))
-    for c in wanted:
-        if c == "idle": build(c, 4, True, lambda t: rows(.004 * sin(pi * t / 2 + .5), .013 * sin(pi * t / 2), .007 * sin(pi * t / 2 + .8)), lambda t: rows(.35 * sin(pi * t / 2 + .4) + .1 * sin(pi * t * 1.5), .25 * sin(pi * t / 2 + 1.7), .5 * sin(pi * t / 2 + 1)), priority="Idle")
-        elif c == "walk": build(c, .96, True, lambda t: rows(.034 * sin(2 * pi * t / .96), -.012 + .021 * cos(4 * pi * t / .96 + .3), .012 * cos(4 * pi * t / .96)), lambda t: rows(.7 * cos(4 * pi * t / .96 + .9), .9 * sin(2 * pi * t / .96 + .5), 1.5 * sin(2 * pi * t / .96 + .25)), priority="Movement")
-        elif c == "sprint": build(c, .62, True, lambda t: rows(-.1 + .075 * sin(2 * pi * t / .62), -.2 + .045 * cos(4 * pi * t / .62 + .3), .2 + .03 * cos(4 * pi * t / .62)), lambda t: rows((-14 if gunlike else 6) + 2 * cos(4 * pi * t / .62 + .9), (34 if gunlike else 10) + 3.2 * sin(2 * pi * t / .62 + .5), (14 if gunlike else -8) + 4 * sin(2 * pi * t / .62 + .3)), priority="Movement")
-        elif c == "equip": build(c, .8, False, [(0, .12, -1.5, .35), (.12, .1, -1.15, .3), (.42, 0, 0, 0), (.8, 0, 0, 0)], [(0, 42, 14, -34), (.12, 36, 12, -30), (.45, 0, 0, 0), (.8, 0, 0, 0)], spring=(17, .62), markers=(("Ready", .55),))
-        elif c == "unequip": build(c, .36, False, [(0, 0, 0, 0), (.1, 0, .02, 0), (.36, .12, -1.5, .3)], [(0, 0, 0, 0), (.1, 2, 0, 2), (.36, 40, 12, -30)], markers=(("Away", .34),))
-        elif c == "fire":
-            kick = float(args.get("kick") or 1); parts = {}
-            if bolt: parts[bolt] = lambda t: np.hstack((_flow(t, [(0, 0), (.035, 1), (.1, 0), (.24, 0)]) * slide * bolt_way, np.zeros((len(t), 3))))
-            if trig: parts[trig] = lambda t: np.hstack((np.zeros((len(t), 3)), _flow(t, [(0, -14, 0, 0), (.06, -16, 0, 0), (.15, 0, 0, 0), (.24, 0, 0, 0)])))
-            build(c, .24, False, [(0, 0, 0, 0), (.035, 0, .012 * kick, .085 * kick), (.12, 0, .003, .022 * kick), (.24, 0, 0, 0)], [(0, 0, 0, 0), (.045, 2.1 * kick, .25, .9 * kick), (.13, .4 * kick, 0, -.3), (.24, 0, 0, 0)], parts, markers=(("Fire", 0),))
-        elif c in ("reload", "reload_empty"):
-            e = c == "reload_empty"; out = lambda x: x * mag_way; T = 3.0 if e else 2.35; drop = np.array([-.3, -1.25, .3])
-            def magazine(t, out=out): way = _flow(t, [(0, 0, 0, 0), (.5, 0, 0, 0), (.56, *out(.05)), (.72, *out(.55)), (.98, *(out(.9) + drop)), (1.08, *(out(.9) + drop)), (1.34, *(out(.5) + (.0, -.04, .05))), (1.47, *out(.14)), (1.54, *out(.13)), (1.6, 0, 0, 0), (T, 0, 0, 0)]); return np.hstack((way, _flow(t, [(0, 0, 0, 0), (.56, 0, 0, 0), (.75, 12, 0, 10), (1.0, 30, 0, 25), (1.1, 30, 0, 25), (1.36, 10, 0, 6), (1.5, 0, 0, 0), (T, 0, 0, 0)])))
-            parts = {mag: magazine}; lefts = [(.12, .44, "mag"), (1.72, 2.08, "hold")]; rights = None; marks = [("MagOut", .56), ("MagIn", 1.6)]
-            pos = [(0, 0, 0, 0), (.3, -.1, .24, -.04), (.56, -.1, .27, -.05), (.66, -.1, .22, -.05), (1.3, -.09, .27, -.05), (1.56, -.09, .25, -.05), (1.63, -.09, .34, -.05), (1.8, -.06, .22, -.03), (2.2, 0, 0, 0), (T, 0, 0, 0)]; rot = [(0, 0, 0, 0), (.3, 13, 5, -25), (.56, 14, 6, -28), (.66, 10, 5, -24), (1.3, 15, 7, -30), (1.56, 14, 6, -28), (1.63, 17, 6, -26), (1.85, 6, 3, -9), (2.2, 0, 0, 0), (T, 0, 0, 0)]
-            if e:
-                parts[bolt] = lambda t: np.hstack((_flow(t, [(0, 1), (2.06, 1), (2.14, 1.12), (2.2, 1.15), (2.26, 0), (T, 0)]) * slide * bolt_way, np.zeros((len(t), 3)))); marks += [("BoltBack", 2.14), ("BoltRelease", 2.25)]; moves = [(1.76, 2.04, "bolt"), (2.24, 2.58, "hold")]
-                if bolt_side > 0: rights = moves; lefts = [(.12, .44, "mag")] + [(2.36, 2.72, "hold")]; pos[7:] = [(1.9, -.09, .17, 0), (2.16, -.09, .16, .05), (2.26, -.09, .17, -.04), (2.7, 0, 0, 0), (T, 0, 0, 0)]; rot[7:] = [(1.9, 9, 5, 4), (2.16, 8, 4, 9), (2.27, 11, 3, 5), (2.72, 0, 0, 0), (T, 0, 0, 0)]
-                else: lefts = [(.12, .44, "mag"), *moves]; pos[7:] = [(1.9, -.08, .2, 0), (2.16, -.08, .19, .05), (2.26, -.08, .21, -.04), (2.7, 0, 0, 0), (T, 0, 0, 0)]; rot[7:] = [(1.9, 8, 5, -16), (2.16, 7, 5, -18), (2.27, 11, 3, -13), (2.72, 0, 0, 0), (T, 0, 0, 0)]
-            build(c, T, False, pos, rot, parts, lefts, rights, marks, (19, .72))
-        elif c == "inspect": build(c, 3.8, False, [(0, 0, 0, 0), (.5, -.12, .14, .12), (1.3, -.14, .17, .1), (1.9, -.05, .12, .1), (2.4, .0, .16, .14), (3.1, .01, .15, .12), (3.55, 0, 0, 0), (3.8, 0, 0, 0)], [(0, 0, 0, 0), (.5, 10, 38, -26), (1.3, 13, 44, -31), (1.9, 7, 4, 10), (2.4, 9, -24, 38), (3.1, 12, -27, 42), (3.55, 0, 0, 0), (3.8, 0, 0, 0)], spring=(11, .78))
-        elif c == "melee": build(c, .62, False, [(0, 0, 0, 0), (.13, .1, .05, .24), (.24, -.26, .08, -.55), (.32, -.25, .05, -.5), (.62, 0, 0, 0)], [(0, 0, 0, 0), (.13, 6, -14, 10), (.24, 4, 46, -24), (.32, 2, 44, -20), (.62, 0, 0, 0)], spring=(30, .8), markers=(("Hit", .23),))
-        elif c == "land": build(c, .46, False, [(0, 0, 0, 0), (.1, 0, -.13, .03), (.26, 0, .015, 0), (.46, 0, 0, 0)], [(0, 0, 0, 0), (.1, -4, 0, 3), (.26, .8, 0, -.5), (.46, 0, 0, 0)])
-        elif c in ("swing", "swing_back"): m = 1 if c == "swing" else -1; build(c, .56, False, [(0, 0, 0, 0), (.14, .22 * m, .3, .2), (.26, -.35 * m, -.05, -.5), (.34, -.55 * m, -.25, -.3), (.56, 0, 0, 0)], [(0, 0, 0, 0), (.14, 22, -34 * m, -30 * m), (.26, -62, 30 * m, 42 * m), (.34, -72, 52 * m, 55 * m), (.56, 0, 0, 0)], spring=(34, .85), markers=(("Hit", .25),))
+    for m in mine:  # moves you thought up yourself
+        name = str(m.get("name") or "")[:40]; loop = bool(m.get("looped")); body = sorted(({**k, "time": float(k.get("time") or 0)} for k in m.get("weapon") or m.get("hands") or [{"time": 0}]), key=lambda k: k["time"]); rows_ = {x: sorted(({**k, "time": float(k.get("time") or 0)} for k in v), key=lambda k: k["time"]) for x, v in (m.get("parts") or {}).items()}; unknown = [x for x in rows_ if x not in gun.i]
+        if not name: raise ValueError("Every clip needs a name.")
+        if unknown: raise ValueError(f"The weapon has no part called {', '.join(unknown)}. There are: {', '.join(gun.names)}.")
+        hands_ = {s: [(float(k.get("from") or 0), float(k.get("to") if k.get("to") is not None else float(k.get("from") or 0) + .25), grip(h, k)) for k in sorted(m.get(s) or [], key=lambda k: float(k.get("from") or 0))] for s, h in (("right", right), ("left", left))}
+        secs = float(m.get("seconds") or max([k["time"] for k in body] + [k["time"] for v in rows_.values() for k in v] + [b for v in hands_.values() for _, b, _ in v] + [float(x["time"]) for x in m.get("markers") or []]))
+        if secs < .05: raise ValueError(f"{name} has no length. Give seconds, or keys at later times.")
+        if secs > 20: raise ValueError(f"{name} is {secs:g} seconds. Up to 20.")
+        for s, v in hands_.items():
+            for a, b, _ in v:
+                if b - a < .09: notes.append(f"{name}: the {s} hand jumps in {b - a:.2f} s. Real hands need .18 to .4.")
+        def part_(ks, line):
+            def go(t, ks=ks, line=line):
+                turn = [k.get("turn", 0) for k in ks]; move_ = _track(t, [(k["time"], *(list(map(float, k.get("move") or (0, 0, 0))))) for k in ks], loop, secs)
+                if all(isinstance(x, (int, float)) for x in turn):  # around its own line, also when that stands at an angle
+                    a = _track(t, [(k["time"], float(x)) for k, x in zip(ks, turn)], loop, secs)[:, 0]; return np.hstack((move_, np.degrees(np.unwrap([_angles(_about(line if line is not None else (1, 0, 0), math.radians(x))) for x in a], axis=0))))
+                return np.hstack((move_, _track(t, [(k["time"], *_six(x, line)[:3]) for k, x in zip(ks, turn)], loop, secs)))
+            return go
+        keys_ = lambda what: (lambda t: _track(t, [(k["time"], *map(float, k.get(what) or (0, 0, 0))) for k in body], loop, secs)); snap = m.get("snap"); build(name, secs, loop, keys_("move"), keys_("turn"), {x: part_(v, gun.bones[gun.i[x]].get("axis")) for x, v in rows_.items()}, hands_["left"], hands_["right"], [(str(x["name"]), float(x["time"])) for x in m.get("markers") or []], None if loop or snap == 0 else (10 + 24 * float(.5 if snap is None else snap), .68), m.get("priority") or ("Idle" if loop and "idle" in name.lower() else "Movement" if loop else "Action"))
     for kk, lim, say in (("reach", .02, "The {w} is out of reach by {v:.2f} studs. Move that point closer, or give hold with a smaller forward."), ("clip", .055, "The {w} goes {v:.2f} studs into the weapon. Look at the picture; move that point a little outward if it shows."), ("wrist", 88, "The {w} bends its wrist {v:.0f} degrees. Turn that point with rot, or give another style in hands.")):
         if worst[kk] > lim: notes.append(say.format(w=where_[kk], v=worst[kk]))
     for s_, S in shoulders.items():
         if S[2] < -.05 and S[1] > -.7 * -S[2] - .2: notes.append(f"The end of the {'right' if s_ > 0 else 'left'} arm can be seen at the edge of the screen.")
     # the picture: a tour through the clips
-    obs = [o for c in (gun_name, arms_name) for o in bpy.data.collections[c].all_objects if o.type in ("MESH", "ARMATURE")]; tour = [c for c in ("equip", "idle", "fire", "reload_empty" if "reload_empty" in done else "reload", "walk", "sprint", "inspect", "swing", "melee") if c in done]; film, sheet, at, W, H = [], [], 0.0, 560, 340; still_ = args.get("film", True) is False
+    obs = [o for c in dict.fromkeys((gun_name, arms_name)) for o in bpy.data.collections[c].all_objects if o.type in ("MESH", "ARMATURE")]; tour = [str(m["name"])[:40] for m in mine]; film, sheet, at, W, H = [], [], 0.0, 560, 340; still_ = args.get("film", True) is False
     for c in tour:
-        n = done[c][0]; loops = 2 if c in ("walk", "sprint") else 1; every = 2 if c != "fire" else 1; fr = list(range(0, (15 if c == "idle" else n) + 1, every))[::1 if c != "inspect" else 2] if not still_ else []; some = {"equip": (.1, .3), "idle": (0,), "fire": (.15,), "reload_empty": (.17, .21, .37, .47, .54, .71, .76), "reload": (.22, .28, .47, .6, .69, .85), "walk": (.25,), "sprint": (.25,), "inspect": (.3, .75), "swing": (.25, .5), "melee": (.38,)}[c]; some = [round(x * n) for x in some]; need = sorted({*fr, *some}); px = dict(zip(need, _shoot(obs, ((arm_, arm_acts[c]), (gun_, gun_acts[c])), fps, need, lambda cam: _eye(None, cam), W, H))); sheet += [px[f] for f in some]
+        n = done[c][0]; loops = 2 if any(m.get("looped") and m["name"] == c and n < 45 for m in mine) else 1; every = 2 if n > 12 else 1; fr = list(range(0, n + 1, every)) if not still_ else []; some = [round(x * n) for x in np.linspace(0, 1, {1: 13, 2: 10}.get(len(mine), 7) - (len(mine) * 7 + 3) % 4 * (len(mine) > 2 and c == tour[-1]))]; need = sorted({*fr, *some}); px = dict(zip(need, _shoot(obs, [x for x in ((arm_, arm_acts[c]), (gun_, gun_acts[c])) if x[0]], fps, need, lambda cam: _eye(None, cam), W, H))); sheet += [px[f] for f in some]
         for _ in range(loops if not still_ else 0):
             for f in fr: film.append((at + f / fps, px[f]))
             at += (fr[-1] + every) / fps
-    c = tour[min(1, len(tour) - 1)]; P = np.array([F3 @ x for hand, hd in ((right, hold_r), (left, hold_l)) if hd for x in [R0 @ hd["P"] + t0]]); P = np.vstack([P + x for x in itertools.product((-.55, .55), repeat=3)]); sheet += [_shoot(obs, ((arm_, arm_acts[c]), (gun_, gun_acts[c])), fps, [0], lambda cam, w=w: _frame_on(cam, P, w, W, H), W, H)[0] for w in ((-1, -.25, .1), (1, -.3, .05), (.25, -1, .1))]
-    out = {"weapon": gun_name, "arms": arms_name, "clips": made, "grips": {"right": styles.get("right") or ("grip" if gunlike else "fist"), "left": "support" if hold_l and not two else (styles.get("left") or ("under" if gunlike else "fist")) if two else "free"}, "hold": {"right": round(float(hold[0] + sight[0]), 2), "up": round(float(hold[1] + sight[1]), 2), "forward": round(float(-(hold[2] + G[2])), 2)}, "checks": {"out_of_reach": round(worst["reach"], 3), "deepest_in_weapon": round(worst["clip"], 3), "most_wrist_bend": round(worst["wrist"])}, **({"notes": notes} if notes else {}), "sheet": _wall([p[::2, ::2] for p in sheet] if len(sheet) > 24 else sheet, 4), "seconds": round(at, 2)}
+    c = tour[min(1, len(tour) - 1)]; P = np.array([F3 @ x for hand, hd in ((right, hold_r), (left, hold_l)) if hd or bare for x in [R0 @ hd["P"] + t0 if hd else np.array(relaxed[hand.side])]]); P = np.vstack([P + x for x in itertools.product((-.55, .55), repeat=3)]); sheet += [_shoot(obs, [x for x in ((arm_, arm_acts[c]), (gun_, gun_acts[c])) if x[0]], fps, [0], lambda cam, w=w: _frame_on(cam, P, w, W, H), W, H)[0] for w in ((-1, -.25, .1), (1, -.3, .05), (.25, -1, .1))]
+    out = {**({} if bare else {"weapon": gun_name}), "arms": arms_name, "clips": made, "grips": {"right": "free", "left": "free"} if bare else {"right": styles.get("right") or ("grip" if gunlike else "fist"), "left": "support" if hold_l and not two else (styles.get("left") or ("under" if gunlike else "fist")) if two else "free"}, **({} if bare else {"hold": {"right": round(float(hold[0] + sight[0]), 2), "up": round(float(hold[1] + sight[1]), 2), "forward": round(float(-(hold[2] + G[2])), 2)}}), "checks": {"out_of_reach": round(worst["reach"], 3), "deepest_in_weapon": round(worst["clip"], 3), "most_wrist_bend": round(worst["wrist"])}, **({"notes": notes} if notes else {}), "sheet": _wall([p[::2, ::2] for p in sheet] if len(sheet) > 24 else sheet, 4), "seconds": round(at, 2)}
     if film: out["film"] = [{"at": round(a, 4), "png": p} for (a, _), p in zip(film, _small([p for _, p in film]))]
     out["took"] = round(time.time() - began, 1); return out
 
 # ---- any rig: creatures that walk by themselves, character moves on your own model, and poses by hand
-MOVES = ("idle", "walk", "trot", "run", "attack", "swim", "slither", "fly")
 def _legs(sk):  # the legs of a creature, the front ones first
     out = []
     for n in sk.names:
@@ -2802,62 +2781,22 @@ def _stand(sk, pose, legs, feet):  # puts every foot where it has to be. feet: o
         if u >= 0: world[sk.names[u]] = (up, P[u])
         pose.update({k: v for k, v in _locals(sk, {**world, **({sk.names[sk.up[u]]: (R[sk.up[u]] @ sk.bones[sk.up[u]]["turn"].T, P[sk.up[u]])} if u >= 0 and sk.up[u] >= 0 else {})}).items() if k in (a, b, c)})
     return far
-def _gait(sk, move, speed, n_, strength, soles={}, calm=1.0):  # frames of a move that a creature makes by itself
-    legs, rows = _legs(sk); names = sk.names; has = lambda w: [n for n in names if re.match(w + r"_?\d*$", n)]; base = sk.rest(); tails, wings, body = has("Tail"), [n for n in names if "Wing" in n], [n for n in names if re.match(r"Body\d+$", n)]; ears = [n for n in names if "Ear" in n or "Horn" in n or "Antenna" in n]; P0 = sk.solve(base)[1]; size = float(np.ptp(np.array([b["at"] for b in sk.bones] + [b["tip"] for b in sk.bones]), axis=0).max()); rad = math.radians; k = strength
-    if move in ("walk", "trot", "run") and not legs: raise ValueError("This rig has no legs that can walk. For a fish or a snake use swim or slither, and for a character use from with an animation of animate_blender.")
-    if move in ("swim", "slither") and not body: raise ValueError("Only a body like a fish or a snake can do that.")
-    if move == "fly" and not wings: raise ValueError("This rig has no wings.")
-    L = float(np.mean([x["limb"].L1 + x["limb"].L2 for x in legs])) if legs else size * .3; h = float(np.mean([x["limb"].A[1] - x["limb"].C[1] for x in legs])) if legs else size * .3; root, neck, head, chest = names[sk.up.index(-1)], next(iter(has("Neck")), None), next(iter(has("Head")), None), next(iter(has("Chest")), None); pace = math.sqrt(max(h, .2) / 1.2); info = {}
-    T = {"idle": 4.0, "walk": (.95 if rows <= 2 else .8) * pace, "trot": .62 * pace, "run": .52 * pace if rows <= 2 else .5 * pace, "attack": .9 * max(.7, min(1.3, pace)), "swim": 1.1 * math.sqrt(max(size, .5) / 4), "slither": 1.5 * math.sqrt(max(size, .5) / 6), "fly": .62 * math.sqrt(max(size, .5) / 4)}[move] / speed; fps = 30; n = n_ or max(8, round(T * fps)); T = n / fps; loop = move != "attack"; duty = {"walk": .64, "trot": .46, "run": .34}.get(move, 1) if rows <= 2 else {"walk": .6, "trot": .55, "run": .5}.get(move, 1); go = {"walk": .78, "trot": .95, "run": 1.15}.get(move, 0) * h * k * (1 if rows <= 2 else .9); low = 0.0
-    if go:  # how far the body has to sink, so the legs reach their steps
-        for x in legs:
-            l = x["limb"]; flat = math.hypot(abs(l.C[0] - l.A[0]), abs(l.C[2] - l.A[2]) + go / 2); need = math.sqrt(max(0, ((l.L1 + l.L2) * .985) ** 2 - flat ** 2)); low = max(low, (l.A[1] - l.C[1]) - need)
-        if low > h * .22: go *= .75; low = h * .18
-        info["ground_speed"] = round(go / (duty * T), 2)
-    def phase(x):
-        if rows == 1: return 0.0 if x["side"] > 0 else .5
-        if rows == 2: back = x["row"] == 1; return {"walk": {(1, True): 0, (1, False): .25, (-1, True): .5, (-1, False): .75}, "trot": {(1, True): 0, (-1, False): 0, (-1, True): .5, (1, False): .5}, "run": {(1, True): 0, (-1, True): .12, (1, False): .5, (-1, False): .62}}[move][(x["side"], back)]
-        return ((x["row"] % 2) * .5 + (x["side"] > 0) * .5 + x["row"] * .04) % 1
-    frames, worst, slide = [], 0.0, 0.0
-    for f in range(n + 1):
-        t = f / n; w = math.tau * t; s, c = math.sin, math.cos; pose = {m: np.array(v, float) for m, v in base.items()}
-        def add(name, *a):
-            if name: pose[name] = pose[name] + np.array([*(rad(x) * k for x in a[:3]), *(list(a[3:]) + [0, 0, 0])[:3]])
-        feet = [(x["limb"].C.copy(), np.eye(3)) for x in legs]
-        if move == "idle":
-            b = s(w * 1); add(root, .4 * b, .5 * s(w + 1), 0, 0, h * .012 * b - h * .02, 0); add(chest, -.9 * b, 0, 0); add(neck, 1.6 * s(w + .6), 5 * s(w + .4), 0); add(head, 1.5 * s(w * 2 + 1), 4 * s(w - .4), 2.2 * s(w + 2)); [add(x, 1.5 * s(w - i * .6), 7 * s(w - i * .7), 0) for i, x in enumerate(tails)]; [add(x, 0, 0, (4 if "Right" in x else -4) * s(w * 2)) for x in ears]; [add(x, 0, 0, (1 if "Right" in x else -1) * 2.5 * s(w - .5 * i)) for i, x in enumerate(wings)]
-            for i, x in enumerate(body): add(x, 0, 5 * s(w - i * .6), 0)
-        elif go:
-            two = 1 if move == "run" and rows == 2 else 2; up = {"walk": .022, "trot": .045, "run": .1 if rows == 2 else .07}[move] * h; lift = up * c(two * w + {"walk": .9, "trot": .6, "run": 2.6 if rows == 2 else .5}[move]) * (1 if rows <= 2 else .35); roll = {"walk": 1.6, "trot": 1, "run": .8}[move]; pitch = 3.6 * s(w + .9) if two == 1 else .7 * s(2 * w)
-            add(root, pitch - (5 if rows == 1 and move == "run" else 0), 3 * s(w) if rows == 1 else 1.3 * s(w), roll * s(w), 0, lift - low, 0); add(chest, -pitch * 1.7 if two == 1 else .5 * s(2 * w), -2.6 * s(w), -roll * .6 * s(w)); add(neck, -pitch * .6 + (2.4 if move == "walk" else 1.6) * s(two * w + 2), .8 * s(w), 0); add(head, pitch * .4 + 1.6 * s(two * w + .8), .8 * s(w), 0); [add(x, (2 + 1.2 * i) * s(two * w - .9 - i * .55), (4 + 2 * i) * s(w - i * .6), 0) for i, x in enumerate(tails)]; [add(x, 5 * s(two * w - 1.4), 0, 0) for x in ears]; [add(x, 0, 0, (1 if "Right" in x else -1) * 3 * s(two * w - .4 * i)) for i, x in enumerate(wings)]
-            arms = [x for x in names if re.match(r"(Left|Right)Arm_?\d*$", x)]; [add(x, (1 if "Right" in x else -1) * (16 if x.endswith("1") or x.endswith("m") else 8) * s(w + math.pi), 0, 0) for x in arms]
-            for i, x in enumerate(legs):
-                C = x["limb"].C; p = (t + phase(x)) % 1
-                if p < duty: q = p / duty; z, y, tilt = go * (q - .5), 0.0, 0.0; tilt = max(0, (q - .78) / .22) * -24 if rows <= 2 else 0
-                else: q = (p - duty) / (1 - duty); e = q * q * (3 - 2 * q); over = 1 if rows > 2 else 1.06; z = go * (.5 - e) * (over if q < .8 else 1); y = h * ({"walk": .16, "trot": .22, "run": .3}[move] if rows <= 2 else .2) * s(math.pi * min(1, q * 1.02)) ** 1.1; tilt = (-24 * (1 - q) ** 2 - 20 * s(math.pi * q) + 10 * max(0, q - .7) / .3 * (1 - q) * 3) if rows <= 2 else 0
-                feet[i] = (C + (0, max(y, 0) + (abs(s(rad(tilt))) * .18 * h * .5 if tilt else 0), z), _spin((rad(tilt), 0, 0)))
-        elif move == "attack":
-            q = lambda *ks: float(_flow([t], ks)[0, 0]); add(root, q((0, 0), (.3, -4), (.48, 7), (.62, 5), (1, 0)) * calm, 0, 0, 0, q((0, 0), (.3, -.16), (.48, -.05), (.7, -.06), (1, 0)) * h, q((0, 0), (.3, .08), (.48, -.24), (.62, -.22), (1, 0)) * h * calm); add(neck, q((0, 0), (.3, 26), (.47, -24), (.62, -16), (1, 0)), 0, 0); add(head, q((0, 0), (.3, 16), (.47, -14), (.62, 6), (1, 0)), 0, q((0, 0), (.47, 0), (.58, 9), (.7, -7), (1, 0))); [add(x, q((0, 0), (.3, -8), (.5, 12), (1, 0)), q((0, 0), (.3, 6), (.55, -9), (1, 0)), 0) for x in tails]; add(chest, q((0, 0), (.3, -5), (.48, 6), (1, 0)) * calm, 0, 0)
-            for i, x in enumerate(legs):
-                if x["row"] == 0 and rows > 1: up_ = q((0, 0), (.22, 0), (.38, .5), (.5, 0), (1, 0)) * h * (1 if x["side"] > 0 or rows > 2 else .35); ahead = q((0, 0), (.22, 0), (.48, -.24), (.72, -.24), (1, 0)) * h; feet[i] = (x["limb"].C + (0, up_ + (.1 * h * s(math.pi * (t - .72) / .28) if t > .72 else 0), ahead), np.eye(3))
-        elif move in ("swim", "slither"):
-            chain = sorted((m for m in body if int(m[4:]) > 0), key=lambda m: int(m[4:])); mid = int(root[4:]) if root[4:].isdigit() else 0; m = len(chain) + 1; ahead = math.tau * (.75 if move == "swim" else 1.25) / m
-            for i, x in enumerate(chain): far = (i + 1) / m; add(x, 0, (7 + 20 * far if move == "swim" else 26) * s(w - i * ahead) * (.35 if x == root else 1) * (1 if int(x[4:]) >= mid else -1), 0)
-            add(head, 0, (-6 if move == "swim" else -18) * s(w - (-1) * ahead) * 1, 0); [add(x, 0, 0, (1 if "Right" in x else -1) * 16 * s(w - .6)) for x in names if "Fin" in x]
-        elif move == "fly":
-            for x in wings: m = int((re.search(r"_(\d+)$", x) or [0, 1])[1]); d = 1 if "Right" in x else -1; add(x, 0 if m > 1 else 5 * c(w), 0, d * ((34 if m == 1 else 17) * s(w - (m - 1) * .75) + (8 if m == 1 else -4)))
-            add(root, 2 * s(w + 1), 0, 0, 0, -h * .14 * s(w - .5), 0); add(neck, -2.5 * s(w + .4), 0, 0); [add(x, 5 * s(w - 1 - i * .5), 0, 0) for i, x in enumerate(tails)]
-            for i, x in enumerate(legs): back = 1 if x["row"] else -1; feet[i] = (x["limb"].C + (0, h * (.3 + .02 * s(w)), h * .18 * back), _spin((rad(-25), 0, 0)))
-        if legs:
-            if move == "fly": feet = [(T_ + (0, -h * .14 * s(w - .5), 0), r) for T_, r in feet]
-            for i, x in enumerate(legs):  # a foot that rolls stays on the floor, also with its toes
-                q = soles.get(x['bones'][2])
-                if q is not None and move != "fly": feet[i] = (feet[i][0] + (0, max(0, q[:, 1].min() - (q @ feet[i][1].T)[:, 1].min() - (feet[i][0][1] - x['limb'].C[1])), 0), feet[i][1])
-            worst = max(worst, _stand(sk, pose, legs, feet))
-        frames.append({m: tuple(v) for m, v in pose.items()})
-    if move == "attack" and worst > h * .02 and calm > .3: return _gait(sk, move, speed, n_, strength, soles, calm * .7)  # the legs can't follow that far
-    marks = [{"name": "Hit", "time": round(.48 * T, 3)}] if move == "attack" else [{"name": "Step", "time": round(((1 - phase(x)) % 1) * T, 3)} for x in legs] if go and rows <= 2 else []
-    return frames, loop, sorted(marks, key=lambda m: m["time"]), worst, info
+def _steps(sk, conf, limbs, t, soles):  # where every foot is at each moment, from the numbers of a walk. Down on the ground it stands still while the body goes on
+    legs = conf.get("legs") or {}; bad = [x for x in legs if x not in limbs]
+    if not legs or bad: raise ValueError(f"steps needs legs: for each foot the part of the loop, 0 to 1, where it touches down. {'Not known: ' + ', '.join(bad) + '. ' if bad else ''}The feet are {', '.join(limbs) or 'missing: this rig has no legs'}.")
+    stride, lift, down = float(conf.get("stride") or 0), float(conf.get("lift") or 0), float(np.clip(float(conf.get("down") or .6), .15, .9)); roll = float(conf.get("roll") if conf.get("roll") is not None else 20); way = math.radians(float(conf.get("way") or 0)); side, ahead = math.sin(way), math.cos(way); out = {}
+    if not stride: raise ValueError("steps needs stride: how many studs the body moves while a foot is down.")
+    for c, start in legs.items():
+        rows, turns = [], []; q_ = soles.get(c); C = limbs[c]["limb"].C
+        for x in t:
+            p = (x - float(start)) % 1
+            if p < down: q = p / down; z, y, a = stride * (q - .5), 0.0, max(0, (q - .75) / .25) * -roll
+            else: q = (p - down) / (1 - down); e = q * q * (3 - 2 * q); z = stride * (.5 - e) * (1.05 if q < .8 else 1); y = lift * math.sin(math.pi * min(1, q * 1.02)) ** 1.1; a = roll * (-(1 - q) ** 2 - .8 * math.sin(math.pi * q) + 1.2 * max(0, q - .7) / .3 * (1 - q) * 3)
+            R = _spin((math.radians(a), 0, 0)); y = max(0, y)
+            if q_ is not None and a: y = max(y, q_[:, 1].min() - (q_ @ R.T)[:, 1].min())  # a foot that rolls stays above the floor, also with its toes
+            rows.append((-z * side, y, z * ahead)); turns.append(R)
+        out[c] = (np.array(rows), turns)
+    return out, {"ground_speed": round(stride / down, 3)}
 def _soles(sk, home, legs):  # the points of every foot, seen from its ankle
     out = {x["bones"][2]: [] for x in legs}
     for o in home.all_objects:
@@ -2877,31 +2816,44 @@ def _bent(ob, sk, frames, home):  # does the skin stay whole in this move, and d
                 if y.group in g: w[x.index, g[y.group]] = y.weight
         for p in some: q = sk.bend(v, w, *sk.solve(p)); k = np.linalg.norm(q[e[:, 0]] - q[e[:, 1]], axis=1)[real] / long[real]; worst = max(worst, float(np.percentile(k, 99.8))); torn = max(torn, float((k > 2.3).mean())); low = min(low, float(q[:, 1].min() - floor))
     return worst, torn, low
+def _six(v, ax):  # a pose as it was given: one number turns around its own line
+    if isinstance(v, (int, float)): return (*(float(v) * np.asarray(ax if ax is not None else (1, 0, 0), float)), 0, 0, 0)
+    return tuple((list(map(float, v)) + [0] * 6)[:6])
+def _even_flow(t, ks): ks = np.array(ks, float); return np.stack([np.interp(t, ks[:, 0], ks[:, i]) for i in range(1, ks.shape[1])], 1)
+def _track(t, ks, loop, end, even=False):  # keys (time, ...) -> a smooth row for every moment
+    ks = [tuple(k) for k in ks]
+    if ks[0][0] > 1e-6: ks.insert(0, (0.0, *([0] * (len(ks[0]) - 1))))
+    if loop and (ks[-1][0] < end - 1e-4 or not even and len(ks) > 2 and not np.allclose(ks[0][1:], ks[-1][1:])): ks = [k for k in ks if k[0] < end - 1e-4] + [(end, *ks[0][1:])]
+    if even: return _even_flow(t, ks)
+    if loop and len(ks) > 2 and np.allclose(ks[0][1:], ks[-1][1:]) and abs(ks[-1][0] - end) < 1e-4: d, u = ks[-2], ks[1]; return _flow(t, [(d[0] - end, *d[1:]), *ks, (end + u[0], *u[1:])])
+    return _flow(t, ks) if len(ks) > 1 else np.repeat(np.array([ks[0][1:]], float), len(t), 0)
 def animate_rig(args):  # the tool animate_rig
-    began = time.time(); ob = _rigged(args.get("model")); sk = Skel.load(ob); home = next(c for c in ob.users_collection); model = args.get("model") or home.name; name = str(args.get("name") or args.get("move") or args.get("from") or "")[:60]; fps, notes, info, marks, worst = 30, [], {}, [dict(m) for m in args.get("markers") or []], 0.0
+    began = time.time(); ob = _rigged(args.get("model")); sk = Skel.load(ob); home = next(c for c in ob.users_collection); model = args.get("model") or home.name; name = str(args.get("name") or args.get("from") or "")[:60]; fps, notes, info, marks, worst = 30, [], {}, [dict(m) for m in args.get("markers") or []], 0.0
     if not name: raise ValueError("Give the clip a name.")
-    move, source, keys = args.get("move"), args.get("from"), args.get("keys"); legs, rows = _legs(sk); human = "LeftUpperArm" in sk.i and "UpperTorso" in sk.i or "Left Arm" in sk.i and "Torso" in sk.i; loop = args.get("looped")
-    if sum(map(bool, (move, source, keys))) != 1: raise ValueError("Give one of these: move for a creature, from for a character animation, or keys for your own poses.")
-    if move:
-        if move not in MOVES: raise ValueError(f"move is one of {', '.join(MOVES)}.")
-        if human: raise ValueError("This is a character. Make the move with animate_blender, then call animate_rig with from and the name of that animation. It fits on this rig.")
-        frames, loop, steps, worst, info = _gait(sk, move, float(args.get("speed") or 1), None, float(args.get("strength") or 1), _soles(sk, home, legs)); marks += steps
-    elif source:
+    source, keys, steps, waves = args.get("from"), args.get("keys"), args.get("steps"), args.get("waves") or []; legs, rows = _legs(sk); human = "LeftUpperArm" in sk.i and "UpperTorso" in sk.i or "Left Arm" in sk.i and "Torso" in sk.i; loop = args.get("looped")
+    if bool(source) == bool(keys or steps or waves): raise ValueError("Give your own keys, steps and waves, or from for a character animation made with animate_blender.")
+    if source:
         act = _find(source); conf = json.loads(act["roshift_keys"]); kind_ = conf.get("rig", "R15")
         if not human or (kind_ == "R6") != ("Torso" in sk.i): raise ValueError(f"{source} is made for {kind_}, and {model} is {sk.kind}. Make it with the rig that fits.")
         read = _reader(act, _rig(kind_)[0]); f0 = act["roshift_fps"]; n = max(2, round(act["roshift_frames"] / f0 * fps)); loop = conf["looped"]; hip = {"R15": ("LowerTorso", "LeftFoot"), "R6": ("Torso", "Left Leg")}[kind_]; mine = sk.bones[sk.i[hip[0]]]["at"][1] - min(b["tip"][1] for b in sk.bones); scale = mine / (2.35 if kind_ == "R15" else 3.0); frames = []
         for f in range(n + 1): frames.append({p: (*v[:3], *(x * scale for x in v[3:])) for p, v in read(f / n * act["roshift_frames"]).items() if p in sk.i})
         marks += conf["markers"]
     else:
-        keys = sorted(({**k, "time": float(k["time"])} for k in keys), key=lambda k: k["time"]); unknown = {b for k in keys for b in {**(k.get("bones") or {}), **(k.get("reach") or {})} if b not in sk.i}
+        keys = sorted(({**k, "time": float(k["time"])} for k in keys or []), key=lambda k: k["time"]); long = float(args.get("seconds") or 0); loop = loop if loop is not None else bool(steps or waves)
+        if not keys or len(keys) == 1:
+            if not long: raise ValueError("Give seconds: how long one round takes." if steps or waves else "Give at least two keys, or seconds.")
+            keys = [*(keys or [{"time": 0.0}]), {"time": long}]
+        elif long and keys[-1]["time"] < long - 1e-6: keys.append({"time": long})
+        unknown = {b for k in keys for b in {**(k.get("bones") or {}), **(k.get("reach") or {})} if b not in sk.i} | {b for w in waves for b in w.get("bones") or [] if b not in sk.i}
         if unknown: raise ValueError(f"There are no bones called {', '.join(sorted(unknown))}. There are: {', '.join(sk.names)}.")
         if keys[0]["time"] > 0: keys.insert(0, {"time": 0.0})
         if len(keys) < 2: raise ValueError("Give at least two keys.")
-        loop = bool(loop); n = max(2, round(keys[-1]["time"] * fps)); end = keys[-1]["time"]; t = np.linspace(0, end, n + 1); base = {m: np.zeros(6) for m in sk.names} if human else {m: np.array(v, float) for m, v in sk.rest().items()}; tracks = {}
+        loop = bool(loop); n = max(2, round(keys[-1]["time"] * fps)); end = keys[-1]["time"]; t = np.linspace(0, end, n + 1); base = {m: np.zeros(6) for m in sk.names} if human else {m: np.array(v, float) for m, v in sk.rest().items()}; tracks = {}; lines = {b["name"]: b.get("axis") for b in sk.bones}; even = {b for k in keys if k.get("ease") == "linear" for b in (k.get("bones") or {})}
         for b in {b for k in keys for b in (k.get("bones") or {})}:
-            ks = [(k["time"], *(list(map(float, k["bones"][b])) + [0] * 6)[:6]) for k in keys if b in (k.get("bones") or {})]
+            ks = [(k["time"], *_six(k["bones"][b], lines[b])) for k in keys if b in (k.get("bones") or {})]; spins = loop and abs(ks[-1][0] - end) < 1e-6 and any(abs(x) > 1 and abs(x / 360 - round(x / 360)) < .01 for x in ks[-1][1:4])
             if ks[0][0] > 0: ks.insert(0, (0.0, *([0] * 6)))
-            if loop: ks = [x for x in ks if x[0] < end - 1e-6] + [(end, *ks[0][1:])]; d = ks[-2] if len(ks) > 2 else ks[0]; u = ks[1]; v = _flow(t, [(d[0] - end, *d[1:]), *ks, (end + u[0], *u[1:])] if len(ks) > 2 else ks)
+            if b in even or spins: v = _even_flow(t, ks if loop or ks[-1][0] >= end else [*ks, (end, *ks[-1][1:])])  # a wheel or a propeller: same speed all the way around
+            elif loop: ks = [x for x in ks if x[0] < end - 1e-6] + [(end, *ks[0][1:])]; d = ks[-2] if len(ks) > 2 else ks[0]; u = ks[1]; v = _flow(t, [(d[0] - end, *d[1:]), *ks, (end + u[0], *u[1:])] if len(ks) > 2 else ks)
             else: v = _flow(t, ks)
             tracks[b] = v
             hold = [k["time"] for k in keys if k.get("ease") == "hold"]
@@ -2910,6 +2862,11 @@ def animate_rig(args):  # the tool animate_rig
         for b, v in tracks.items():
             if b in loose: v = _spring(v, 13, .45, fps, loop)
             for f in range(n + 1): frames[f][b][:3] += np.radians(v[f, :3]); frames[f][b][3:] += v[f, 3:]
+        for w in waves:  # a wave that runs through a row of bones: tails, wings, fins, snakes, breathing, the bounce of a walk
+            times, lag, grow = float(w.get("times") or 1), float(w.get("lag") if w.get("lag") is not None else .1), float(w.get("grow") if w.get("grow") is not None else 1); times = max(1, round(times)) if loop else times
+            for i, b in enumerate(w.get("bones") or []):
+                turn, shift = np.array(_six(w.get("turn") or (0, 0, 0), lines[b])[:3]) * grow ** i, np.array([float(x) for x in w.get("move") or (0, 0, 0)]) * grow ** i
+                for f in range(n + 1): a = math.sin(math.tau * (times * t[f] / end - float(w.get("start") or 0) - i * lag)); frames[f][b][:3] += np.radians(turn * a); frames[f][b][3:] += shift * a
         ends = {x["bones"][2]: x for x in legs}; limbs = dict(ends)
         for s in ("Left", "Right"):
             for a, b, c, pole in ((s + "UpperLeg", s + "LowerLeg", s + "Foot", (0, 0, -1)), (s + "UpperArm", s + "LowerArm", s + "Hand", (0, 0, 1))):
@@ -2917,11 +2874,19 @@ def animate_rig(args):  # the tool animate_rig
         touched = {b for k in keys for b in (k.get("bones") or {})}; asked = {b for k in keys for b in (k.get("reach") or {})}; wrong = [b for b in asked if b not in limbs]
         if wrong: raise ValueError(f"reach works for the end of a leg or an arm: {', '.join(limbs) or 'this rig has none'}. Not for {', '.join(wrong)}.")
         plant = args.get("plant", True); use = [c for c, x in limbs.items() if c in asked or (plant and c in ends and not touched & set(x["bones"]))]; goal = {c: _flow(t, [(k["time"], *map(float, k["reach"][c])) for k in keys if c in (k.get("reach") or {})] if c in asked else [(0.0, 0, 0, 0)]) for c in use}
+        feet = {}
+        if steps:
+            feet, info = _steps(sk, steps, limbs, t / end, _soles(sk, home, limbs.values())); info["ground_speed"] = round(info["ground_speed"] / end, 2); use = [*use, *(c for c in feet if c not in use)]; marks += [{"name": "Step", "time": round(float(s) % 1 * end, 3)} for s in steps["legs"].values()]; root_ = sk.names[sk.up.index(-1)]; low_ = 0.0
+            for c in feet:  # how far the body has to sink, so the legs reach their steps
+                l = limbs[c]["limb"]; flat = math.hypot(abs(l.C[0] - l.A[0]), abs(l.C[2] - l.A[2]) + float(steps["stride"]) / 2); need = math.sqrt(max(0, ((l.L1 + l.L2) * .985) ** 2 - flat ** 2)); low_ = max(low_, (l.A[1] - l.C[1]) - need)
+            for f in range(n + 1): frames[f][root_][4] -= low_
+            if low_ > .02: info["body_sinks"] = round(low_, 2)
+            for c in feet: goal[c] = goal.get(c, np.zeros((n + 1, 3))) + feet[c][0]
         if use:
-            for f in range(n + 1): worst = max(worst, _stand(sk, frames[f], [limbs[c] for c in use], [(limbs[c]["limb"].C + goal[c][f], sk.solve(frames[f])[0][sk.i[c]] @ sk.bones[sk.i[c]]["turn"].T if c not in ends else np.eye(3)) for c in use]))
+            for f in range(n + 1): worst = max(worst, _stand(sk, frames[f], [limbs[c] for c in use], [(limbs[c]["limb"].C + goal[c][f], sk.solve(frames[f])[0][sk.i[c]] @ sk.bones[sk.i[c]]["turn"].T if c not in ends and c not in feet else feet[c][1][f] if c in feet else np.eye(3)) for c in use]))
         frames = [{m: tuple(v) for m, v in p.items()} for p in frames]
-    n = len(frames) - 1; conf = {"fps": fps, "looped": bool(loop), "priority": args.get("priority") or ("Idle" if move == "idle" else "Movement" if loop else "Action"), "markers": marks, **({"speed": info["ground_speed"]} if info.get("ground_speed") else {})}; act = _keep_clip(name, sk, ob, frames, conf)
-    wide, torn, low = _bent(ob, sk, frames, home) if sk.kind != "mechanical" else (1.0, 0.0, 0.0); most = {m: max(float(np.degrees(np.linalg.norm(np.array(p.get(m, (0,) * 6)[:3]) - np.array(frames[0].get(m, (0,) * 6)[:3])))) for p in frames) for m in sk.names}; moving = [m for m, x in most.items() if x > 1]; seam = max((float(np.abs(np.array(frames[0].get(m, (0,) * 6)) - np.array(frames[-1].get(m, (0,) * 6))).max()) for m in sk.names), default=0) if loop else 0; H = float(np.ptp(np.array([b["at"][1] for b in sk.bones] + [b["tip"][1] for b in sk.bones])))
+    n = len(frames) - 1; conf = {"fps": fps, "looped": bool(loop), "priority": args.get("priority") or ("Idle" if loop and "idle" in name.lower() else "Movement" if loop else "Action"), "markers": marks, **({"speed": info["ground_speed"]} if info.get("ground_speed") else {})}; act = _keep_clip(name, sk, ob, frames, conf)
+    wide, torn, low = _bent(ob, sk, frames, home) if sk.kind != "mechanical" else (1.0, 0.0, 0.0); most = {m: max(float(np.degrees(np.linalg.norm(np.array(p.get(m, (0,) * 6)[:3]) - np.array(frames[0].get(m, (0,) * 6)[:3])))) for p in frames) for m in sk.names}; moving = [m for m, x in most.items() if x > 1]; seam = max((float(np.abs(np.array(frames[0].get(m, (0,) * 6)) - np.array(frames[-1].get(m, (0,) * 6))).max()) for m in sk.names if m not in [b for b in sk.names if most[b] > 350]), default=0) if loop else 0; H = float(np.ptp(np.array([b["at"][1] for b in sk.bones] + [b["tip"][1] for b in sk.bones])))
     if worst > H * .03: notes.append(f"A leg or an arm is {worst:.2f} studs too short for where it has to be. Make the step smaller or bring the body closer.")
     if torn > .004: notes.append(f"The skin stretches a lot in this move ({wide:.1f} times in places). Turn those joints less, or spread the turn over more bones.")
     if low < -H * .06 and not human: notes.append(f"Something goes {-low:.2f} studs under the floor.")
