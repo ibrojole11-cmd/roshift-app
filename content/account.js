@@ -33,6 +33,8 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     })();
   }
   const mine = async () => ({ Authorization: `Bearer ${await token()}` });
+  let offer = { at: 0, yearly: false, off: 0 }; // what the server sells right now: yearly plans, and percent off a month
+  const offers = async () => { if (Date.now() - offer.at > 3e5) try { const { code, data } = await ask('/functions/v1/billing'); if (code === 200 && data) offer = { at: Date.now(), yearly: data.yearly === true, off: [10].includes(data.off) ? data.off : 0 }; else offer.at = Date.now() - 24e4; } catch { offer.at = Date.now() - 24e4; } return offer; }; // no answer: asked again in a minute
   const trips = []; // the random words of payments that were opened. Stripe's page comes back with one, so no other website can pretend
   const pay = async body => {
     const word = b64(18), { code, data } = await ask('/functions/v1/billing', { ...body, app: true, back: `${port}.${word}` }, await mine());
@@ -61,18 +63,18 @@ module.exports = (port, changed, arrived) => { // changed: somebody logged in or
     },
     async logout() { const was = me; set(null); if (was) await ask('/auth/v1/logout?scope=local', {}, { Authorization: `Bearer ${was.access_token}` }).catch(() => {}); return {}; },
     async status() { // who is logged in, their plan and what they bought
-      if (!me) return { in: false }; let row = null, late = false;
-      try { const { code, data } = await ask('/rest/v1/accounts?select=plan,paid_plan,status,renews_at,cancels,extra_bought_cents,extra_used_cents,launch_spot', null, await mine()); if (code === 200) row = data?.[0] || {}; } catch (e) { if (e.out) return { in: false }; late = true; }
-      if (!me) return { in: false }; const { name, email, photo, id } = me.user, base = { in: true, id, name, email, photo };
+      if (!me) return { in: false }; let row = null, late = false; const { yearly, off } = await offers(), sale = { yearly, off };
+      try { const { code, data } = await ask('/rest/v1/accounts?select=plan,paid_plan,status,renews_at,cancels,extra_bought_cents,extra_used_cents,launch_spot' + (yearly ? ',yearly' : ''), null, await mine()); if (code === 200) row = data?.[0] || {}; } catch (e) { if (e.out) return { in: false }; late = true; }
+      if (!me) return { in: false }; const { name, email, photo, id } = me.user, base = { in: true, id, name, email, photo, sale };
       if (!row) return { ...base, known: false, offline: late };
-      return { ...base, known: true, plan: row.plan || 'none', paid: !!row.paid_plan, late: row.status === 'past_due', renews: row.renews_at || '', cancels: !!row.cancels, launch: !!row.launch_spot, bought: { total: (row.extra_bought_cents || 0) / 100, used: (row.extra_used_cents || 0) / 100 } };
+      return { ...base, known: true, plan: row.plan || 'none', paid: !!row.paid_plan, late: row.status === 'past_due', renews: row.renews_at || '', cancels: !!row.cancels, yearly: !!row.yearly, launch: !!row.launch_spot, bought: { total: (row.extra_bought_cents || 0) / 100, used: (row.extra_used_cents || 0) / 100 } };
     },
     async feedback({ stars, message = '', asked = '', answer = '', model = '', version = '' }) { // what somebody thinks of an answer. Only the makers of Roshift can read it
       if (![1, 2, 3, 4, 5].includes(stars)) throw plain('Pick 1 to 5 stars first.'); const cut = (t, n) => String(t).slice(0, n) || null;
       const { code, data } = await ask('/rest/v1/feedback', { stars, message: cut(message, 2000), asked: cut(asked, 4000), answer: cut(answer, 8000), model: cut(model, 60), app_version: cut(version, 20) }, { ...await mine(), Prefer: 'return=minimal' });
       if (code !== 201) throw plain(data?.message === 'Too much feedback' ? 'That’s a lot of feedback for one day. Thank you! Try again tomorrow.' : 'Your feedback couldn’t be sent right now. Try again in a minute.'); return {};
     },
-    buy: b => pay({ do: 'buy', agreed: b.agreed === true, ...(b.plan ? { plan: String(b.plan) } : { dollars: +b.dollars }) }),
+    buy: b => pay({ do: 'buy', agreed: b.agreed === true, ...(b.plan ? { plan: String(b.plan), ...(['month', 'year'].includes(b.every) && { every: b.every }) } : { dollars: +b.dollars }) }),
     manage: () => pay({ do: 'manage' }),
   };
 };
