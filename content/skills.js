@@ -490,7 +490,7 @@ def slope(top, out, rise, rows, length):   # a roof side as rows that lie over e
 
   blender: String.raw`# Building in Blender with run_blender
 
-1 unit is 1 stud. x is right, y is back, z is up, and the front looks to -y. Build on the ground: the lowest point at z 0, the middle at x 0, y 0. at is always the middle of a piece. rot is in degrees.
+1 unit is 1 stud. y is back, z is up, and the front looks to -y, towards you. So x above 0 is the model's own left side and x below 0 its own right: RightDoor, RightWing and RightArm stand at x below 0. Build on the ground: the lowest point at z 0, the middle at x 0, y 0. at is always the middle of a piece. rot is in degrees.
 
 Use 4 to 8 materials. Each has its own colour, and the ones that should look real get a texture you draw yourself, see Textures below.
 rs.start(name)  starts a model, or starts it again from nothing
@@ -503,7 +503,7 @@ rs.ball(name, size or (x, y, z), at, mat, rot, detail=3)
 rs.tube(name, [(x, y, z), ...], r, mat, sides=10, closed=False, curve=True, r2=None)  pipes, handles, branches, horns, cables
 rs.plate(name, [(x, y), ...], h, at, mat, bevel=.04, rot)  a flat outline with thickness: blades, gears, signs, wings, car sides. rot (90, 0, 0) stands it up, seen from the front. rot (90, 0, 90) stands it up along y, seen from the right side, with the outline's x going to the back
 rs.cut(piece, tool, ...)  takes the tools' shape out of piece: windows, wheel arches, holes, grooves
-rs.copy(o, at, rot, name)   rs.mirror(o, 'X')   rs.row(o, count, (x, y, z))   rs.ring(o, count, 'Z', middle)   rs.move(o, (x, y, z))
+rs.copy(o, at, rot, name)   rs.mirror(o, 'X')   rs.row(o, count, (x, y, z))   rs.ring(o, count, 'Z', middle)   rs.move(o, (x, y, z))   rs.turn(o, angle, axis, at)  turns finished pieces around a line: at is a point on it, axis X, Y, Z or a direction. For fins that lean out, a tilted roof, an open lid
 rs.rough(o, amount=.2, size=1.5, seed=0, detail=2)  uneven: rocks, bark, bushes, ground
 rs.part(name, piece, ...)  keeps pieces apart in Roblox under that name, so scripts can move them: wheels, doors, turrets, lids
 rs.light(name, at, color='#ffb866', range=16, brightness=1.5, shadows=False)  a real light that comes along to Roblox: one at every lantern, fire, candle group and screen
@@ -1031,6 +1031,7 @@ For a normal Roblox player or NPC with its own body you need none of this: anima
 ## Machines: doors, cranes, turrets, cars, planes
 Plan them before you build. Write down each thing that moves, what it hangs on, and the line it turns around.
 - Each moving piece is an rs.part of its own, built where it stands at rest. rs.pivot(name, at, axis): at is a point on the hinge line, axis is "X", "Y", "Z" or a direction like (1, .2, 0). A flap on a swept wing turns around the wing's slanted back edge, not around X: give the real direction.
+- Build one side only, the left at x above 0. rs.mirror on the pieces of LeftFlap gives a RightFlap with its own hinge and points, and the same number in keys then moves both the mirrored way.
 - parents hangs them in chains: wheel on strut, strut on leg, leg on body. Moving the leg then takes all of it along.
 - In keys, one number turns a piece around its own line: {"LeftFlap": 30}. Six numbers also slide it: [0, 0, 0, right, up, back].
 - Live control in the game (steering, flaps that follow the stick, a turret that aims) needs no clip: rig.Extra[bone] = CFrame.fromAxisAngle(axis, angle) every frame. rig_to_studio gives the axis of each piece. Clips are for what always runs the same: gear up, canopy open, loading.

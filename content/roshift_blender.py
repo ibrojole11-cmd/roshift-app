@@ -244,10 +244,29 @@ def copy(o, at=None, rot=None, name=None):
     return c
 def _around(o, m):
     c = copy(o); c.matrix_world = m @ (o.matrix_world if o.parent else Matrix.LocRotScale(o.location, o.rotation_euler, o.scale)); return c
+def _swap(name):  # RightFlap becomes LeftFlap. Nothing else changes
+    for a, b in (("Left", "Right"), ("Right", "Left"), ("left", "right"), ("right", "left")):
+        if a in name: return name.replace(a, b, 1)
+    return name
 def mirror(o, axis="X"):
-    """A mirrored copy on the other side of the middle. Give one piece or a list."""
-    if isinstance(o, (list, tuple)): return [mirror(x, axis) for x in o]
-    s = [1, 1, 1]; s["XYZ".index(axis.upper())] = -1; return _around(o, Matrix.Diagonal((*s, 1)))
+    """A mirrored copy on the other side of the middle. Give one piece or a list. A moving part called RightFlap comes back as LeftFlap, with its own pivot and points, and turns the mirrored way."""
+    i = "XYZ".index(axis.upper()); s = [1, 1, 1]; s[i] = -1; m = Matrix.Diagonal((*s, 1)); out = [_around(x, m) for x in _all([o])]; home = _home(); done = set()
+    for x in out:
+        was = x.get("roshift_part") or ""; now = _swap(was)
+        if now == was: continue
+        x["roshift_part"] = now; x.name = _swap(x.name)
+        if was in done: continue
+        done.add(was)
+        for e in [e for e in home.objects if e.get("roshift_pivot") == was]: a = json.loads(e["roshift_axis"]); pivot(now, m @ e.location, [v if k == i else -v for k, v in enumerate(a)])
+        for e in [e for e in home.objects if e.get("roshift_point") and e.get("roshift_part") == was]:
+            n = _swap(e["roshift_point"]); t = (m @ e.matrix_basis.to_3x3().to_4x4() @ m).to_euler()
+            if n != e["roshift_point"]: point(n, m @ e.location, [math.degrees(v) for v in t], now)
+    return out if isinstance(o, (list, tuple)) else out[0]
+def turn(o, angle, axis="X", at=(0, 0, 0)):
+    """Turns finished pieces around a line: at is a point on it, axis X, Y, Z or a direction. For fins that lean out, a ladder against a wall, a tilted dish. Give one piece or a list."""
+    line = Vector({"X": (1, 0, 0), "Y": (0, 1, 0), "Z": (0, 0, 1)}[axis.upper()] if isinstance(axis, str) else axis).normalized(); p = Matrix.Translation(Vector(at)); m = p @ Matrix.Rotation(math.radians(angle), 4, line) @ p.inverted()
+    for x in _all([o]): x.matrix_basis = m @ x.matrix_basis
+    return o
 def row(o, count, step):
     """count of them in a line, each moved by step from the one before. Gives back all of them."""
     if isinstance(o, (list, tuple)): return [y for x in o for y in row(x, count, step)]
@@ -775,7 +794,7 @@ def _sheet_of(px):  # rows from the bottom up -> a PNG as text
     h, w = px.shape[:2]; im = bpy.data.images.new("Roshift Sheet", w, h); f = np.ones((h, w, 4), np.float32); f[..., :3] = px; im.pixels.foreach_set(f.ravel()); out = _png(im, 4096); bpy.data.images.remove(im); return out
 
 
-HELP = [start, mat, paint, plain, sweep, warp, scatter, box, cyl, lathe, ball, tube, plate, loft, fuse, retopo, along, joints, cut, copy, mirror, row, ring, rough, part, pivot, point, move, light]
+HELP = [start, mat, paint, plain, sweep, warp, scatter, box, cyl, lathe, ball, tube, plate, loft, fuse, retopo, along, joints, cut, copy, mirror, turn, row, ring, rough, part, pivot, point, move, light]
 rs = types.SimpleNamespace(**{f.__name__: f for f in HELP}, smooth=_smooth, texture=texture, info=lambda: info())
 
 
@@ -816,6 +835,9 @@ def info(names=None):
     if len(groups) > 1:
         groups.sort(key=lambda g: -sum(count[x] for x in g)); loose = [x for g in groups[1:] for x in g]
         notes.append(f"These pieces don't touch the rest, so they float: {', '.join(sorted(loose)[:12])}. Fine only if you meant that.")
+    sides = {}; [sides.setdefault(o["roshift_part"], []).append((b[o.name][0][0] + b[o.name][1][0]) / 2) for o in found if re.match(r"(Right|Left)[A-Z_ ]", o.get("roshift_part") or "")]
+    crossed = sorted(p for p, xs in sides.items() if abs(sum(xs) / len(xs)) > .1 and (sum(xs) > 0) == p.startswith("Right"))
+    if crossed: notes.append(f"Left and right are swapped for {', '.join(crossed[:8])}. The model looks at you (to -y), so its own right side is at x below 0. Rename them, or the controls work the wrong way around in the game.")
     if len(mats) < 3 and len(found) > 3 and not any(m.startswith(f"{_now['name']} Skin") for m in mats): notes.append("It has fewer than 3 materials, so it can look plain. Give trim, metal and dark parts their own.")
     bare = [o.name for o in found if not any(s.material for s in o.material_slots)]
     if bare: notes.append(f"No material yet: {', '.join(bare[:10])}.")
@@ -2895,7 +2917,7 @@ def animate_rig(args):  # the tool animate_rig
     meshes = [o for o in home.all_objects if o.type == "MESH"]; pts = []
     for f in np.unique(np.linspace(0, n, 7).astype(int)):
         R, P = sk.solve(frames[f]); pts += [F3 @ p for p in P] + [F3 @ (P[i] + R[i] @ b["turn"].T @ (b["tip"] - b["at"])) for i, b in enumerate(sk.bones)]
-    v = np.vstack([np.array([x.co for x in o.data.vertices]) for o in meshes]); pts = np.vstack((np.array(pts), [v.min(0), v.max(0)])); w, h_ = 420, 380; every = 1 if n < 24 else 2; fr = list(range(0, n + (not loop), every)); some = sorted(set(np.linspace(0, n if not loop else n * 7 / 8, 8).round().astype(int).tolist())); film = args.get("film", True) is not False; need = sorted({*some, *(fr if film else [])}); floor = float(np.ptp(pts, 0).max()) * 1.2; shots = [dict(zip(need, _shoot([ob, *meshes], ((ob, act),), fps, need, lambda cam, way=way: _frame_on(cam, pts, way, w, h_), w, h_, 0))) for way in ((-.75, -1, .38), (-1, 0, .08))]
+    v = np.vstack([np.array([x.co for x in o.data.vertices]) for o in meshes]); pts = np.vstack((np.array(pts), v[::max(1, len(v) // 1500)])); wide_ = float(np.ptp(pts, 0)[:2].max()) > 2 * float(np.ptp(pts, 0)[2]); w, h_ = (540, 290) if wide_ else (420, 380); every = max(1 if n < 24 else 2, math.ceil(n / 36)); fr = list(range(0, n + (not loop), every)); some = sorted(set(np.linspace(0, n if not loop else n * 7 / 8, 8).round().astype(int).tolist())); film = args.get("film", True) is not False; need = sorted({*some, *(fr if film else [])}); floor = float(np.ptp(pts, 0).max()) * 1.2; shots = [dict(zip(need, _shoot([ob, *meshes], ((ob, act),), fps, need, lambda cam, way=way: _frame_on(cam, pts, way, w, h_), w, h_, 0))) for way in ((-.75, -1, .38), (-1, 0, .08))]
     out = {"name": name, "model": model, "seconds": round(n / fps, 2), "looped": conf["looped"], "moving_bones": len(moving), **info, "checks": {"skin_stretch": round(wide, 2), "out_of_reach": round(worst, 3), "under_floor": round(-low, 2)}, **({"markers": [f"{m['name']} {m['time']}" for m in marks]} if marks else {}), **({"notes": notes} if notes else {}), "sheet": _wall([np.hstack((shots[0][f], shots[1][f])) for f in some], 2 if w > 500 else 4)}
     if film: out["film"] = [{"at": round(f / fps, 4), "png": p} for f, p in zip(fr, _small([np.hstack((shots[0][f], shots[1][f])) for f in fr]))]
     out["took"] = round(time.time() - began, 1); return out
