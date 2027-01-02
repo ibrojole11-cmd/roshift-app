@@ -1,7 +1,7 @@
 // Everything the AI can look up about Roblox: the texts in knowledge/, the guides in skills.js and the engine's own classes, members and enums.
 // match() finds the few texts that fit what somebody wrote. lookUp() answers an exact question like Humanoid.MoveTo.
 const fs = require('fs'), path = require('path'), SKILLS = require('./skills.js');
-const DIR = path.join(__dirname, 'knowledge'), API = JSON.parse(fs.readFileSync(path.join(DIR, 'api.json'), 'utf8'));
+const DIR = path.join(__dirname, 'knowledge'), API = JSON.parse(fs.readFileSync(path.join(DIR, 'api.json'), 'utf8'), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(Object.create(null), v) : v); // no inherited names, so a question about “constructor” finds nothing by accident
 
 /* ---- reading the files ---- */
 const cards = [];
@@ -54,7 +54,7 @@ const allNames = () => [...Object.keys(API.classes), ...Object.keys(API.types), 
 function whole(name) { // one class, type or library
   const lower = name.toLowerCase(); for (const [kind, all] of groups) {
     const key = Object.hasOwn(all, name) ? name : Object.keys(all).find(k => k.toLowerCase() === lower); if (!key) continue; const c = all[key];
-    const list = Object.entries(c.m).filter(([, m]) => !/[dsn]/.test(m[1])), own = {}; for (const [n, m] of list) (own[KIND[m[0]]] ||= []).push(m[0] === 'p' || m[0] === 'k' ? `${n}: ${m[2]}${m[1].includes('r') ? ' (read only)' : ''}` : n + m[2]);
+    const list = Object.entries(c.m).filter(([, m]) => !/[dsn]/.test(m[1])), own = Object.create(null); for (const [n, m] of list) (own[KIND[m[0]]] ||= []).push(m[0] === 'p' || m[0] === 'k' ? `${n}: ${m[2]}${m[1].includes('r') ? ' (read only)' : ''}` : n + m[2]);
     return { name: key, ...(kind === 'classes' && { gets_also_from: chain(key).slice(1).join(' > ') || undefined }), about: c.s, ...(c.d && { outdated: c.d === true ? 'Don’t use it in new work.' : c.d }), ...(c.service && { service: `game:GetService("${key}")` }), ...(c.nonew && !c.service && { note: 'Can’t be made with Instance.new.' }), ...Object.fromEntries(Object.entries(own).map(([k, v]) => [k === 'property' ? 'properties' : k + 's', v.slice(0, 70)])) };
   }
   const e = name.replace(/^Enum\./i, ''), en = Object.keys(API.enums).find(k => k.toLowerCase() === e.toLowerCase()); return en ? { name: 'Enum.' + en, items: API.enums[en].filter(i => !i.endsWith('!')) } : null;

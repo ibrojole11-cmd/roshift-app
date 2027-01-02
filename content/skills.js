@@ -1144,7 +1144,7 @@ No ElevenLabs, or the person wants Roblox sounds: find_sounds searches the free 
 
   ui: `# Screens that look like a top Roblox game
 
-Three guides belong together: this one (how to design, build and judge), looks (what each style is made of: cartoon, serious shooter, sci-fi, horror, fantasy and more) and screens (what belongs on each screen). Nothing here is a finished screen to copy. It is how good UI is made: you design every screen yourself, for this game, with its own things on it. Two games you make must never end up with the same shop.
+Four guides belong together: this one (how to design, build and judge), looks (what each style is made of: cartoon, serious shooter, sci-fi, horror, fantasy and more), screens (what belongs on each screen) and complex_ui for anything with many parts, like drag and drop, trees, trading, filters or maps. Nothing here is a finished screen to copy. It is how good UI is made: you design every screen yourself, for this game, with its own things on it. Two games you make must never end up with the same shop.
 
 ## 1. Which way to build it
 Choose for each screen, and say in one sentence which one you took and why:
@@ -1276,7 +1276,7 @@ Things under a UIListLayout or UIGridLayout can't be moved: move a Frame inside 
 figma_to_studio brings the frame in, with its layers below Design. screen_capture it, compare with the picture from read_figma, fix what is off, then connect the buttons in a LocalScript. Texts that change in the game are set by script.
 
 ## 13. Judge it like a stranger
-Look with screen_capture, in a playtest for a LocalScript, wide and in a phone shape, with the window open. First look for these signs of cheap UI and remove every one:
+Look with screen_capture, in a playtest for a LocalScript, wide and in a phone shape, with the window open. Measure it with check_screen too, and fix all it finds: cut-off words, weak contrast, uneven gaps and edges that nearly line up are hard to see in a picture. Then look for these signs of cheap UI and remove every one:
 a surface that fits neither kind of section 3, grey or default colours, what the look forbids (last table of looks), a default font, a word or circle where a picture belongs, everything the same size, big empty areas, buttons with tiny letters, text cut off or over something else, different gaps, more than one thing that shouts, the same look for can buy and can't buy.
 Then give 1 to 5 points for each, and rebuild the lowest until all are 4 or more:
 1. Order: half close your eyes. Is the one important thing what you still see?
@@ -1360,6 +1360,114 @@ Read it like a designer, not like a copier. Write down: the five dials, the colo
 | Anime | everything straight and calm |
 | Cosy | black text, hard edges, full screens |
 | Clean | shadows and gradients, more than one accent |`,
+  complex_ui: `# Screens with a lot in them
+
+For inventories with drag and drop, skill trees, crafting, trading, market places, editors, maps, loadouts, anything with tabs, filters or a detail side. Read it after ui, looks and screens. Nothing here is a finished screen: it is how to keep a big one clear and free of bugs.
+
+## 1. First the plan, in this order
+1. **What does somebody do here, most often?** Write the one path: open, find, compare, decide, done. Count the taps. Three or fewer for the usual thing.
+2. **Areas**, two or three, never five: where am I (tabs or a list), what is there (grid, tree, map), what about this one (details and the button). Left to right in that order. Shares of about 20, 50 and 30%.
+3. **What is always visible, what comes on a tap.** Show what you need to choose. Numbers, text and rare buttons belong in the details of the chosen one. Hiding the right things is what makes a complex screen feel simple.
+4. **Every state it can be in**: empty, loading, one thing, hundreds, nothing found, full, not allowed, no answer from the server. Design each: an empty bag shows a faint picture, one line and a button that helps.
+5. **The phone version**: one area at a time. The list fills the screen, details slide up from below, and a back arrow brings you back. Not the computer screen made smaller.
+
+## 2. One state, one way to draw it
+Most bugs in big screens come from ten places that each change a bit of it. Keep everything the screen knows in one table, and let one function make the screen fit it.
+\`\`\`lua
+local state = { tab = "All", search = "", sort = "Rarity", chosen = nil :: string?, items = {} :: { Item }, waiting = false }
+local due = false
+local function change(what: { [string]: any })
+	for key, value in what do state[key] = if value == NONE then nil else value end
+	if due then return end
+	due = true
+	task.defer(function() due = false draw() end) -- ten changes in one moment draw once
+end
+\`\`\`
+- \`NONE\` is an own marker (\`local NONE = {}\`), because nil in a table means "not mentioned".
+- draw() works out what should be seen (filter, sort, count) and hands each area its part: drawTabs, drawGrid, drawDetails. Each only sets what is different from last time.
+- Clicks never touch the screen themselves. They call change, or ask the server.
+- Keep what you made: a table from item id to its card. Draw makes missing cards, updates the others, hides the rest. Never ClearAllChildren and build again: it flickers, loses the scroll place and the selection.
+- Connections of a card die with it. Those on services or the character go in a list you disconnect when the screen closes for good.
+- Split it into ModuleScripts when it passes about 300 lines: State, Parts (surface, text, button), one per area, and the LocalScript that joins them.
+
+## 3. The server has the last word
+- The client sends what it wants ("equip", id) and shows it at once as waiting: the button dims, a second press does nothing. The answer makes it true or puts it back, with a reason in words people understand.
+- The server checks everything again: does this player own it, is there room, is the price right, is it not too fast. Send ids and amounts, never whole items or prices.
+- Send one full list at the start, afterwards only changes with a number that counts up. A gap in the numbers? Ask for the full list again.
+- **Trading and markets**: the server holds both offers. Any change takes both "ready" marks away and blocks Accept for 3 seconds, with what changed flashing. Both confirm twice. On the last yes the server checks both bags again and moves everything in one step without a wait in between, and a player who leaves cancels it.
+
+## 4. Drag and drop
+- Everything you can drag must also work by tapping: tap the thing, tap where it goes. That is how gamepads and thumbs do it.
+- A drag starts after 8 pixels of movement, or on touch after holding for .18 seconds, so the list can still be scrolled.
+- What moves is a **ghost**: a copy of the picture in its own ScreenGui on top (high DisplayOrder, Interactable off), 1.1 times as big, tilted 3 degrees, with a shadow and without the Slot attribute. The slot it came from stays, at half strength. Never move the real card out of its layout.
+- While dragging, slots that can take it light up and the others dim. The one below the finger gets the accent edge. On touch the ghost floats 40 above the finger.
+- Let go: on a good slot it glides in within .12, on a bad one it flies back in .18 and the slot shakes once. Full stack, swap and split are decided in one function that the server has too.
+\`\`\`lua
+local function slotAt(point: Vector3): GuiObject? -- InputObject.Position, the same space as AbsolutePosition
+	for _, found in playerGui:GetGuiObjectsAtPosition(point.X, point.Y) do
+		if found:GetAttribute("Slot") and found:IsA("GuiObject") then return found end
+	end
+	return nil
+end
+local function follow(ghost: GuiObject, point: Vector3, layer: ScreenGui)
+	ghost.Position = UDim2.fromOffset(point.X - layer.AbsolutePosition.X, point.Y - layer.AbsolutePosition.Y)
+end
+\`\`\`
+- InputBegan on the slot starts it, UserInputService.InputChanged and InputEnded follow and end it, also outside the window. Compare the InputObject on touch: a second finger isn't this drag. When the window closes or the item disappears in the middle of it, the ghost goes too.
+
+## 5. Skill trees and anything with lines
+- Places come from data: a column and a row for each node, never typed pixels. Children in the middle below their parent, lines never cross.
+- Lines are drawn first, below the nodes (ZIndex), from edge to edge, 3 to 4 thick. Straight: one Frame turned. Curved: a Path2D with two control points.
+\`\`\`lua
+local function connect(line: Frame, a: Vector2, b: Vector2, thick: number) -- in the tree's own pixels, not AbsolutePosition, so UIScale can't shift it
+	local way = b - a
+	line.AnchorPoint = Vector2.new(.5, .5)
+	line.Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+	line.Size = UDim2.fromOffset(way.Magnitude, thick)
+	line.Rotation = math.deg(math.atan2(way.Y, way.X))
+end
+\`\`\`
+- Four states you can tell apart without colour: owned (full and bright), can take (edge and a slow pulse), too expensive (picture visible, price in red), locked (dark outline of the picture, small lock). A line is bright only when both ends are owned, and fills from parent to child when you take one.
+- Bigger than the window? Pan by dragging, zoom from .6 to 1.4 at the mouse with one UIScale on the tree, buttons for both, and start at the newest thing you can take. Lit nodes and details stay outside the part that zooms.
+
+## 6. Long lists
+- More than about 60 cards: make only the rows you can see, plus one above and below, and use them again while scrolling. CanvasSize comes from the count, so the bar is honest.
+\`\`\`lua
+local function visible(list: ScrollingFrame, rowHeight: number, rows: number): (number, number)
+	local first = math.floor(list.CanvasPosition.Y / rowHeight)
+	return math.clamp(first, 1, math.max(rows, 1)), math.min(first + math.ceil(list.AbsoluteWindowSize.Y / rowHeight) + 2, rows)
+end
+\`\`\`
+- Without a layout object then: each row's Position is (row - 1) * rowHeight. Listen to CanvasPosition and AbsoluteWindowSize. Under a UIScale divide both by the scale.
+- Searching waits .15 after the last letter, ignores capitals, and says "No swords called that" with a button that clears it. Show how many there are, and which filter is on.
+- Sorting keeps the chosen thing chosen and in view. Equal things are sorted by name, so cards don't jump.
+
+## 7. Compare, hover and details
+- Against what you wear: now, arrow, new, with the difference in green or red and a sign (+12, -3), all in fixed columns.
+- A hover card appears after .25, beside the thing, never under the mouse, and turns to the other side near the edge of the screen: work out its place from the screen size, then clamp. Only one in the whole game, used again. On touch it is a hold, or the details side.
+- The details side never jumps: picture, name, numbers and button always at the same height, also when a text is longer.
+
+## 8. Maps, rings and keys
+- **Small map**: u = (position - corner) / size of the world, so a point's place is UDim2.fromScale(u.X, u.Z). Update 10 times a second, not each frame. Things outside stick to the edge as small arrows. The player stays upright and the map turns, or the other way round: choose one.
+- **Ring menu**: 4 to 8 parts, chosen by direction: math.atan2 from the middle, with a dead circle of 20% of its size. Letting go chooses. The name stands in the middle, the chosen part moves out by 8.
+- **Gamepad and keyboard**: set NextSelectionUp, Down, Left and Right where a grid meets a side area, one SelectionGroup per area, own selection picture in the style of the look. Shoulder buttons change tabs. After closing, selection goes back where it was.
+
+## 9. Windows over windows
+- One small manager for the game: open, close, and a list of what is open. Top one closes first with X, ButtonB or a tap outside. DisplayOrder by kind: game screen 0, windows 10, questions 20, drag and hover 30, messages 40.
+- Asking "Sure?" is only for what can't be undone. Name the thing and the result on the button: "Sell Golden Axe", not "Yes".
+- While a window is open the camera and the weapon don't react, and it all comes back when it closes, also after dying.
+
+## 10. Sharp down to the pixel
+- Whole numbers for every place and size. Half a pixel makes a thin line grey and blurred. An odd size with AnchorPoint .5 is half a pixel off: use even ones.
+- Words never inside a CanvasGroup, and never turned a little: both make letters soft. Fade words with TextTransparency. TextSize with steps, TextScaled only for one huge number.
+- Hairlines are 1 pixel in the text colour at .85 to .9 Transparency, not grey. Dividers only where a gap alone isn't clear.
+- A picture is uploaded at twice the size it is shown at, and keeps its shape (ScaleType Fit).
+- All pictures in one set have the same light, angle, outline and share of the frame (80%).
+- Density by look: serious rows 32 to 40 high with 15 to 16 letters, toy rows 64 to 80 with 20 to 24. A complex screen in the toy look needs fewer things at once, not smaller ones.
+- Colour means one thing: accent is "you can press this or it is chosen", green is gain, red is loss or danger, rarity only on the stage of a picture.
+
+## 11. Check it with real, ugly data
+Put in 0, 1, 7 and 300 things, a name of 30 letters, a price of 1,250,000, and a thing with no picture. Open every tab, drag to a wrong place, press twice fast, close in the middle of a drag, die with it open. Run check_screen in each important state, wide and in a phone shape, and fix all it finds. Then give it the points of the ui guide, section 13.`,
   screens: `# What belongs on each kind of screen
 
 Read the guides ui and looks first: how to style, build and judge. Sizes, tiles and glow here are for the toy look where nothing else is said, other looks keep the order and take their own surfaces. These are plans with sizes for a screen of 1280 x 720, not finished screens. Design each one new for this game, and change the plan when the game needs something else.
