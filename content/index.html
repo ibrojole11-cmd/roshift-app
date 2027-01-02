@@ -99,11 +99,11 @@ svg{display:block;flex:none}
 .mid .meter i{background:#f5c542}.high .meter i{background:#ff5d5d}.ring.mid circle+circle{stroke:#f5c542}.ring.high circle+circle{stroke:#ff5d5d}
 .amenu{width:241px;padding:6px}
 .amenu p{font-size:13px;line-height:18px;padding:6px 10px 7px;color:#8b8f96;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.amenu button{display:flex;align-items:center;gap:11px;width:100%;height:35px;padding:0 10px;border-radius:9px;color:#ececec}
-.amenu button:hover,.amenu button:focus-visible{background:#2a2b30;color:#fff;outline:0}
+.amenu :is(button,a){text-decoration:none;display:flex;align-items:center;gap:11px;width:100%;height:35px;padding:0 10px;border-radius:9px;color:#ececec}
+.amenu :is(button,a):is(:hover,:focus-visible){background:#2a2b30;color:#fff;outline:0}
 .amenu .i{width:16px;height:16px;stroke-width:1.7;color:#d2d6dd}
 .amenu small{margin-left:auto;font-size:12px;color:#8b8f96;white-space:nowrap}.amenu .end{margin-left:auto;width:14px;height:14px;color:#8b8f96}
-.amenu hr{margin:6px 10px;width:auto;border-color:#313237}
+.amenu .f{flex:none;width:16px;height:16px}.amenu hr{margin:6px 10px;width:auto;border-color:#313237}
 .amenu .back{color:#969aa1;font-size:13px}
 .tips{display:grid;gap:14px;padding:2px 0 8px}.tips b{display:block;font-weight:400;color:#fff}.tips span{color:var(--muted);font-size:13px;line-height:18px}
 .cta{height:34px;padding:0 15px;border-radius:17px;background:var(--silver);color:#111;font-size:13.5px;white-space:nowrap}.cta:hover{background:#fff}.cta:disabled{background:#2c2d32;color:#898d94;cursor:default}
@@ -268,7 +268,7 @@ svg{display:block;flex:none}
 .deck{flex:none;display:flex;flex-direction:column;padding-bottom:2px}.deck .plugc{position:relative;z-index:1;box-shadow:var(--edge),0 6px 12px -4px #000a;transition:border-color .3s,box-shadow .3s}
 .rollb[hidden]{display:none}.deck .rollb{box-sizing:border-box;height:52px;margin-top:-43px;margin-bottom:0;transform:scale(.93);transform-origin:50% 100%;background:#28292e;border-color:#424348;transition:margin-top .38s cubic-bezier(.3,1.25,.4,1),transform .38s cubic-bezier(.3,1.25,.4,1),background .15s,border-color .15s}
 .deck.open .rollb{margin-top:6px;transform:none}.deck.open .rollb:not(:hover){background:linear-gradient(180deg,#212227,#1b1c21);border-color:#2e2f34}.deck.open .plugc{box-shadow:var(--edge)}.deck .rollb>*{opacity:0;transition:opacity .2s}.deck.open .rollb>*{opacity:1}.deck:not(.open) .rollb::after{display:none}
-.plugc{flex:none;display:flex;align-items:center;gap:10px;margin:8px 12px 2px;height:54px;padding:0 9px 0 8px;border-radius:18px;background:#17181c}.plugc>div{flex:1;min-width:0}
+.plugc{flex:none;display:flex;align-items:center;gap:10px;margin:8px 12px 2px;height:54px;padding:0 9px 0 8px;border-radius:18px;background:#17181c}.plugc>div{flex:1;min-width:0}.plugc.inchat{margin:12px 0 4px;max-width:420px;box-shadow:inset 0 0 0 1px #ffffff12;background:#1e1f24;animation:pop .35s ease backwards}.old .plugc.inchat{animation:none}.plugc.inchat .btn.lit{width:auto;min-width:75px;padding:0 14px}
 .plugc>span:first-child{flex:none;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#2d2e33}.plugc .f{width:20px;height:20px}
 .plugc b{display:block;white-space:nowrap;font-weight:620;color:#f2f2f2;line-height:17px}.plugc small{display:block;text-wrap:balance;font-size:12px;line-height:15px;color:var(--muted)}
 .duo{display:flex;gap:6px;flex:none}.plugc .btn.lit,.plugc .btn[aria-disabled]{flex:none;width:75px;height:32px;padding:0;border-radius:16px;font-size:13.5px;text-align:center}.plugc .btn[aria-disabled]{background:#28292e!important}
@@ -450,7 +450,8 @@ dialog::backdrop{background:#000b}dialog img{display:block;width:min(560px,86vw)
 .ttop span{flex:1;min-width:0;overflow-wrap:anywhere}.ttop small{flex:none;font-size:13px;color:#979ba2;font-variant-numeric:tabular-nums}.ttop .i{flex:none;width:15px;height:15px;color:#878b92;transition:transform .2s}.tlist.open .ttop .i{transform:rotate(180deg)}
 .tbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1)}.tlist.open .tbody{grid-template-rows:1fr}.tbody>div{min-height:0;overflow:hidden;visibility:hidden;transition:visibility .28s}.tlist.open .tbody>div{visibility:visible}
 .todo ol{list-style:none;margin:0;padding:1px 16px 13px;max-height:min(340px,42vh);overflow-y:auto;overscroll-behavior:auto;scrollbar-width:thin;scrollbar-color:#47484d transparent}
-.todo li{display:grid;grid-template-columns:20px 1fr;gap:11px;padding:5px 0;line-height:20px;color:#979ba2;transition:color .25s;animation:none}.todo li::before{display:none}.todo li[data-s=doing]{color:#fff}.todo li span{overflow-wrap:anywhere}
+.tjump{height:24px;margin:-2px 0;padding:0 10px;border-radius:12px;background:#2d2e33;color:#e6e8eb;font-size:12.5px;opacity:0;transition:opacity .15s,background .15s}.tjump[hidden]{display:none}.tjump:hover{background:#3a3b41}.todo li:hover .tjump,.tjump:focus-visible{opacity:1}@media(hover:none){.tjump{opacity:.75}}.todo li.skipped span::after{content:'Later';margin-left:8px;padding:1px 7px;border-radius:8px;background:#ffffff12;font-size:11.5px;color:#b4b8bf}
+.todo li{display:grid;grid-template-columns:20px 1fr auto;gap:11px;padding:5px 0;line-height:20px;color:#979ba2;transition:color .25s;animation:none}.todo li::before{display:none}.todo li[data-s=doing]{color:#fff}.todo li span{overflow-wrap:anywhere}
 .tk{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.tk circle{transition:fill .25s,stroke .25s}
 [data-s=waiting] .tk .o{stroke:#797d84;stroke-dasharray:3.1 2.7}[data-s=waiting] .tk :is(.c,.d),[data-s=doing] .tk .c,[data-s=done] .tk .d{visibility:hidden}
 [data-s=doing] .tk .o{stroke:#e8e8e8}.tk .d circle{fill:#fff;stroke:none}.going2 .tk .d circle{animation:tdot 1.2s ease-in-out infinite}.going2 .tk .d circle:nth-child(2){animation-delay:.16s}.going2 .tk .d circle:nth-child(3){animation-delay:.32s}@keyframes tdot{0%,60%,100%{opacity:.35}30%{opacity:1}}
@@ -573,7 +574,7 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 .gcard .gbtn{height:48px;border-radius:14px;background:#fff;color:#0c0d0f;font-size:16px;font-weight:600}.gcard .gbtn:hover{background:#dfe1e5}.gcard .agree{font-size:14px;line-height:1.45}.gcard .later{height:42px;border-radius:14px;font-size:15px;font-weight:560}
 .pop{border:0;border-radius:22px;background:#1b1d22;box-shadow:inset 0 1px #ffffff24,inset 0 0 0 1px #ffffff14,0 24px 60px -10px #000c}
 .usage{padding:16px 20px 21px}.usage header{font-size:14px}.usage header button{height:30px;padding:0 10px;margin-right:-10px;border-radius:10px;font-weight:600}.usage header button:hover{background:#ffffff17}.usage .lim div:first-child{font-size:14.5px;font-weight:560}.usage .lim .r{font-size:13px;font-weight:450}.usage .lim .r b{font-weight:600}.usage .meter{height:8px;border-radius:5px;background:#ffffff1c}.usage .meter i{border-radius:5px;background:var(--silver)}.usage .mid .meter i{background:#f5c542}.usage .high .meter i{background:#ff5d5d}
-.amenu{padding:8px}.amenu p{padding:7px 12px 8px;font-size:13.5px;color:var(--muted)}.amenu button{height:40px;padding:0 12px;border-radius:14px;font-size:15px;font-weight:560}.amenu button:is(:hover,:focus-visible){background:#ffffff17}.amenu small{font-size:13px;font-weight:450;color:var(--muted)}.amenu hr{border-color:#ffffff1c}.amenu .back{font-size:14px;color:var(--muted)}
+.amenu{padding:8px}.amenu p{padding:7px 12px 8px;font-size:13.5px;color:var(--muted)}.amenu :is(button,a){height:40px;padding:0 12px;border-radius:14px;font-size:15px;font-weight:560}.amenu :is(button,a):is(:hover,:focus-visible){background:#ffffff17}.amenu small{font-size:13px;font-weight:450;color:var(--muted)}.amenu hr{border-color:#ffffff1c}.amenu .back{font-size:14px;color:var(--muted)}
 @media (min-width:821px){.pop.usage{left:calc(var(--side-w) + 12px);bottom:14px}} /* beside the sidebar, not on top of it */
 @media (max-width:900px){.plans,.topc{grid-template-columns:minmax(0,1fr)}.topc{gap:24px}.plan{padding:26px 24px 28px}}
 @media (max-width:640px){
@@ -681,6 +682,8 @@ kbd{font:inherit;font-size:13.5px;font-weight:600;padding:4px 10px;border-radius
 <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 5v14a9 3 0 0 0 18 0V5" /> <path d="M3 12a9 3 0 0 0 18 0" /></symbol>
 <symbol id="circle-arrow-down" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 8v8" /> <path d="m8 12 4 4 4-4" /></symbol>
 <symbol id="circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m16 12-4-4-4 4" /> <path d="M12 16V8" /></symbol>
+<symbol id="discord" viewBox="0 0 24 24"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol>
+<symbol id="file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></symbol>
 <symbol id="book-open" viewBox="0 0 24 24"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></symbol>
 <symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
 <symbol id="key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol><symbol id="hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /> <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /> <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /> <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></symbol>
@@ -941,7 +944,7 @@ const plans = [ // cheapest first. The same as on the website. price: a normal m
 ];
 const sale = { yearly: false, off: 0, save: 0 }; let payYear = false; // from the server: does it take yearly payments, and how many percent are off a month (off) and a whole year (save). So the app never shows a price that isn't charged
 const byYear = () => sale.yearly && payYear, monthly_ = p => p.price * (100 - sale.off) / 100, yearly_ = p => p.price * 12 * (100 - sale.save) / 100, priceNow = p => byYear() ? yearly_(p) / 12 : monthly_(p), cash = n => Number.isInteger(n = Math.round(n * 100) / 100) ? n : n.toFixed(2);
-const myPlan = () => plans.find(p => p.id === account.plan), planName = () => myPlan()?.name || 'No plan'; // the plan you have, if any
+const myPlan = () => plans.find(p => p.id === account.plan), planName = () => usage?.admin ? 'Admin' : myPlan()?.name || 'No plan'; // the plan you have, if any
 const studio = { name: 'Roblox Studio', about: 'Where Roshift builds and playtests your game', logo: 'studio-logo' };
 const connectors = [
   { name: 'Blender', about: 'Create and import 3D models', logo: 'blender-logo' },
@@ -989,7 +992,7 @@ const limits = [ // filled in by setUsage() with what the server counted. used: 
   { id: 'five', name: '5-hour limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
   { id: 'week', name: 'Weekly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 },
 ];
-const monthly = { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 }, every = [...limits, monthly]; // the server's safety cap, four weeks of the weekly limit. Only shown when it is the one that stops you
+const monthly = { id: 'month', name: 'Monthly limit', used: 0, spent: 0, most: 0, left: 0, ends: 0 }, ADMIN = { id: 'admin', name: 'Admin usage', used: 0, spent: 0, most: 0, left: 0, ends: 0 }, every = [...limits, monthly, ADMIN]; // the server's safety cap, four weeks of the weekly limit. Only shown when it is the one that stops you
 let spend = null; // what the server says about your projects, thinking and newest tasks
 let usage = null, usageWrong = '', skew = 0; // usage: the server's last answer. skew: how far this computer's clock is off
 let active = 'truck', model = 'claude-opus-5-6', effort = 'High', adaptive = true; // adaptive: on until you pick an effort yourself
@@ -2018,10 +2021,10 @@ const TK = s => `<svg class="tk" viewBox="0 0 20 20" role="img" aria-label="${{ 
 function drawTasks(box, r, live) { // the AI's own task list. It stays at the end while it works, and above the last words when it is done
   const t = r.blocks.find(b => b.tasks)?.tasks; if (!t) { box.todo?.remove(); box.todo = null; return; }
   const el = box.todo ||= Object.assign(document.createElement('section'), { className: 'todo', ariaLabel: 'Tasks', folds: {} }), last = r.blocks.at(-1), parts = Math.ceil(t.list.length / t.each);
-  const at = live ? box.live : ['say', 'fail'].includes(last.k) ? box.parts[r.blocks.length - 1] : box.querySelector('.lvend'); if (!live) el.classList.add('old');
+  const end = r.blocks.length - (last.k === 'studio' ? 2 : 1), at = live ? box.live : ['say', 'fail'].includes(r.blocks[end]?.k) ? box.parts[end] : box.querySelector('.lvend'); if (!live) el.classList.add('old');
   if (el.parentNode !== box || (at ? el.nextElementSibling !== at : el !== box.lastElementChild)) box.insertBefore(el, at || null);
   el.classList.toggle('going2', live && !asking(r));
-  const sig = JSON.stringify([t.title, t.list, el.folds]); if (el.sig === sig) return; const first = !el.sig; el.sig = sig;
+  const sig = JSON.stringify([t.title, t.list, el.folds, live && !!r.run]); if (el.sig === sig) return; const first = !el.sig; el.sig = sig;
   while (el.children.length > parts) el.lastElementChild.remove();
   const now = t.list.findIndex(x => x[1] === 'doing'), main = now < 0 ? parts - 1 : Math.floor(now / t.each); if (el.main !== main) { el.main = main; el.folds = {}; el.sig = ''; }
   for (let n = 0; n < parts; n++) {
@@ -2031,17 +2034,23 @@ function drawTasks(box, r, live) { // the AI's own task list. It stays at the en
     setText(top.children[0], parts > 1 ? `${n ? '' : t.title ? t.title + ' ' : ''}${n || !t.title ? 'List ' + (n + 1) + ' of ' + parts : `(list\u00a01\u00a0of\u00a0${parts})`}` : t.title || 'Tasks'); setText(top.children[1], `${done} of ${list.length}`);
     while (ol.children.length > list.length) ol.lastElementChild.remove();
     list.forEach(([text, s], i) => {
-      let li = ol.children[i]; if (!li) { li = document.createElement('li'); li.innerHTML = TK(s) + '<span></span>'; ol.append(li); }
+      let li = ol.children[i]; if (!li) { li = document.createElement('li'); li.innerHTML = TK(s) + '<span></span><button type="button" class="tjump"></button>'; ol.append(li); }
       if (li.dataset.s !== s) { li.classList.toggle('ticked', !first && s === 'done'); li.dataset.s = s; li.firstChild.setAttribute('aria-label', { done: 'Done', doing: 'Doing now', waiting: 'Waiting' }[s]); }
-      setText(li.lastChild, text);
+      setText(li.children[1], text); const at = n * t.each + i, more = t.list.some((x, k) => k !== at && x[1] === 'waiting'), can = live && !!r.run && (s !== 'doing' || more), jump = li.lastChild; jump.hidden = !can; jump.dataset.jump = at + 1; setText(jump, s === 'doing' ? 'Skip' : s === 'done' ? 'Redo' : 'Do now'); jump.setAttribute('aria-label', `${jump.textContent}: ${text}`);
+      li.classList.toggle('skipped', live && s === 'waiting' && at < now); // it comes back to this one
       if (s === 'doing' && open && ol.scrollHeight > ol.clientHeight + 1) requestAnimationFrame(() => { ol.scrollTop = li.offsetTop - ol.offsetTop - ol.clientHeight / 2 + 15; }); // keeps the one it is on in view
     });
   }
 }
+function drawStudio(el, msg) { // the bar under an answer that needs Studio: the same as the card in the sidebar. Connected? Then it can go on
+  el.hidden = msg !== lastMsg(active); if (el.hidden) return; const bar = el.firstElementChild || el.appendChild(Object.assign(document.createElement('section'), { className: 'plugc inchat', ariaLabel: 'Roblox Studio' })), on = session.plugin === 'on', html = on ? studioRow() .replace(/<button[\s\S]*$/, '') + (msg.reply.end ? '<button type="button" class="btn lit" data-carry>Continue</button>' : '') : studioRow();
+  if (bar.sig !== html) { const had = bar.contains(document.activeElement); bar.innerHTML = bar.sig = html; bar.classList.toggle('on', on); if (had) bar.querySelector('button')?.focus(); }
+}
+function carryOn() { const c = chats[active], r = lastMsg(active)?.reply; if (!r?.end) return; const msg = { text: 'Studio is connected now. Continue.', at: Date.now() }; c.sent.push(msg); endEdit(); addBubble(msg); startReply(active, msg); save(); follow(true); document.querySelectorAll('.b-studio').forEach(x => { x.hidden = true; }); }
 function drawLive(box) {
   const r = box.msg.reply, live = !r.end, now = r.blocks.at(-1);
   const later = (b, i) => b.k === 'tool' && b.state === 'bad' && r.blocks.some((x, n) => n > i && x.k === 'tool' && x.state === 'ok' && x.tool === b.tool && x.what === b.what); // it didn’t work at first, but it did after that
-  const groups = soundGroups(r.blocks, (b, i) => b.state === 'redo' || later(b, i)), reads = soundGroups(r.blocks, (b, i) => b.state === 'redo' || later(b, i), GUIDES), plays = r.blocks.flatMap((b, i) => b.tool === 'playtest' && b.state !== 'redo' ? [i] : []), tucked = new Set([...[...groups, ...reads].flatMap(g => [...g.all.slice(1), ...g.hide]), ...plays.slice(0, -1)]); // every time it played is in one card, at the newest place
+  const groups = soundGroups(r.blocks, (b, i) => b.state === 'redo' || later(b, i)), reads = soundGroups(r.blocks, (b, i) => b.state === 'redo' || later(b, i), GUIDES), plays = r.blocks.flatMap((b, i) => b.tool === 'playtest' && b.state !== 'redo' ? [i] : []), tucked = new Set([...[...groups, ...reads].flatMap(g => [...g.all.slice(1), ...g.hide]), ...plays.slice(0, -1), ...(r.blocks.at(-1)?.k === 'studio' ? r.blocks.flatMap((b, i) => b.state === 'bad' && /Studio isn’t connected/.test(b.note || '') ? [i] : []) : [])]); // every time it played is in one card, at the newest place
   r.blocks.forEach((b, i) => {
     let el = box.parts[i]; const g = groups.find(g => g.all[0] === i), gr = reads.find(g => g.all[0] === i);
     if (!el) {
@@ -2057,6 +2066,7 @@ function drawLive(box) {
     if (el.sig === sig) return; el.sig = sig;
     el.classList.toggle('going', going && b.state !== 'wait');
     if (b.k === 'say') el.innerHTML = words(b.text) + (!going && /Settings, Connectors/.test(b.text) ? '<button class="btn open say" data-act="connect">Open Connectors</button>' : '');
+    else if (b.k === 'studio') drawStudio(el, box.msg);
     else if (b.k === 'think') {
       const open = going && b.d == null; el.classList.toggle('going', open);
       setText(el.querySelector('.lb'), open ? 'Thinking…' : 'Thought for'); setText(el.querySelector('.nt'), open ? '' : took((b.d || 0) / 1000)); setText(el.lastElementChild, b.text.trim()); fold(el, open);
@@ -2645,7 +2655,7 @@ function findModel(id) {
   for (const g of models) { const m = g.items.find(m => m.id === id); if (m) return { ...m, logo: g.logo }; }
 }
 const bars = (n, look = '') => `<svg class="bars ${look}" viewBox="0 0 16 16" aria-hidden="true">${[0, 1, 2, 3].map(i => `<rect class="${i < n ? 'on' : ''}" x="${1 + i * 3.8}" y="${10 - i * 2.8}" width="2.6" height="${4 + i * 2.8}" rx="1"/>`).join('')}</svg>`;
-const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && !canPay() && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : ''; // bought usage opens every model on any plan
+const planLevel = () => usage?.admin ? 2 : account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && !canPay() && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : ''; // bought usage opens every model on any plan
 function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} is for ${need} users. Any bought usage opens it too.`); return false; } model = id; crumbs = 0; renderModel(); save(); return true; }
 function fitModel() { if (locked(model)) model = 'shift-pulsar'; renderModel(); } // when your plan doesn't have the picked model
 const effortList = () => efforts.slice(0, Math.min(efforts.indexOf(findModel(model).top || efforts.at(-1)), planLevel() < 1 ? 2 : 3) + 1);
@@ -2766,11 +2776,11 @@ const usedOf = l => Math.min(100, Math.floor(l.used)), shownOf = l => l.used > 0
 const usd = n => n > 0 && n < .01 ? 'under $0.01' : '$' + (Math.floor(n * 100 + 1e-6) / 100).toFixed(2), nowThere = () => Date.now() + skew; // always the server's time
 const resets = at => { const d = new Date(at), far = at - nowThere(), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); return far < 864e5 ? `at ${time}` : `${d.toLocaleDateString('en-US', far < 5184e5 ? { weekday: 'long' } : { month: 'short', day: 'numeric' })} at ${time}`; }; // "at 6:20 PM", in your own time zone
 const boughtOf = () => { const { total, used } = account.bought, x = usage?.extra; return !total ? 0 : x?.percent ?? Math.min(100, used / total * 100); }; // 0 when you just bought, 100 when it's all used
-const shown = () => usage?.which === 'month' && usage.stage !== 'ok' && !(usage.extra.left > 0) ? every : account.bought.total > 0 ? [...limits, { id: 'bought', name: 'Bought usage', used: boughtOf() }] : limits;
+const shown = () => usage?.admin ? [ADMIN] : usage?.which === 'month' && usage.stage !== 'ok' && !(usage.extra.left > 0) ? [...limits, monthly] : account.bought.total > 0 ? [...limits, { id: 'bought', name: 'Bought usage', used: boughtOf() }] : limits;
 const paused = l => l.id === 'five' && limits[1].used >= 98; // the week is used up, so the 5 hours don't work either, however much is left of them. The server refuses from 98%
 const saysUsed = l => paused(l) ? 'Paused' : `${shownOf(l)}% used`, barOf = l => { const n = paused(l) ? 0 : usedOf(l); return `<div class="meter" role="progressbar" aria-label="${esc(l.name)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"${paused(l) ? ' aria-valuetext="Paused until your week resets"' : ''}><i style="width:${n}%"></i></div>`; };
 const shade = l => paused(l) ? 'asleep' : l.id === 'bought' ? 'got' : high(usedOf(l)); // bought usage is always green
-const resetLine = l => l.id === 'bought' ? leftNow() > 0 ? `${usd(leftNow())} left` : 'All used' : paused(l) ? limits[1].ends ? `Back ${resets(limits[1].ends)}` : 'Back when your week resets' : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
+const resetLine = l => l.id === 'admin' ? `${usd(l.spent)} of ${usd(l.most)}` : l.id === 'bought' ? leftNow() > 0 ? `${usd(leftNow())} left` : 'All used' : paused(l) ? limits[1].ends ? `Back ${resets(limits[1].ends)}` : 'Back when your week resets' : l.ends ? `Resets ${resets(l.ends)}` : usage || account.plan === 'none' ? 'Starts with your first prompt' : esc(usageWrong || 'Loading');
 const limitBars = () => shown().map(l => `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><div><span>${esc(l.name)}</span><span class="r">${resetLine(l)} <b>${paused(l) ? 'Paused' : shownOf(l) + '%'}</b></span></div>${barOf(l)}</div>`).join('');
 const bigLimits = () => `<div class="card dlim">${shown().map(l => `<div class="lim ${shade(l)}" data-label="${esc(l.name)}"><span class="lead2">${esc(l.name)}</span><p class="n">${paused(l) ? '<b>Paused</b>' : `<b>${shownOf(l)}%</b>used`}</p>${barOf(l)}<p class="rs">${resetLine(l)}</p></div>`).join('')}</div>`; // the same as on the website
 /* ---- the Usage page in Settings: where it went and the newest tasks, in percent. No money: what the AI costs Roshift is nobody's worry here ---- */
@@ -2787,21 +2797,21 @@ function taskCard() {
 }
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
 const worst = () => every.find(l => l.id === usage?.which) || limits[0];
-const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !canPay() && !!usage.resets && Date.parse(usage.resets) > nowThere();
+const blocked = () => usage?.admin ? usage.stage === 'stop' : !!usage && ['final', 'stop'].includes(usage.stage) && !canPay() && !!usage.resets && Date.parse(usage.resets) > nowThere();
 function setUsage(u) {
   const was = usage?.stage; usage = u; usageWrong = ''; const open = canPay(); skew = Date.parse(u.now) - (u.at || Date.now());
   for (const l of every) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, held: x?.held || 0, free: x?.free ?? (x ? x.left : 0), most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
   Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); if (u.extra.short) crumbs = leftNow(); else if (canPay()) crumbs = 0; showUsage(); if (open !== canPay()) fitModel(); // the last of it was used, or more was bought
   if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit.splice(0, 2, title, text); if (away()) notify('nLimit'); } // with Roshift open, the line above the input box says it
 }
-const early = () => { // the week goes much faster than an even week would, and would run out a day or more before it starts again
+const early = () => { if (usage?.admin) return false; // the week goes much faster than an even week would, and would run out a day or more before it starts again
   const l = limits[1], gone = Math.max(0, Math.min(1, 1 - (l.ends - nowThere()) / 6048e5)) * 100; return !!l.ends && l.ends > nowThere() && l.used >= 35 && l.used - gone >= 15;
 };
 const NEAR = { // title and text for each stage
   finish: l => [`${usedOf(l)}% of your ${l.name.toLowerCase()} is used`, `Roshift finishes what it’s doing and starts nothing extra.`],
   final: l => reached(l), stop: l => reached(l),
 };
-const reached = l => [`${l.name} reached`, `Resets ${resets(Date.parse(usage.resets))}. Your work is saved.`];
+const reached = l => [`${l.name} reached`, usage.admin ? 'Your work is saved.' : `Resets ${resets(Date.parse(usage.resets))}. Your work is saved.`];
 function showUsage() {
   renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0 && canPay(), l = worst(), soon = s === 'ok' && !extra && early(); box.hidden = !s || s === 'ok' && !soon || blocked() || extra && s === 'finish'; drawLimit();
   box.classList.toggle('plain', extra); const name = l.name.toLowerCase(), part = `${usedOf(l)}% of your ${name} is used`;
@@ -2825,12 +2835,12 @@ const autoOn = r => !!r.auto, didWork = r => r.blocks.some(x => x.k === 'tool' |
 function drawLimit() { // the card above the message box: which limit, when it resets, and what you can do
   const box = $('limitBox'), wait = blocked(), r = pausedHere(); box.hidden = !wait && !r; if (box.hidden) return void (box.sig = box.innerHTML = '');
   const end = r?.blocks.at(-1), lower = !wait && end?.cheaper && findModel(end.cheaper.model) ? end.cheaper : null, small = !wait && end.code === 'small' && !canPay() && limits[0].ends > nowThere() && r.end + skew >= limits[0].ends - 18e6; // still the same 5 hours
-  const held = !wait && usage?.waits, name = worst().name, [title, text] = wait ? [`${name} reached`, `Buy usage to keep working past your plan limit. Your ${name.toLowerCase()} resets ${resets(Date.parse(usage.resets))}.`]
+  const held = !wait && usage?.waits, name = worst().name, own = !!usage?.admin, [title, text] = own && wait ? ['Admin usage is used up', `You used ${usd(ADMIN.spent)} of ${usd(ADMIN.most)}, so Roshift stopped. Your work is saved.`] : own && end?.code === 'small' ? ['Not enough admin usage left for this step', `You have ${usd(ADMIN.left)} left. Your work is saved. A smaller model or a shorter request may still fit.`] : wait ? [`${name} reached`, `Buy usage to keep working past your plan limit. Your ${name.toLowerCase()} resets ${resets(Date.parse(usage.resets))}.`]
     : held === 'unpaid' ? ['Your last payment didn’t go through', 'Your work is saved. Fix the payment and carry on.'] : held ? ['Your new month isn’t paid yet', 'Your work is saved. You can carry on once it’s paid.']
     : small ? ['Not enough usage left for this step', `Buy usage to keep going now. Your 5-hour limit resets ${resets(limits[0].ends)}.`] 
     : end?.code === 'bought' ? [canPay() ? 'You have bought usage again' : 'Your bought usage is used up', canPay() ? 'Your work is saved. Carry on where you left off.' : `You’re back on ${findModel(model).name}, which is in your plan. Your work is saved.`] : end?.code === 'task' ? ['This task got very big, so it paused', 'Your work is saved. Carry on whenever you like.'] : ['You have usage again', 'Your work is saved. Carry on where you left off.'];
-  if (r && (wait || small) && timed(r)) { const at = wait ? Date.parse(usage.resets) : limits[0].ends; if (r.wake !== at) { r.wake = at; save(); } }
-  const html = `<header>${icon('gauge')}<b>${esc(title)}</b><p>${esc(text)}</p></header>${r && (wait || small) && timed(r) ? `<label class="agree"><input type="checkbox" data-auto-on ${autoOn(r) ? 'checked' : ''}><span>Auto-continue when limits reset<small>To be sure, keep Roshift open and this computer awake.</small></span></label>` : ''}<div class="duo">${held === 'unpaid' ? '<button type="button" class="btn" data-billing>Fix payment</button>' : ''}${lower ? `<button type="button" class="btn" data-lower="${esc(lower.model)}">Use ${esc(findModel(lower.model).name)}</button>` : ''}${r ? `<button type="button" class="btn${wait || small ? '' : ' lit'}" data-goon>${wait || small ? 'Try again' : 'Continue'}</button>` : ''}${wait || small || end?.code === 'bought' && !canPay() ? `<button type="button" class="btn${wait || small ? ' lit' : ''}" data-act="buy">Buy usage</button>` : ''}</div>`;
+  if (r && (wait || small) && !own && timed(r)) { const at = wait ? Date.parse(usage.resets) : limits[0].ends; if (r.wake !== at) { r.wake = at; save(); } }
+  const html = `<header>${icon('gauge')}<b>${esc(title)}</b><p>${esc(text)}</p></header>${r && (wait || small) && !own && timed(r) ? `<label class="agree"><input type="checkbox" data-auto-on ${autoOn(r) ? 'checked' : ''}><span>Auto-continue when limits reset<small>To be sure, keep Roshift open and this computer awake.</small></span></label>` : ''}<div class="duo">${held === 'unpaid' ? '<button type="button" class="btn" data-billing>Fix payment</button>' : ''}${lower ? `<button type="button" class="btn" data-lower="${esc(lower.model)}">Use ${esc(findModel(lower.model).name)}</button>` : ''}${r ? `<button type="button" class="btn${wait || small ? '' : ' lit'}" data-goon>${wait || small ? 'Try again' : 'Continue'}</button>` : ''}${!own && (wait || small) || end?.code === 'bought' && !canPay() ? `<button type="button" class="btn${wait || small ? ' lit' : ''}" data-act="buy">Buy usage</button>` : ''}</div>`;
   if (box.sig !== html) { const on = box.contains(document.activeElement) && document.activeElement.matches('input') ; box.innerHTML = box.sig = html; if (on) box.querySelector('.agree input')?.focus({ preventScroll: true }); }
 }
 function goOn(id) { // picks a paused reply up again: from where it was, or from the start when nothing was done yet
@@ -2876,9 +2886,9 @@ function renderUsage() {
 function renderAccount(view) {
   const row = (act, ic, label, end = '') => `<button data-act="${act}">${icon(ic)}${label}${end}</button>`;
   $('amenu').innerHTML = view === 'help'
-    ? `<button class="back" data-act="menu">${icon('chevron-left')}Help</button>` + row('guide', 'book-open', 'How Roshift works') + row('keys', 'keyboard', 'Keyboard shortcuts')
+    ? `<button class="back" data-act="menu">${icon('chevron-left')}Help</button>` + row('guide', 'book-open', 'How Roshift works') + row('keys', 'keyboard', 'Keyboard shortcuts') + '<hr>' + [['https://discord.gg/aDWGcajc6q', icon('discord', 'f'), 'Join the Discord'], [WEB + '/#support', icon('circle-help'), 'Help center'], [WEB + '/#privacy', icon('shield-check'), 'Privacy Policy'], [WEB + '/#terms', icon('file-text'), 'Terms of Service']].map(([to, sign, label]) => `<a href="${to}" target="_blank" rel="noopener">${sign}${label}</a>`).join('')
     : `<p title="${esc(account.email)}">${esc(account.email)}</p>` + row('settings', 'gear', 'Settings')
-      + row('usage', 'gauge', 'Usage', `<small>${saysUsed(limits[paused(limits[0]) ? 1 : 0])}</small>`)
+      + row('usage', 'gauge', 'Usage', `<small>${saysUsed(usage?.admin ? ADMIN : limits[paused(limits[0]) ? 1 : 0])}</small>`)
       + row('help', 'circle-help', 'Help', icon('chevron-right', 'i end')) + '<hr>'
       + row('plans', 'circle-arrow-up', 'Get more usage') + '<hr>' + row('logout', 'log-out', 'Log out');
 }
@@ -2886,7 +2896,7 @@ function renderAccount(view) {
 const day = (d, year) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', ...(year && { year: 'numeric' }) });
 function planLine() { // what is true about your plan right now
   const p = myPlan(), on = account.renews && day(new Date(account.renews));
-  return !account.known ? 'Your plan can’t be loaded right now' : !p ? 'Pick a plan below to start' : !account.paid ? `${p.use}, free for you` : account.late ? 'Your last payment didn’t go through' : `${account.yearly ? `$${cash(yearly_(p))} a year` : `$${cash(monthly_(p))} a month`}${on ? `, ${account.cancels ? 'ends' : 'renews'} ${on}` : ''}`;
+  return usage?.admin ? `${usd(ADMIN.most)} of usage, without 5-hour or weekly limits` : !account.known ? 'Your plan can’t be loaded right now' : !p ? 'Pick a plan below to start' : !account.paid ? `${p.use}, free for you` : account.late ? 'Your last payment didn’t go through' : `${account.yearly ? `$${cash(yearly_(p))} a year` : `$${cash(monthly_(p))} a month`}${on ? `, ${account.cancels ? 'ends' : 'renews'} ${on}` : ''}`;
 }
 function planCard() {
   const p = myPlan();
@@ -3329,11 +3339,14 @@ function studioButtons(first) { // first: what the button says before the first 
 function renderPlugin() { // the card in the sidebar, and the same row in Settings
   const on = session.plugin === 'on', card = $('plugCard'), focused = card.contains(document.activeElement);
   card.classList.toggle('on', on);
-  card.innerHTML = `<span>${icon('studio-logo', 'f')}</span>` + (on ? `<div><b>Roblox Studio</b><small class="live" title="${esc(rbxLink.place)}">${rbxLink.old ? 'Reopen Studio to update' : 'Connected'}</small></div>${again()}`
-    : session.had ? `<div><b>Roblox Studio</b><small role="status">${linking ? 'Connecting…' : 'Not connected'}</small></div>${linking ? '<button class="btn" aria-disabled="true" aria-label="Connecting"><span class="spin"></span></button>' : '<button class="btn lit" data-link>Connect</button>'}`
-      : '<div><b>Studio plugin</b><small>Not added yet</small></div><button class="btn lit" data-plugin="go" aria-label="Get plugin">Get</button>');
+  card.innerHTML = studioRow(); document.querySelectorAll('.b-studio').forEach(x => drawStudio(x, x.closest('.reply').msg));
   if (focused) card.querySelector('button').focus();
   if ($('settings').open && section === 'connectors') showSection('connectors');
+}
+function studioRow() {
+  const on = session.plugin === 'on'; return `<span>${icon('studio-logo', 'f')}</span>` + (on ? `<div><b>Roblox Studio</b><small class="live" title="${esc(rbxLink.place)}">${rbxLink.old ? 'Reopen Studio to update' : 'Connected'}</small></div>${again()}`
+    : session.had ? `<div><b>Roblox Studio</b><small role="status">${linking ? 'Connecting…' : 'Not connected'}</small></div>${linking ? '<button class="btn" aria-disabled="true" aria-label="Connecting"><span class="spin"></span></button>' : '<button class="btn lit" data-link>Connect</button>'}`
+      : '<div><b>Studio plugin</b><small>Not added yet</small></div><button class="btn lit" data-plugin="go" aria-label="Get plugin">Get</button>');
 }
 const rbxLink = { server: false, on: false, place: '', blender: false, old: false, links: {} }; // what server.js last said
 const NO_SERVER = 'Start the Roshift server on your computer first, then open localhost:4780.';
@@ -3520,6 +3533,7 @@ document.addEventListener('click', e => {
   else if ('fixend' in d) endEdit(d.fixend === 'save');
   else if ('ask' in d) answer(d.ask);
   else if ('link' in d) linkStudio();
+  else if ('carry' in d) carryOn();
   else if ('unplug' in d) server('disconnect').catch(() => {});
   else if (d.act in settingsLinks) { setPop(null); $('down').close(); openSettings(settingsLinks[d.act]); if (d.act === 'buy') $('buy')?.scrollIntoView({ block: 'center' }); }
   else if (d.act) { setPop(null); $(d.act).showModal(); }
@@ -3561,6 +3575,7 @@ document.addEventListener('click', e => {
   else if (d.pick) { setPop(null); $('pick').accept = d.pick; $('pick').multiple = d.pick !== 'video/*'; $('pick').click(); }
 });
 $('col').addEventListener('click', e => { // folds one of the task lists
+  const hop = e.target.closest('[data-jump]'); if (hop) { const r = hop.closest('.reply').msg.reply; hop.disabled = true; return void server('ai/task', { run: r.run, n: +hop.dataset.jump }).then(x => { if (!x.found) toast('That can’t be changed any more.'); }, () => toast(NO_SERVER)).finally(() => { hop.disabled = false; }); }
   const top = e.target.closest('[data-tfold]'); if (!top) return; const el = top.closest('.todo'), box = el.closest('.reply');
   el.folds = { ...el.folds, [top.dataset.tfold]: top.getAttribute('aria-expanded') !== 'true' }; drawTasks(box, box.msg.reply, !box.msg.reply.end);
 });
