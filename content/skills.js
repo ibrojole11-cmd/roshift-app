@@ -336,89 +336,6 @@ end
 \`\`\`
 Test: stand still and get hit, walk away in time, hide behind a wall, die during a wave, beat a whole wave.`,
 
-  house: `# A whole building, start to finish
-
-A cottage with a room inside, 130 parts. Copy how it is built, not the same house again: change the shape, the sizes, the colours and what is inside.
-\`\`\`json
-{"name": "Cottage", "parts": [
- {"name": "Stone Base", "size": [21, 1.2, 17], "position": [0, 0.6, 0], "color": "#7d7a74", "material": "Cobblestone"},
- {"name": "Floor", "size": [18.4, 0.2, 14.4], "position": [0, 1.25, 0], "color": "#8a6142", "material": "WoodPlanks"},
- {"name": "Wall Left Of Door", "size": [4.8, 10, 0.8], "position": [-7.6, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Wall Middle", "size": [3.6, 10, 0.8], "position": [1, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Wall Right", "size": [2.8, 10, 0.8], "position": [8.6, 6.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Wall Above Door", "size": [4.4, 2, 0.8], "position": [-3, 10.2, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Wall Under Window", "size": [4.4, 3, 0.8], "position": [5, 2.7, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Wall Above Window", "size": [4.4, 2.6, 0.8], "position": [5, 9.9, -7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Side Wall", "size": [0.8, 10, 5], "position": [9.6, 6.2, -4.7], "color": "#e6d9bf", "material": "Concrete", "mirror": "xz"},
- {"name": "Side Under Window", "size": [0.8, 3, 4.4], "position": [9.6, 2.7, 0], "color": "#e6d9bf", "material": "Concrete", "mirror": "x"},
- {"name": "Side Above Window", "size": [0.8, 2.6, 4.4], "position": [9.6, 9.9, 0], "color": "#e6d9bf", "material": "Concrete", "mirror": "x"},
- {"name": "Back Wall", "size": [20, 10, 0.8], "position": [0, 6.2, 7.6], "color": "#e6d9bf", "material": "Concrete"},
- {"name": "Gable", "shape": "wedge", "size": [0.8, 6.71, 8], "position": [9.6, 15.15, -4], "color": "#e6d9bf", "material": "Concrete", "mirror": "xz"},
- {"name": "Corner Post", "size": [1.1, 10.1, 1.1], "position": [9.7, 6.2, -7.7], "color": "#5b3d28", "material": "Wood", "mirror": "xz"},
- {"name": "Long Beam", "size": [20.6, 0.8, 1.1], "position": [0, 11.5, -7.7], "color": "#5b3d28", "material": "Wood", "mirror": "z"},
- {"name": "Side Beam", "size": [1.1, 0.8, 14.5], "position": [9.7, 11.5, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x"},
- {"name": "Back Timber", "size": [0.6, 9.8, 0.3], "position": [-6, 6.2, 8.1], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 3, "step": [6, 0, 0]}},
- {"name": "Ceiling", "size": [18.4, 0.3, 14.4], "position": [0, 11.3, 0], "color": "#8a6142", "material": "WoodPlanks"},
- {"name": "Roof", "size": [23, 0.5, 12.4], "position": [0, 14.85, -4.75], "rotation": [-40, 0, 0], "color": "#5e2f27", "material": "Wood", "mirror": "z"},
- {"name": "Shingles Dark", "size": [23.2, 0.3, 1.8], "position": [0, 11.97, -8.7], "rotation": [-35, 0, 0], "color": "#8a4436", "material": "Wood", "mirror": "z", "repeat": {"count": 4, "step": [0, 1.992, 2.374]}},
- {"name": "Shingles Light", "size": [23.1, 0.3, 1.8], "position": [0, 12.966, -7.513], "rotation": [-35, 0, 0], "color": "#9d5342", "material": "Wood", "mirror": "z", "repeat": {"count": 4, "step": [0, 1.992, 2.374]}},
- {"name": "Edge Board", "size": [0.4, 1.1, 12.7], "position": [11.7, 14.8, -4.75], "rotation": [-40, 0, 0], "color": "#5b3d28", "material": "Wood", "mirror": "xz"},
- {"name": "Ridge", "size": [23.9, 0.7, 1.1], "position": [0, 19.2, 0], "color": "#5b3d28", "material": "Wood"},
- {"name": "Attic Frame", "size": [1.1, 2.6, 2.6], "position": [9.6, 14.4, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x"},
- {"name": "Attic Glass", "size": [1.3, 1.9, 1.9], "position": [9.6, 14.4, 0], "color": "#ffd38a", "material": "Neon", "transparency": 0.15, "mirror": "x"},
- {"name": "Chimney", "size": [2.4, 20.3, 2.4], "position": [6, 11.35, 4.6], "color": "#7d5a4c", "material": "Brick"},
- {"name": "Chimney Cap", "size": [3, 0.5, 3], "position": [6, 21.6, 4.6], "color": "#5f5c57", "material": "Slate"},
- {"name": "Chimney Pot", "shape": "cylinder", "size": [1, 0.8, 0.8], "position": [5.5, 22.3, 4.6], "rotation": [0, 0, 90], "color": "#a4573f", "material": "Brick", "repeat": {"count": 2, "step": [1, 0, 0]}},
- {"name": "Door Post", "size": [0.5, 8.2, 1.2], "position": [-5.2, 5.3, -7.6], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [4.4, 0, 0]}},
- {"name": "Door Top", "size": [5.3, 0.6, 1.3], "position": [-3, 9.4, -7.6], "color": "#5b3d28", "material": "Wood"},
- {"name": "Door Leaf", "group": "Door", "size": [3.9, 7.8, 0.3], "position": [-3, 5.15, -7.6], "color": "#3f6f6a", "material": "WoodPlanks"},
- {"name": "Door Band", "group": "Door", "size": [3.7, 0.4, 0.42], "position": [-3, 3, -7.6], "color": "#2b2e33", "material": "Metal", "can_collide": false, "repeat": {"count": 2, "step": [0, 4.4, 0]}},
- {"name": "Door Knob", "group": "Door", "shape": "ball", "size": [0.4, 0.4, 0.4], "position": [-1.5, 5, -7.85], "color": "#d9a441", "material": "Metal", "can_collide": false},
- {"name": "Window Side", "size": [0.35, 4.6, 1.1], "position": [2.8, 6.4, -7.6], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [4.4, 0, 0]}},
- {"name": "Window Top", "size": [5.1, 0.4, 1.2], "position": [5, 8.75, -7.6], "color": "#5b3d28", "material": "Wood"},
- {"name": "Window Sill", "size": [5.3, 0.35, 1.6], "position": [5, 4.1, -7.75], "color": "#5b3d28", "material": "Wood"},
- {"name": "Window Glass", "size": [4.1, 4.3, 0.2], "position": [5, 6.4, -7.5], "color": "#ffdf9e", "material": "Glass", "transparency": 0.35, "reflectance": 0.08},
- {"name": "Window Bar", "size": [0.2, 4.4, 0.34], "position": [5, 6.4, -7.5], "color": "#5b3d28", "material": "Wood"},
- {"name": "Window Cross", "size": [4.2, 0.2, 0.32], "position": [5, 6.7, -7.5], "color": "#5b3d28", "material": "Wood"},
- {"name": "Shutter", "size": [1.35, 4.5, 0.25], "position": [1.95, 6.4, -8.1], "color": "#3f6f6a", "material": "WoodPlanks", "repeat": {"count": 2, "step": [6.1, 0, 0]}},
- {"name": "Side Window Frame", "size": [1.1, 0.4, 5], "position": [9.6, 4.15, 0], "color": "#5b3d28", "material": "Wood", "mirror": "x", "repeat": {"count": 2, "step": [0, 4.5, 0]}},
- {"name": "Side Window Post", "size": [1.1, 4.2, 0.35], "position": [9.6, 6.4, -2.2], "color": "#5b3d28", "material": "Wood", "mirror": "x", "repeat": {"count": 3, "step": [0, 0, 2.2]}},
- {"name": "Side Glass", "size": [0.2, 4.3, 4.3], "position": [9.6, 6.4, 0], "color": "#ffdf9e", "material": "Glass", "transparency": 0.35, "reflectance": 0.08, "mirror": "x"},
- {"name": "Flower Box", "size": [4.6, 0.8, 0.9], "position": [5, 3.45, -8.5], "color": "#6d4a31", "material": "Wood"},
- {"name": "Leaves", "shape": "ball", "size": [1.1, 0.9, 0.9], "position": [3.2, 4.1, -8.6], "color": "#5b8a45", "material": "Grass", "can_collide": false, "repeat": {"count": 5, "step": [0.9, 0, 0]}},
- {"name": "Flower", "shape": "ball", "size": [0.42, 0.42, 0.42], "position": [3.4, 4.6, -8.85], "color": "#e2685a", "material": "SmoothPlastic", "can_collide": false, "repeat": {"count": 5, "step": [0.8, 0, 0.04]}},
- {"name": "Porch Floor", "size": [7.4, 0.9, 4], "position": [-3, 0.45, -10.4], "color": "#8a6142", "material": "WoodPlanks"},
- {"name": "Porch Step", "size": [5, 0.45, 1.5], "position": [-3, 0.225, -13.1], "color": "#7d7a74", "material": "Cobblestone"},
- {"name": "Porch Post", "size": [0.5, 8.2, 0.5], "position": [-6.3, 5, -12], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [6.6, 0, 0]}},
- {"name": "Porch Rail", "size": [0.3, 0.3, 3.3], "position": [-6.3, 4, -10.2], "color": "#5b3d28", "material": "Wood", "repeat": {"count": 2, "step": [6.6, 0, 0]}},
- {"name": "Porch Beam", "size": [7.8, 0.5, 0.5], "position": [-3, 8.95, -12], "color": "#5b3d28", "material": "Wood"},
- {"name": "Porch Roof", "size": [8.4, 0.4, 5.3], "position": [-3, 9.75, -10.5], "rotation": [-19, 0, 0], "color": "#8a4436", "material": "Wood"},
- {"name": "Porch Lantern", "size": [0.5, 0.7, 0.5], "position": [0.9, 7.2, -8.35], "color": "#ffcf7a", "material": "Neon", "can_collide": false, "light": {"color": "#ffcf7a", "brightness": 1.4, "range": 16}},
- {"name": "Lantern Bracket", "size": [0.7, 0.15, 0.9], "position": [0.9, 7.6, -8.3], "color": "#2b2e33", "material": "Metal", "can_collide": false},
- {"name": "Lamp Chain", "size": [0.1, 2, 0.1], "position": [0, 10.2, 0], "color": "#2b2e33", "material": "Metal", "can_collide": false},
- {"name": "Lamp", "shape": "ball", "size": [1.1, 1.1, 1.1], "position": [0, 8.9, 0], "color": "#ffd9a0", "material": "Neon", "can_collide": false, "light": {"color": "#ffd9a0", "brightness": 1.3, "range": 20}},
- {"name": "Rug", "size": [7, 0.08, 5], "position": [0, 1.38, -1], "color": "#a4473c", "material": "Fabric", "can_collide": false},
- {"name": "Table Top", "size": [4.4, 0.3, 2.8], "position": [5.6, 4.2, -3.6], "color": "#a87345", "material": "Wood"},
- {"name": "Table Leg", "size": [0.5, 2.75, 2.2], "position": [4.1, 2.7, -3.6], "color": "#6d4a31", "material": "Wood", "repeat": {"count": 2, "step": [3, 0, 0]}},
- {"name": "Stool", "shape": "cylinder", "size": [2, 1.5, 1.5], "position": [4.6, 2.35, -1.2], "rotation": [0, 0, 90], "color": "#6d4a31", "material": "Wood", "repeat": {"count": 2, "step": [2.2, 0, 0.2]}},
- {"name": "Bed Frame", "size": [4.6, 1.3, 7.4], "position": [-6.7, 1.95, 3.2], "color": "#5b3d28", "material": "Wood"},
- {"name": "Mattress", "size": [4.2, 0.7, 7], "position": [-6.7, 2.85, 3.2], "color": "#ece7dc", "material": "Fabric"},
- {"name": "Blanket", "size": [4.4, 0.75, 4.4], "position": [-6.7, 2.92, 2], "color": "#3f6f6a", "material": "Fabric"},
- {"name": "Pillow", "size": [3, 0.5, 1.4], "position": [-6.7, 3.4, 5.7], "rotation": [-8, 0, 0], "color": "#f2eee4", "material": "Fabric"},
- {"name": "Hearth", "size": [3.6, 0.4, 2.2], "position": [6, 1.5, 2.6], "color": "#5f5c57", "material": "Slate"},
- {"name": "Fire Hole", "size": [1.7, 1.9, 0.3], "position": [6, 2.6, 3.38], "color": "#1f1b19", "material": "Slate"},
- {"name": "Fire", "shape": "ball", "size": [1, 1.1, 0.7], "position": [6, 2.2, 3.2], "color": "#ff8a3c", "material": "Neon", "can_collide": false, "light": {"color": "#ff9a4c", "brightness": 1.6, "range": 14}},
- {"name": "Bush", "shape": "ball", "size": [3, 2.4, 2.6], "position": [10.6, 0.9, -9.4], "color": "#4f7a3d", "material": "Grass", "can_collide": false, "repeat": {"count": 2, "step": [-2, -0.2, -0.4]}}
-]}
-\`\`\`
-What makes it look good
-- A stone base that sticks out, and plants where the wall meets the ground.
-- Walls made of pieces around real openings, so you can look and walk in.
-- Dark timber on the corners and trims on every edge.
-- A roof in overlapping rows that hangs over the walls, with a board along the top.
-- Warm light behind the windows, and a room somebody lives in.
-Look at it from the front, the back, above and inside.`,
-
   models: String.raw`# Building good models from parts
 
 Plan first, in your head:
@@ -722,7 +639,7 @@ A house that looks good
 
 Obby: platforms 6 to 10 wide at the start and smaller later, checkpoints every 5 to 8 jumps, a new idea in every stage, one colour theme for each stage. Kill parts are Neon red and handled by one script with CollectionService tags.
 
-For a house or any building with a room inside, read the skill house too: a whole cottage to learn from.
+Write the plan before the parts: the footprint, each room and its use, the way a player walks through, the doors and windows, what breaks the outline, and three colours. Then in three calls: base, floors and walls, then roof and frames, then the inside and the lights. Use mirror and repeat for posts, planks, shingles and bars, and a group for everything that moves, like a door with its band and knob. 90 to 150 parts is normal for a small house with a room somebody lives in. Look from the front, the back, above and inside. Every building is a new one: its own outline, size, colours and story.
 
 Anchor everything that stands still. One Model for each thing, named, with its pivot at the bottom middle. Then check_model and screen_capture with target from the outside, and from inside with camera_position and look_at.`,
 
@@ -764,86 +681,142 @@ one("BloomEffect", { Intensity = .4, Size = 24, Threshold = 1.6 })
 one("SunRaysEffect", { Intensity = .06, Spread = .8 })
 ` + '```',
 
-  scripting: String.raw`# Scripts that hold up in a real game
+  scripting: `# Scripts that hold up in a real game
 
-Where things go
-- ServerScriptService: Scripts and server modules. ReplicatedStorage: shared modules, RemoteEvents, things both sides clone. StarterPlayerScripts and StarterGui: LocalScripts. ServerStorage: things only the server may see.
-- One module for settings (prices, speeds, times), one module for each system, one Script that starts them. Not ten scripts that all wait for each other.
+## Think first, in this order
+Write this down for yourself in ten short lines before the first script. Most broken systems were never planned, only typed.
+1. What the player does, sees and gets, as one sentence from start to end.
+2. The data: what values exist, which one script owns each of them, which are saved, which everyone may see. Two owners of one value is the start of every strange bug.
+3. The states and what moves between them: Waiting, Running, Ended. Or Idle, Winding, Active, Cooldown. If you can't name the states you don't understand the system yet.
+4. The messages: each remote with its direction, what is in it, and what the server checks. The client sends what it WANTS ("buy", "Sword"), never what it gets.
+5. What goes wrong: somebody leaves in the middle, dies, presses twice, two at the same moment, a call to Roblox fails, a cheater sends nonsense, it runs for five hours.
+Then build in this order: settings, data, server rules, remotes, client input, screen, feedback. Try each layer before the next one.
 
-Rules
-- The server owns money, health, items, wins and positions that matter. The client asks, the server checks and does it. Never let a client send an amount, a price or a damage number.
-- Check everything from OnServerEvent: type, is it a real thing, near enough, enough money, cooldown over.
-- Use task.wait, task.spawn, task.delay, not wait, spawn, delay. Never a loop without a wait.
-- WaitForChild on the client for things that arrive later. FindFirstChild with a nil check everywhere else.
-- Set Parent last on new instances. Don't make things with Instance.new(class, parent).
-- PlayerAdded can come before your code runs: also go through Players:GetPlayers().
-- CharacterAdded for each player, and clean up in PlayerRemoving. Disconnect what you connected. Use Debris or task.delay for things that should go away.
-- Use CollectionService tags for many things that act the same (coins, kill parts, doors): one script for all of them.
-- Attributes for values that belong to a thing. leaderstats folder with IntValues for the player list.
-- Sounds, particles, tweens and camera on the client. The server only says that it happened.
-- Start the file with --!strict when you can, and give functions types.
+## Where things go
+- ServerScriptService: Scripts and server modules. ReplicatedStorage: shared modules, settings, RemoteEvents. StarterPlayerScripts and StarterGui: LocalScripts. ServerStorage: what only the server may see.
+- One module for settings, one module for each system, one Script that starts them. Small game: two or three scripts are enough, don't build a framework for a door.
+- Many things that act the same (coins, doors, traps): one script and a CollectionService tag. Listen to GetInstanceAddedSignal and also go through GetTagged once.
+- Make remotes in Edit with edit_instances, in ReplicatedStorage.Remotes, so both sides can count on them.
 
-` + '```lua' + String.raw`
---!strict
--- ServerScriptService.Shop: buying, checked on the server
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Items = require(ReplicatedStorage.Items) -- { Sword = { Price = 100 } }
-local buy = ReplicatedStorage.Remotes.Buy -- a RemoteFunction
-local last: { [Player]: number } = {}
-
-buy.OnServerInvoke = function(player: Player, name: unknown): (boolean, string)
-	if type(name) ~= "string" or not Items[name] then
-		return false, "That item doesn't exist."
-	end
-	if os.clock() - (last[player] or 0) < .3 then
-		return false, "Too fast."
-	end
-	last[player] = os.clock()
-	local stats = player:FindFirstChild("leaderstats")
-	local coins = stats and stats:FindFirstChild("Coins") :: IntValue?
-	if not coins or coins.Value < Items[name].Price then
-		return false, "Not enough coins."
-	end
-	coins.Value -= Items[name].Price
-	player:SetAttribute("Has" .. name, true)
-	return true, "Bought!"
-end
-Players.PlayerRemoving:Connect(function(player)
-	last[player] = nil
-end)
-` + '```' + String.raw`
-
-` + `More than two systems? Then use one starter script and a folder of modules, each with setup and start:
+## A system with states
+Anything with phases (a round, a door, a boss, a trade, a charged attack) is a small machine, not a pile of booleans. One function changes the state, and it is the only one that does:
 \`\`\`lua
 --!strict
--- ServerScriptService.Main: loads every module in ServerScriptService.Services, then starts them
-local services = {}
+type State = "Waiting" | "Running" | "Ended"
+local NEXT: { [State]: { State } } = { Waiting = { "Running" }, Running = { "Ended" }, Ended = { "Waiting" } }
+local state: State = "Waiting"
+local turn = 0 -- goes up with every change, so an old timer knows that it is late
+
+local function go(to: State)
+	if not table.find(NEXT[state], to) then
+		warn(\`can't go from {state} to {to}\`)
+		return
+	end
+	state, turn = to, turn + 1
+	workspace:SetAttribute("State", to) -- every client can see it, without a remote
+end
+local function after(seconds: number, to: State)
+	local mine = turn
+	task.delay(seconds, function()
+		if turn == mine then -- something else happened in between? Then this timer is over
+			go(to)
+		end
+	end)
+end
+\`\`\`
+
+## Things that clean up after themselves
+Whatever a system makes for a player, a round or a character goes into one list, and one call takes all of it away. That is what keeps a server fast after five hours.
+\`\`\`lua
+type Bin = { add: <T>(thing: T) -> T, empty: () -> () }
+local function bin(): Bin
+	local things: { any } = {}
+	return {
+		add = function(thing)
+			table.insert(things, thing)
+			return thing
+		end,
+		empty = function()
+			for i = #things, 1, -1 do
+				local thing = things[i]
+				things[i] = nil
+				if typeof(thing) == "RBXScriptConnection" then thing:Disconnect()
+				elseif typeof(thing) == "Instance" then thing:Destroy()
+				elseif type(thing) == "thread" then pcall(task.cancel, thing)
+				elseif type(thing) == "function" then thing() end
+			end
+		end,
+	}
+end
+\`\`\`
+One bin for each player, emptied in PlayerRemoving. One for each character, emptied when it dies or a new one comes.
+
+## Players come and go
+\`\`\`lua
+local function join(player: Player)
+	-- load, make leaderstats, listen to CharacterAdded, and use player.Character if it is already there
+end
+Players.PlayerAdded:Connect(join)
+for _, player in Players:GetPlayers() do -- the ones who were faster than this script
+	task.spawn(join, player)
+end
+\`\`\`
+- After everything that waits (a data store, a path, task.wait) the world has changed. Ask again: is the player still here (player.Parent), is the character still alive, is it still the same round?
+- Tables with players as keys get cleared in PlayerRemoving.
+
+## What the server believes
+Check in this order and return at the first no: 1 type (type(x) == "string", and for numbers also x == x and a sensible range), 2 does the thing exist in your own settings, 3 may this player do it now (state, alive, owns it, near enough, cooldown over), 4 can they pay. Take the money before you give the thing, and do both without a wait in between, or two fast clicks get it twice.
+\`\`\`lua
+local last: { [Player]: number } = {}
+local function soon(player: Player, seconds: number): boolean -- true: too fast, do nothing
+	local now = os.clock()
+	if now - (last[player] or -math.huge) < seconds then return true end
+	last[player] = now
+	return false
+end
+\`\`\`
+The client shows its own guess at once (sound, button down, swing) and puts it right when the server says no.
+
+## Time and speed
+- Use task.wait, task.spawn, task.delay. Never a loop without a wait. Movement and timers use dt or os.clock(), never a count of frames.
+- Listen instead of looking again and again: GetAttributeChangedSignal, GetPropertyChangedSignal, Changed, Touched, tags. A loop that only looks is the last way out.
+- Once per frame only what has to be smooth, and only on the client. Nothing that waits belongs in there, and no Instance.new: make things once and use them again.
+- Remotes: send changes, not everything, at most about 10 to 20 a second. Positions that may get lost go through an UnreliableRemoteEvent.
+- Sounds, particles, tweens and camera on the client. The server only says that it happened.
+- Calls to Roblox (data, web, texts, paths, purchases) fail sometimes: pcall, try again two or three times with a longer pause each time, and decide what the player gets if it still fails. Never save data that failed to load.
+
+## Code somebody else can read
+- --!strict at the top, types for what functions take and give, and for your data. Numbers and names at the top or in the settings module.
+- A function does one thing, under about 40 lines. Return early instead of five ifs inside each other. Used twice: a function. Used by two scripts: a module.
+- FindFirstChild with a nil check on the server, WaitForChild on the client for things that arrive later. Parent last. Sleep nothing away: a task.wait(1) "so it works" hides a bug, find out what you are waiting for.
+- warn() with a clear text when the game itself is built wrong. Never swallow an error in an empty pcall.
+- Maths that can be checked (damage, prices, levels, chances) goes into plain functions in a module, without the game in them. Then test them with execute_luau in a second.
+
+## More than two systems
+One starter script and a folder of modules, each with setup and start:
+\`\`\`lua
+--!strict
+-- ServerScriptService.Main: loads every module in Services, sets all of them up, then starts them
+local services: { [string]: any } = {}
 for _, module in (script.Parent :: any).Services:GetChildren() do
 	if module:IsA("ModuleScript") then
 		services[module.Name] = (require :: any)(module)
 	end
 end
-for name, service in services do -- setup first: nothing may use another service yet
-	if service.setup then
-		service.setup(services)
-	end
+for _, service in services do -- setup first: nothing may use another service yet
+	if service.setup then service.setup(services) end
 end
-for name, service in services do
-	if service.start then
-		task.spawn(service.start)
-	end
+for _, service in services do
+	if service.start then task.spawn(service.start) end
 end
 \`\`\`
+Two modules that need each other: pass one in through setup, or move what they share to a third.
 
-Script quality
-- Make RemoteEvents in Edit with edit_instances, in ReplicatedStorage.Remotes, so both sides can count on them.
-- Names say what a thing does. Functions under about 40 lines. No number without a name in the middle of the code. No copied blocks: make a function.
-- Think of two players at once, a player who leaves in the middle, a character that respawns, and an event that fires twice.
-- Return early when something is missing, and warn() with a clear text when it's a mistake in the game itself.
-- After writing, read it once more as a strict reviewer: can a cheater use it, can it be nil, does it ever stop, does it clean up?
+## Finding a bug
+Don't change things until it works. 1 Make it happen again. 2 Read the first error, not the last one. 3 Say what you think is wrong and how you would see it. 4 Look: print the values right before the line, on the side where it runs. 5 Fix the cause, in the one place where the wrong value is made. 6 Try the same thing again, and look for the same mistake elsewhere.
 
-` + String.raw`Before you say it works: playtest it, read the Output of Server and Client, and try the wrong way too (no money, pressing twice, dying in the middle).`,
+## Before you say it works
+Read it once as a strict stranger: can a cheater use it, can this be nil, what if they leave on this line, what if it runs twice, does it ever stop, who cleans up? Then playtest: read the Output of Server and Client, do it the right way, then the wrong ways: no money, pressing twice, dying in the middle, two players, joining late.`,
 
   combat: String.raw`# Fighting: swords, guns, abilities
 
@@ -861,75 +834,48 @@ It has to feel good and be fair.
 - Numbers to start with: 100 health, sword 20 to 25, rifle 12 at 8 shots a second, cooldowns you can see on the screen.
 Test with two sides: hit, miss, hit while dead, hit through a wall, press as fast as you can.`,
 
-  vehicles: String.raw`# Vehicles that drive
+  machines: `# Machines you drive, fly, sail or ride
 
-Build the body in Blender (skill blender) with each wheel as an rs.part, or from parts with a group for each wheel. Then make it drive:
-1. Chassis: one invisible block under the body, as wide as the body and 1 high, CanCollide on, about 1.5 above the ground. It is the PrimaryPart. The body gets CanCollide off, Massless on, and a WeldConstraint to the chassis.
-2. VehicleSeat on the chassis, welded, facing -z like the front.
-3. The simple way that nearly always works, ray suspension: a Script on the server gives the driver network ownership (chassis:SetNetworkOwner(player)). A LocalScript runs in RunService.PreSimulation while you sit in it: for each wheel, cast a ray down from the corner. If it hits, push up with a spring: force = (rest length - length) * stiffness - speed up and down * damping. Add drive force along the look direction, side grip against sliding, and turn with a yaw force. Put the wheel models where the ray hit, spin them by speed, turn the front ones with the steering.
-   Start with: stiffness = mass * gravity / 4 / .5, damping = stiffness * .12, rest length 2.5, grip .8.
-4. The other way, constraints: each wheel is a cylinder Part with CanCollide, joined to the chassis with a CylindricalConstraint (motor for driving) and a SpringConstraint, and the front ones turned with a HingeConstraint in Servo mode. CustomPhysicalProperties of the wheels: friction 2, density 1.
-5. Unanchor everything only after all welds are there. One forgotten anchored part and it stands still.
-6. Low centre of mass: heavy chassis, Massless body. If it tips over, put the mass lower or make it wider.
-7. Feeling: engine sound with PlaybackSpeed from .8 to 2 by speed, FieldOfView 70 to 85 by speed, smoke from the exhaust, brake lights, skid marks.
-8. Flip it back when it lies on its side for 3 seconds. Take it away when the owner leaves.
-Test it: sit in it, drive 5 seconds, turn both ways, brake, go up a ramp, read the Output.`,
+One way of building carries every machine: car, truck, kart, boat, plane, helicopter, hoverboard, mech, drone, train. Only the forces are different. First decide how it should feel (heavy or light, easy or hard, top speed, how long to get there), then pick the numbers.
 
-  flight: `# Planes, helicopters and flying games
-
-Flying is fun when it is easy to start, feels heavy in turns, and has a place to go. Build it for a first try on a phone.
-
-## The plane
-Model in Blender (skill blender): fuselage, wings with a slight upward angle, tail, cockpit glass, landing gear. Propeller, ailerons, elevator, rudder, flaps and wheels are their own rs.part, so they can move. Nose along -z. Sizes in studs: small plane 24 long and 32 wide, fighter 40 by 28, airliner 140 by 130, and its cabin has seats people can walk to.
-1. Root: one invisible block in the middle of the body, PrimaryPart, CanCollide on, about as long as the body, its bottom at the height of the wheels' lowest point. Everything else is Massless, CanCollide off, and welded to it. Cabin floors that people walk on keep CanCollide.
-2. A VehicleSeat for the pilot, welded, facing -z. Seat for passengers.
-3. On the Root: an Attachment, a LinearVelocity (Attachment0, RelativeTo World, ForceLimitsEnabled on, MaxForce = mass * 250) and an AlignOrientation (Mode OneAttachment, Attachment0, MaxTorque = mass * 4000, Responsiveness 10). Both Enabled off while nobody flies and it stands on its wheels.
-4. All parts unanchored after the welds are there. A Script on the server watches Occupant: it checks who sits down, calls Root:SetNetworkOwner(player), and when they leave SetNetworkOwnershipAuto() and both movers off.
+## The body is the same for all
+1. Root: one invisible block that carries the mass, PrimaryPart, CanCollide on, low and about as long as the body, nose along -z. Everything else is Massless, CanCollide off and welded to it. Floors that people walk on keep CanCollide.
+2. A VehicleSeat for the driver, welded, facing -z. Seats for passengers.
+3. Moving pieces are their own group or rs.part: wheels, propeller, rudder, doors. They only show what happens, the Root does the moving.
+4. Unanchor after all welds are there. One forgotten anchored part and nothing moves. Low and wide mass keeps it upright.
+Sizes: a player is 5 high and needs a seat 2 wide. Real sizes feel small, take about 1.4 times. Look up the real thing's length, width and height, and keep how they compare.
 
 ## Who does what
-The pilot's LocalScript flies the plane, so it answers at once. The server owns fuel, money, damage, passengers and missions, and checks speed and position now and then: faster than 1.5 times the top speed for 2 seconds means cheating.
+The server makes it, watches Occupant, checks who sits down, calls Root:SetNetworkOwner(player), and takes it back with SetNetworkOwnershipAuto() when they leave. The driver's LocalScript reads ThrottleFloat and SteerFloat and moves it in RunService.PreSimulation, so it answers at once. The server owns fuel, damage, money, jobs and laps, and looks at the real position now and then: much faster than the top speed for 2 seconds means cheating. All numbers sit in one shared settings module, one table for each machine.
 
-## The flying itself, in the pilot's LocalScript
+## What moves it
+One frame for every kind: read input, change speed slowly towards what the input wants, work out the forces, set the movers, move the pieces that only show it.
 \`\`\`lua
-local S = { TOP = 220, TAKEOFF = 75, STALL = 60, SPOOL = 0.35, PITCH = 55, ROLL = 95, TURN = 38, BANK = 65, CLIMB = 50 } -- in a shared ModuleScript, one table for each plane
-local speed, throttle, pitch, roll, yaw, flying = 0, 0, 0, 0, 0, false
-local function step(dt: number)
-	throttle = math.clamp(throttle + seat.ThrottleFloat * S.SPOOL * dt, 0, 1) -- W and S, or the thumbstick
-	speed += (S.TOP * throttle - speed) * math.min(1, dt * 0.45) -- slow to build up, so it feels heavy
-	speed = math.max(0, speed - math.sin(math.rad(pitch)) * 40 * dt) -- climbing costs speed, diving gives some
-	local lift = math.clamp((speed - S.STALL * 0.6) / (S.STALL * 0.4), 0, 1) -- 0 falls, 1 carries
-	local nose = flying and pitchInput or (speed > S.TAKEOFF and math.max(0, pitchInput) or 0) -- pitchInput -1 to 1: mouse, arrows or two buttons
-	pitch = math.clamp(pitch + nose * S.PITCH * dt, -S.CLIMB, S.CLIMB)
-	if nose == 0 then pitch *= 1 - math.min(1, dt * 0.8) end -- lets go: flies level again
-	if lift < 1 and flying then pitch += (-25 - pitch) * (1 - lift) * math.min(1, dt) end -- stall: the nose drops, speed comes back
-	local bank = flying and -seat.SteerFloat * S.BANK or 0
-	roll += (bank - roll) * math.min(1, dt * 2.2)
-	yaw += (flying and roll / S.BANK * S.TURN or -seat.SteerFloat * 25 * math.min(1, speed / 20)) * dt -- banking turns the plane
-	local face = CFrame.fromEulerAnglesYXZ(math.rad(pitch), math.rad(yaw), math.rad(roll))
-	align.CFrame = face
-	local go = face.LookVector * speed
-	move.VectorVelocity = flying and go - Vector3.yAxis * (1 - lift) * 60 or Vector3.new(go.X, math.max(-2, go.Y), go.Z)
-end
+speed += (S.TOP * throttle - speed) * (1 - math.exp(-S.PULL * dt)) -- the same on a slow and a fast computer. PULL .3 feels like a truck, 1.5 like a kart
 \`\`\`
-Start yaw from the plane as it stands: select(2, Root.CFrame:ToEulerAnglesYXZ()). Run step in RunService.PreSimulation while you sit in the pilot seat. flying is a ray down from the Root: more than 4 studs of air under the wheels. Turn align and move on with the first throttle.
-Landing: touching the ground with less than 25 studs per second downwards, nose between -5 and 20 and roll under 20 is a landing: flying off, throttle to 0, wheel brakes slow it. Anything harder is a crash: the server makes the explosion, and a new plane waits at the hangar.
-Helicopter: the same movers, but up and down comes from the throttle, and it goes where it leans: velocity = flat direction * lean * 120 + up * climb * 45. It hovers by itself when you let go.
+- On wheels: a ray down from each corner. If it hits, a spring pushes up: force = (rest - length) * stiffness - speed up and down * damping. Start with stiffness = mass * gravity / 4 / .5, damping = stiffness * .12, rest 2.5. Then drive along the look direction, grip against sliding sideways (.8 holds, .3 drifts), and a turn that gets smaller with speed. Put the wheels where the rays hit, spin them by speed, turn the front ones.
+- On wheels with constraints: a CylindricalConstraint with a motor and a SpringConstraint for each wheel, the front ones on a HingeConstraint in Servo mode. Real, but harder to tune.
+- In the air: on the Root an Attachment, a LinearVelocity (MaxForce about mass * 250) and an AlignOrientation (OneAttachment, MaxTorque about mass * 4000, Responsiveness 10). With wings: lift = math.clamp((speed - slow) / (carries - slow), 0, 1), and what is missing pulls it down and drops the nose. Climbing costs speed, diving gives some, leaning to the side makes it turn. It can't lift off below its take-off speed. Hovering: leaning gives speed in that direction, throttle goes up and down, letting go stands still.
+- On water: push each of four corners up by how deep it is under the water line, slow it a lot sideways and a little forwards, and steer only when it moves. Add a slow rocking.
+- On rails: no physics. Keep one number, how far along the track, and set the place from it. Waggons use the same number minus their distance.
+- Legs and mechs: a Humanoid or one body like above, and the legs step to where a ray finds the ground when they are too far behind (skill rigs).
+Both movers off while nobody drives it and it stands.
 
-## What makes it feel like flying
-- Camera: behind and a bit above, follows softly (about 6 per second), FieldOfView 70 to 88 with speed, a small shake at top speed and in a stall. A key for the cockpit view.
-- Moving parts: propeller by throttle (a see-through disc above half), ailerons, elevator and rudder by input, wheels fold in above 60 studs.
-- Sound: engine PlaybackSpeed 0.7 to 1.8 by throttle, wind Volume by speed, tyres on touchdown, a stall warning.
-- Trails on the wing tips in hard turns, heat behind jets, dust on the runway, clouds to fly through.
-- HUD: speed, height, throttle and an arrow to the goal with its distance. Big thin numbers, nothing in the middle but a small aim point. In a stall: one clear word and what to do, "Nose down".
-- Phone: thumbstick for throttle and turning, two big buttons on the right for up and down, one to leave. Gamepad: triggers throttle, left stick flies.
+## What makes it feel good
+- The camera follows softly, further back with speed, FieldOfView 70 to about 86, and shakes a little at the top.
+- The body leans: back when it speeds up, forward when it brakes, outwards in turns.
+- Engine PlaybackSpeed by speed, wind by speed, and a sound for every contact: tyres, water, landing, a crash.
+- Something to see at each moment: dust, spray, skid marks, heat, trails in hard turns, brake lights.
+- On the screen only what the driver needs: speed, and for the kind the height, fuel or lap. One clear word when something goes wrong, and what to do.
+- Phone: thumbstick for going and turning, big buttons on the right for the rest. Gamepad: triggers for throttle and brake.
 
-## The world
-Runways 120 wide and at least 1500 long, with centre line, numbers and lights, flat ground around them. At 220 studs per second 10000 studs take 45 seconds: put airports 6000 to 12000 apart, and something to look at every 1500. StreamingEnabled on, far mountains as big simple shapes, Atmosphere haze to hide the edge, soft walls that turn you back. Keep everything inside 50000 studs from the middle, physics gets shaky further out.
+## Room to use it
+Speed times 45 seconds is how far apart two goals should be. Streets at least 3 machines wide, curves wider with speed. Fast machines need StreamingEnabled, haze, big simple shapes far away and a soft edge that turns them round. Stay inside 50000 studs from the middle, physics gets shaky further out.
 
-## A whole flying game
-Loop: take a job, take off, fly, land, get paid, buy a better plane. Build in this order, and playtest each one: 1. one plane that flies and lands, 2. two airports and the world between, 3. hangar screen to choose and spawn, 4. jobs (passengers, cargo, rings to fly through, rescue) checked on the server with the real place of the plane, 5. money, shop and saving, 6. sounds, effects and a first flight that explains itself in 4 short steps, 7. more planes with really different numbers.
-Passengers feel it too: seats with a view, a door, a seat belt sign, turbulence, an announcement.
-Test: take off, full turn both ways, stall and recover, land, crash, leave in the air, a second player as passenger, on a phone.`,
+## Goes wrong
+Steering feels late: the server still owns the physics. It drives sideways: the nose isn't -z. It tips over: mass too high. It flies off at a bump: damping too low, or the force isn't limited. It keeps going with nobody in it: movers left on. It lies on its side: turn it back after 3 seconds. Old ones fill the map: one for each player, gone when they leave.
+
+Test: start, full speed, both turns, brake, a bump or a ramp, crash, get out while it moves, a passenger, a phone, and read the Output.`,
 
   animation: String.raw`# Animations that feel alive, R15 and R6
 

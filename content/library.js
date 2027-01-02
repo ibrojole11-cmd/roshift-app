@@ -34,8 +34,8 @@ function search(text, plain) { // every text with a score, best first. plain: do
   return docs.map(({ c, all }) => { let score = 0, hits = 0; for (const [w, sure] of ask) { const n = all.get(w); if (n) { score += sure * rare(w) * n / (n + 1.5) * 2.5; if (n >= 2) hits++; } } return { c, score, hits }; }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
 }
 function match(text, { most = 3, skip = new Set() } = {}) { // the texts that are worth giving to the AI with this message
-  const found = search(text).filter(x => x.hits), top = found[0]?.score || 0; if (top < 2.6) return [];
-  const out = found.filter(x => x.score >= Math.max(2.6, top * .5)).map(x => x.c), first = out[0], broken = BROKEN.test(text) && search(text, true).find(x => x.hits && x.score >= 2 && x.c.kind === 'systems')?.c; let list = out.slice(0, most);
+  const found = search(text).filter(x => x.hits), top = found[0]?.score || 0; if (top < 2.55) return [];
+  const out = found.filter(x => x.score >= Math.max(2.55, top * .5)).map(x => x.c), first = out[0], broken = BROKEN.test(text) && search(text, true).find(x => x.hits && x.score >= 2 && x.c.kind === 'systems')?.c; let list = out.slice(0, most);
   if (broken && !list.includes(broken)) list = [list[0], broken, ...list.slice(1, most - 1)]; // something is broken: also what it's about
   for (const id of first?.needs || []) if (list.length < Math.min(most, 3) && !list.some(c => c.id === id)) list.push(cards.find(c => c.id === id)); // what usually goes with it
   return list.filter(c => c && !skip.has(c.id));

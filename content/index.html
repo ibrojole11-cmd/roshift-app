@@ -2012,7 +2012,7 @@ function words(text) { // the model's text: paragraphs, lists, bold and code
 }
 
 function pausedEnd(b) { // how a reply ends at a limit: what got done, then one line. The buttons are in the box above the message box
-  return `${b.list ? `<p class="got2">Done so far:</p><ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<p class="halted">${['small', 'task', 'renew'].includes(b.code) ? esc(b.text) : 'Stopped at your limit. Your work is saved.'}</p>`;
+  return `${b.list ? `<p class="got2">Done so far:</p><ul>${b.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<p class="halted">${['small', 'task', 'renew', 'bought'].includes(b.code) ? esc(b.text) : 'Stopped at your limit. Your work is saved.'}</p>`;
 }
 const TK = s => `<svg class="tk" viewBox="0 0 20 20" role="img" aria-label="${{ done: 'Done', doing: 'Doing now', waiting: 'Waiting' }[s]}"><circle class="o" cx="10" cy="10" r="8"/><path class="c" d="m6.4 10.300 2.500 2.500 4.800-5.300"/><g class="d"><circle cx="6.600" cy="10" r="1.150"/><circle cx="10" cy="10" r="1.150"/><circle cx="13.400" cy="10" r="1.150"/></g></svg>`;
 function drawTasks(box, r, live) { // the AI's own task list. It stays at the end while it works, and above the last words when it is done
@@ -2526,7 +2526,7 @@ function syncInput() {
   const empty = !t.value.trim() && !files().length, stop = empty && busy(active) && (!waiting(active) || !!openQuiz(active)), label = stop ? 'Stop' : 'Send';
   $('send').disabled = empty && !stop; $('send').classList.toggle('stopping', stop); $('send').title = label; $('send').ariaLabel = label; drawLimit();
 }
-function newChat() {
+function newChat() { crumbs = 0;
   let id = recents.find(k => chats[k].fresh); // reuse an untouched new chat
   if (!id) { id = 'n' + Date.now(); chats[id] = { title: 'New chat', draft: '', sent: [], fresh: true }; recents.unshift(id); }
   return id;
@@ -2645,8 +2645,8 @@ function findModel(id) {
   for (const g of models) { const m = g.items.find(m => m.id === id); if (m) return { ...m, logo: g.logo }; }
 }
 const bars = (n, look = '') => `<svg class="bars ${look}" viewBox="0 0 16 16" aria-hidden="true">${[0, 1, 2, 3].map(i => `<rect class="${i < n ? 'on' : ''}" x="${1 + i * 3.8}" y="${10 - i * 2.8}" width="2.6" height="${4 + i * 2.8}" rx="1"/>`).join('')}</svg>`;
-const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && !(leftNow() > 0) && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : ''; // bought usage opens every model on any plan
-function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} is for ${need} users. Any bought usage opens it too.`); return false; } model = id; renderModel(); save(); return true; }
+const planLevel = () => account.known ? Math.max(0, plans.findIndex(p => p.id === account.plan)) : 9, locked = id => FROM[id] && !canPay() && plans.findIndex(p => p.id === FROM[id]) > planLevel() ? FROM[id] === 'max' ? 'Max' : 'Plus' : ''; // bought usage opens every model on any plan
+function pickModel(id) { const need = locked(id); if (need) { toast(`${findModel(id).name} is for ${need} users. Any bought usage opens it too.`); return false; } model = id; crumbs = 0; renderModel(); save(); return true; }
 function fitModel() { if (locked(model)) model = 'shift-pulsar'; renderModel(); } // when your plan doesn't have the picked model
 const effortList = () => efforts.slice(0, Math.min(efforts.indexOf(findModel(model).top || efforts.at(-1)), planLevel() < 1 ? 2 : 3) + 1);
 const effortNow = () => adaptive ? 'Adaptive' : effortList().includes(effort) ? effort : effortList().at(-1); // send this to your backend
@@ -2787,11 +2787,11 @@ function taskCard() {
 }
 /* ---- usage: counted on the server. This only shows it, and stops you from sending what the server would refuse anyway ---- */
 const worst = () => every.find(l => l.id === usage?.which) || limits[0];
-const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !(usage.extra.left > 0) && !!usage.resets && Date.parse(usage.resets) > nowThere();
+const blocked = () => !!usage && ['final', 'stop'].includes(usage.stage) && !canPay() && !!usage.resets && Date.parse(usage.resets) > nowThere();
 function setUsage(u) {
-  const was = usage?.stage; usage = u; usageWrong = ''; const open = leftNow() > 0; skew = Date.parse(u.now) - (u.at || Date.now());
+  const was = usage?.stage; usage = u; usageWrong = ''; const open = canPay(); skew = Date.parse(u.now) - (u.at || Date.now());
   for (const l of every) { const x = u.limits.find(y => y.id === l.id); Object.assign(l, { used: x ? x.percent : 0, spent: x ? x.used : 0, held: x?.held || 0, free: x?.free ?? (x ? x.left : 0), most: x ? x.limit : 0, left: x ? x.left : 0, ends: x?.ends ? Date.parse(x.ends) : 0 }); }
-  Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); showUsage(); if (open !== leftNow() > 0) fitModel(); // the last of it was used, or more was bought
+  Object.assign(account.bought, { total: u.extra.total, used: u.extra.used }); if (u.extra.short) crumbs = leftNow(); else if (canPay()) crumbs = 0; showUsage(); if (open !== canPay()) fitModel(); // the last of it was used, or more was bought
   if (u.stage !== 'ok' && was !== undefined && was !== u.stage && !(u.extra.left > 0)) { const [title, text] = NEAR[u.stage](worst()); news.nLimit.splice(0, 2, title, text); if (away()) notify('nLimit'); } // with Roshift open, the line above the input box says it
 }
 const early = () => { // the week goes much faster than an even week would, and would run out a day or more before it starts again
@@ -2803,7 +2803,7 @@ const NEAR = { // title and text for each stage
 };
 const reached = l => [`${l.name} reached`, `Resets ${resets(Date.parse(usage.resets))}. Your work is saved.`];
 function showUsage() {
-  renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0, l = worst(), soon = s === 'ok' && !extra && early(); box.hidden = !s || s === 'ok' && !soon || blocked() || extra && s === 'finish'; drawLimit();
+  renderUsage(); const box = $('nearBox'), s = usage?.stage, extra = usage?.extra.left > 0 && canPay(), l = worst(), soon = s === 'ok' && !extra && early(); box.hidden = !s || s === 'ok' && !soon || blocked() || extra && s === 'finish'; drawLimit();
   box.classList.toggle('plain', extra); const name = l.name.toLowerCase(), part = `${usedOf(l)}% of your ${name} is used`;
   if (!box.hidden) box.innerHTML = soon ? `${icon('gauge')}<span>Approaching weekly limit early</span><time>Resets ${resets(limits[1].ends)}</time>` : extra ? `${icon('gauge')}<span>Your ${name} is used up. You’re on your bought usage now</span><time>${usd(usage.extra.left)} left</time>` : `${icon('octagon-pause')}<span>${part}. Finishing up</span><time>Resets ${resets(Date.parse(usage.resets || 0) || l.ends)}</time>`;
   if ($('settings').open && section === 'usage' && !$('spane').contains(document.activeElement?.closest('input,form'))) { const at = $('spane').scrollTop; showSection('usage'); $('spane').scrollTop = at; }
@@ -2824,12 +2824,13 @@ const timed = r => !['task', 'renew'].includes(r.blocks.at(-1).code); // a limit
 const autoOn = r => !!r.auto, didWork = r => r.blocks.some(x => x.k === 'tool' || x.k === 'say');
 function drawLimit() { // the card above the message box: which limit, when it resets, and what you can do
   const box = $('limitBox'), wait = blocked(), r = pausedHere(); box.hidden = !wait && !r; if (box.hidden) return void (box.sig = box.innerHTML = '');
-  const end = r?.blocks.at(-1), lower = !wait && end?.cheaper && findModel(end.cheaper.model) ? end.cheaper : null, small = !wait && end.code === 'small' && !(usage?.extra.left > 0) && limits[0].ends > nowThere() && r.end + skew >= limits[0].ends - 18e6; // still the same 5 hours
+  const end = r?.blocks.at(-1), lower = !wait && end?.cheaper && findModel(end.cheaper.model) ? end.cheaper : null, small = !wait && end.code === 'small' && !canPay() && limits[0].ends > nowThere() && r.end + skew >= limits[0].ends - 18e6; // still the same 5 hours
   const held = !wait && usage?.waits, name = worst().name, [title, text] = wait ? [`${name} reached`, `Buy usage to keep working past your plan limit. Your ${name.toLowerCase()} resets ${resets(Date.parse(usage.resets))}.`]
     : held === 'unpaid' ? ['Your last payment didn’t go through', 'Your work is saved. Fix the payment and carry on.'] : held ? ['Your new month isn’t paid yet', 'Your work is saved. You can carry on once it’s paid.']
-    : small ? ['Not enough usage left for this step', `Buy usage to keep going now. Your 5-hour limit resets ${resets(limits[0].ends)}.`] : end?.code === 'task' ? ['This task got very big, so it paused', 'Your work is saved. Carry on whenever you like.'] : ['You have usage again', 'Your work is saved. Carry on where you left off.'];
+    : small ? ['Not enough usage left for this step', `Buy usage to keep going now. Your 5-hour limit resets ${resets(limits[0].ends)}.`] 
+    : end?.code === 'bought' ? [canPay() ? 'You have bought usage again' : 'Your bought usage is used up', canPay() ? 'Your work is saved. Carry on where you left off.' : `You’re back on ${findModel(model).name}, which is in your plan. Your work is saved.`] : end?.code === 'task' ? ['This task got very big, so it paused', 'Your work is saved. Carry on whenever you like.'] : ['You have usage again', 'Your work is saved. Carry on where you left off.'];
   if (r && (wait || small) && timed(r)) { const at = wait ? Date.parse(usage.resets) : limits[0].ends; if (r.wake !== at) { r.wake = at; save(); } }
-  const html = `<header>${icon('gauge')}<b>${esc(title)}</b><p>${esc(text)}</p></header>${r && (wait || small) && timed(r) ? `<label class="agree"><input type="checkbox" data-auto-on ${autoOn(r) ? 'checked' : ''}><span>Auto-continue when limits reset<small>To be sure, keep Roshift open and this computer awake.</small></span></label>` : ''}<div class="duo">${held === 'unpaid' ? '<button type="button" class="btn" data-billing>Fix payment</button>' : ''}${lower ? `<button type="button" class="btn" data-lower="${esc(lower.model)}">Use ${esc(findModel(lower.model).name)}</button>` : ''}${r ? `<button type="button" class="btn${wait || small ? '' : ' lit'}" data-goon>${wait || small ? 'Try again' : 'Continue'}</button>` : ''}${wait || small ? '<button type="button" class="btn lit" data-act="buy">Buy usage</button>' : ''}</div>`;
+  const html = `<header>${icon('gauge')}<b>${esc(title)}</b><p>${esc(text)}</p></header>${r && (wait || small) && timed(r) ? `<label class="agree"><input type="checkbox" data-auto-on ${autoOn(r) ? 'checked' : ''}><span>Auto-continue when limits reset<small>To be sure, keep Roshift open and this computer awake.</small></span></label>` : ''}<div class="duo">${held === 'unpaid' ? '<button type="button" class="btn" data-billing>Fix payment</button>' : ''}${lower ? `<button type="button" class="btn" data-lower="${esc(lower.model)}">Use ${esc(findModel(lower.model).name)}</button>` : ''}${r ? `<button type="button" class="btn${wait || small ? '' : ' lit'}" data-goon>${wait || small ? 'Try again' : 'Continue'}</button>` : ''}${wait || small || end?.code === 'bought' && !canPay() ? `<button type="button" class="btn${wait || small ? ' lit' : ''}" data-act="buy">Buy usage</button>` : ''}</div>`;
   if (box.sig !== html) { const on = box.contains(document.activeElement) && document.activeElement.matches('input') ; box.innerHTML = box.sig = html; if (on) box.querySelector('.agree input')?.focus({ preventScroll: true }); }
 }
 function goOn(id) { // picks a paused reply up again: from where it was, or from the start when nothing was done yet
@@ -3126,6 +3127,8 @@ setInterval(() => { if (rolling) return; if (wasBoosted !== !!boost()) renderUsa
 /* ---- settings window ---- */
 /* ---- extra usage in Billing ---- */
 const topUps = { amounts: [5, 20, 50, 100], min: 5, max: 500, start: 20 }; // dollars. min and max are for typing your own
+let crumbs = 0; // bought usage that is too little for one more step, so it counts as used up
+const canPay = () => leftNow() > crumbs;
 const leftNow = () => Math.max(0, account.bought.total - account.bought.used);
 function drawBuy(e) {
   const box = $('buyAmt'), picks = [...$('buy').elements.amt];
