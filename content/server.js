@@ -318,7 +318,7 @@ const SAMPLE = { folder: 'Roshift Import Test', items: [
     box('FrontLeft', [8, 9, 1], [-6, 5.5, 7.5], '#e9e3d6', 'SmoothPlastic'), box('FrontRight', [8, 9, 1], [6, 5.5, 7.5], '#e9e3d6', 'SmoothPlastic'), box('OverDoor', [4, 2, 1], [0, 9, 7.5], '#e9e3d6', 'SmoothPlastic'), box('Door', [4, 7, .4], [0, 4.5, 7.5], '#7a4a2b', 'Wood'),
     box('WindowLeft', [3.4, 3.4, 1.2], [-6, 6, 7.5], '#9fd3ff', 'Glass', { transparency: .35 }), box('WindowRight', [3.4, 3.4, 1.2], [6, 6, 7.5], '#9fd3ff', 'Glass', { transparency: .35 }),
     box('RoofBack', [23, 6, 9.5], [0, 13, -4.75], '#a4452f', 'Slate', { shape: 'wedge' }), box('RoofFront', [23, 6, 9.5], [0, 13, 4.75], '#a4452f', 'Slate', { shape: 'wedge', rotation: [0, 180, 0] }), box('Chimney', [2, 6, 2], [6, 15, -3], '#8f3e2d', 'Brick')] },
-  { name: 'Sample Wave', type: 'animation', source: 'Sample', prompt: 'wave' }] };
+  { name: 'Sample Wave', type: 'animation', source: 'Sample', looped: false, keyframes: [[0, 0, 0], [.3, 150, 15], [.5, 150, 35], [.75, 152, -10], [1, 150, 35], [1.25, 152, -10], [1.5, 150, 15], [1.9, 0, 0]].map(([time, arm, hand]) => ({ time, poses: { RightUpperArm: { x: 0, y: 0, z: arm }, RightLowerArm: { x: 0, y: 0, z: hand }, Head: { x: 0, y: 0, z: arm ? -5 : 0 } } })) }] };
 
 /* ---- the web part ---- */
 function send(res, code, data, type = 'application/json; charset=utf-8', more) {
